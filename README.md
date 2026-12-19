@@ -19,4 +19,4 @@ A dedicated website and business-management platform for Catchy Brows Beauty Stu
 
 ## Development
 
-The application framework, hosting, database, payment provider, messaging providers, and environment strategy will be selected after technical discovery. Do not assume a stack until those decisions are recorded.
+The selected architecture is Next.js + TypeScript on Cloudflare Workers with a dedicated CBBS Supabase project. Implementation remains gated on project-access verification and a synthetic-data compatibility proof-of-concept. PayFast and Yoco are the approved payment-provider direction; live activation remains unauthorised.
