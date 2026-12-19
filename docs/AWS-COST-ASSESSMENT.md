@@ -1,3 +1,5 @@
+> **SUPERSEDED — 2026-12-20:** AWS is no longer the selected CBBS architecture. This file is retained as historical cost research only. Do not use it as a current estimate, quote, spending cap or provisioning instruction. The current architecture is Cloudflare Workers + Supabase; see `docs/ARCHITECTURE-DECISION-CLOUDFLARE-SUPABASE.md`.
+
 # CBBS — AWS Cape Town Cost Assessment (Preliminary)
 
 **Assessment date:** 2026-12-19  
