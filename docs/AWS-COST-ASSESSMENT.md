@@ -114,3 +114,111 @@ Before provisioning:
 3. Obtain CBBS approval of the monthly and one-off costs.
 4. Confirm the required availability/recovery trade-off.
 5. Only then request approval for the specific non-production resources to be created.
+
+
+## 8. Comparable workload assumptions and first-pass cost floor — 2026-12-20
+
+This addendum establishes a consistent low-volume comparison baseline. It is an engineering estimate worksheet, **not an AWS Pricing Calculator quote**. Usage quantities below are planning assumptions to be replaced by measured usage; they are not claims about actual CBBS traffic.
+
+### 8.1 Common workload assumptions for both architectures
+
+| Dimension | Initial comparison assumption | Why it is used |
+|---|---:|---|
+| Business profile | One small studio, one owner/admin | Matches the initial owner-managed operating model |
+| Customer accounts | Optional; model 100 monthly active users (MAU) initially | Small planning allowance, not a traffic forecast |
+| Application availability | 730 hours/month | Always-on customer booking site |
+| Application runtime | One small always-on web application instance/task | Baseline only; final size must pass a load test |
+| Database | One small PostgreSQL instance, 20 GB allocated storage as a placeholder | Must be checked against actual schema, backups and performance |
+| Object storage | 20 GB of mixed gallery/reference assets as a placeholder | Reference-image retention and deletion rules must be tested |
+| Internet traffic | 100 GB/month outbound as a placeholder | Gallery and public website traffic are not yet measured |
+| Transactional email | 2,000 emails/month as a placeholder | Covers a low-volume initial booking/reminder workflow; actual notification volume unknown |
+| WhatsApp | Excluded from both infrastructure totals | Third-party messaging fees and templates are separately priced |
+| Payments | PayFast and Yoco gateway fees excluded | Variable merchant fees, not hosting charges |
+| Environments | Production priced separately; dev/staging assumed stopped or short-lived where practical | Avoids hiding always-on non-production spend |
+| Backups | Daily/automated backups plus independent restore test | Both options must meet the same agreed RPO/RTO |
+| Tax and FX | Show pre-tax USD and indicative ZAR conversion separately | Final invoicing uses the agreed FX/tax method, not a generic web rate |
+
+The 100 MAU, 20 GB storage and 100 GB traffic figures are modelling placeholders only. They must be replaced after a traffic forecast, storage inventory and load test. The final AWS Calculator estimate must include both a cost-controlled single-AZ scenario and a resilience scenario.
+
+### 8.2 Verified public-price observations usable in the first pass
+
+| AWS item | Published/observed rate | 730-hour / sample calculation | Indicative ZAR at R17.6894/USD |
+|---|---:|---:|---:|
+| RDS PostgreSQL db.t4g.micro, Single-AZ compute | US$0.021/hour (third-party regional index; validate in calculator) | US$15.33/month | R271.14 |
+| RDS PostgreSQL db.t4g.micro, Multi-AZ passive standby example | US$0.041/hour (third-party regional index; validate in calculator) | US$29.93/month | R529.47 |
+| NAT Gateway hourly component | US$0.057/hour (third-party regional index; validate in calculator) | US$41.61/month | R735.94 |
+| NAT Gateway, 100 GB processed | US$0.057/GB in addition to hourly component | US$47.31/month total | R836.75 |
+| NAT Gateway, 1 TB processed | US$0.057/GB in addition to hourly component | Approximately US$99.98/month total | R1,768.60 |
+| Customer-managed KMS key | US$1/key-month | US$1/month per key, before request charges | R17.69 |
+| Secrets Manager | US$0.40/secret-month | Three secrets: US$1.20/month, before API calls | R21.23 |
+| Cognito Lite or Essentials direct/social users | First 10,000 MAUs/month free under the published free tier | 100 MAUs: US$0/month, excluding SMS and other separately billed features | R0 |
+| SES Essentials outbound email | US$0.16 per 1,000 emails in the first published tier | 2,000 emails: approximately US$0.32/month | R5.66 |
+
+**FX method:** the ZAR column uses an indicative reference of R17.6894 per US$1 published for 20 December 2026. This is not a bank settlement rate or a contractual billing rate. Actual card/bank conversion, AWS invoice currency treatment, VAT and any applicable taxes may differ.
+
+Sources:
+- RDS regional instance observation: https://instances.usage.ai/aws/rds/region/af-south-1
+- RDS pricing dimensions: https://aws.amazon.com/rds/postgresql/pricing/
+- Fargate billing dimensions: https://aws.amazon.com/fargate/pricing/
+- Cognito free-tier and tier details: https://aws.amazon.com/cognito/pricing/
+- KMS key pricing: https://aws.amazon.com/kms/pricing/
+- Secrets Manager pricing: https://aws.amazon.com/secrets-manager/pricing/
+- SES pricing: https://aws.amazon.com/ses/pricing/
+- FX reference: https://exchangeratetool.com/usd-to-zar
+
+The regional RDS and NAT hourly figures are third-party price-index observations, not official calculator output. All rows must be revalidated in the AWS Pricing Calculator before they are used for approval.
+
+### 8.3 What the current evidence already tells us
+
+- A single-AZ db.t4g.micro compute estimate plus one always-on NAT Gateway hourly charge is already approximately **US$56.94/month (about R1,007)** before NAT data processing, Fargate, ALB, database storage, S3, logs, backups, data transfer, secrets, KMS, email and taxes.
+- With the illustrative 100 GB NAT processing assumption, that subtotal becomes approximately **US$62.64/month (about R1,108)** before those remaining services.
+- A Multi-AZ db.t4g.micro plus one NAT Gateway hourly component is approximately **US$71.54/month (about R1,265)** before NAT processing and all other services.
+- These are partial subtotals, not a minimum mandatory AWS bill. NAT is a design choice that must be compared against secure VPC endpoint and egress patterns. Do not add a NAT Gateway automatically, and do not expose RDS publicly to avoid it.
+- The published Cloudflare Workers Paid + Supabase Pro baseline of US$30/month (about R531 at the same indicative FX reference) is materially lower on fixed starting price, but it does not provide the same South African primary data location and its total must include any overages, backups/PITR, monitoring and external services.
+- On current evidence, AWS is likely to cost materially more than the US$30 starting baseline. The exact difference is **not yet confirmed**, because the AWS Fargate, ALB, S3, networking design, database storage/backups, CloudWatch, traffic and tax lines still need calculator pricing.
+
+### 8.4 Calculator scenario input checklist
+
+Configure these as separate saved estimates in AWS Pricing Calculator, region af-south-1:
+
+**Scenario B — cost-controlled initial production**
+- ECS Fargate Linux ARM64 candidate: one task, 0.25 vCPU / 0.5 GB memory, 730 hours/month as an initial sizing placeholder only; test 0.5 vCPU / 1 GB as a sensitivity.
+- One Application Load Balancer, 730 hours/month; begin with 1 average LCU only as a placeholder and test higher traffic.
+- RDS PostgreSQL db.t4g.micro Single-AZ, 20 GB storage placeholder; include automated backup usage and storage.
+- Private S3: 20 GB Standard storage, realistic PUT/GET/LIST requests, lifecycle and deletion operations.
+- Cognito Lite/Essentials, 100 direct MAUs, no SMS MFA.
+- Three Secrets Manager secrets; one customer-managed KMS key only if the security design requires it (otherwise price AWS-managed encryption separately).
+- CloudWatch: model log ingestion, retention, metrics and alarms explicitly; do not leave unlimited retention.
+- SES Essentials: 2,000 outbound emails/month, subject to regional availability and production sending approval.
+- Outbound transfer: 100 GB/month placeholder; compare CloudFront delivery and direct transfer where supported.
+- Networking: price one NAT Gateway at 100 GB processed **and** a no-NAT / VPC-endpoint design. Include all interface endpoint hourly and data-processing charges in the alternative.
+- Backup: include actual RDS backup retention, manual snapshots and separate S3 backup/export storage.
+- Exclude WhatsApp, payment-provider fees, domain/email mailbox subscription, maintenance, support and taxes from the AWS subtotal; list them as separate operating costs.
+
+**Scenario C — resilience option**
+- Same workload and usage assumptions.
+- RDS Multi-AZ and the required application/network deployment across availability zones.
+- Include additional NAT gateways or endpoints required by the actual private-subnet egress design; do not assume one NAT provides multi-AZ resilience.
+- Include independent backup storage, retention, restore-test usage, monitoring and alarms.
+- Record the incremental cost over Scenario B.
+
+**Scenario A — development / proof of concept**
+- Separate, short-lived synthetic-data resources.
+- No production data, real customer credentials or live payment processing.
+- Stop compute resources when not testing, and explicitly include persistent database/storage, public IPv4, NAT, ALB and log charges that continue while compute is stopped.
+- Do not treat the development environment as a production architecture quote.
+
+### 8.5 Important sizing and design caveats
+
+- A 0.25 vCPU / 0.5 GB Fargate task is only a calculator starting point. Next.js SSR, image processing, background work and concurrent admin/customer use may require more memory/CPU. No sizing is approved until a representative load test.
+- A db.t4g.micro may be too small for production PostgreSQL once connection pools, scheduled work and reporting are active. Treat it as a price floor candidate, not a production recommendation.
+- A Single-AZ database is not high availability. It is a cheaper scenario whose downtime/recovery risk must be explicitly accepted by CBBS.
+- An ALB and NAT Gateway can create fixed monthly charges even when application traffic is low. VPC endpoint alternatives must be costed and security-reviewed.
+- RDS storage, backup storage, S3 requests, CloudWatch log ingestion/retention, public IPv4 and outbound data transfer remain unpriced in the partial subtotal above.
+- AWS Calculator must be used for final regional prices. AWS documents RDS charges by instance hours, storage, I/O, backup storage and data transfer; Fargate by vCPU, memory, OS, CPU architecture and storage.
+
+### 8.6 Estimate status
+
+**Status: Partial cost floor and calculator-input model completed; full AWS monthly total not verified.**
+
+The next required action is to enter the above assumptions into AWS Pricing Calculator, save/export the estimate for both Scenario B and Scenario C, and reconcile any service availability or price differences in af-south-1. Do not use the partial subtotal as a client quote or as the approved monthly spending cap.
