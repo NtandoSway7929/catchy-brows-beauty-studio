@@ -14,7 +14,7 @@
 | App runtime | Amazon ECS on AWS Fargate in `af-south-1` | Selected architecture |
 | Object storage | Amazon S3 in `af-south-1`, private buckets | Selected architecture |
 | Identity | Amazon Cognito User Pools in `af-south-1`, subject to TOTP and recovery proof-of-concept | Selected candidate |
-| Payment provider | PayFast Aggregation | Preferred integration provider; merchant onboarding and sandbox proof required |
+| Payment provider | Ozow Standard / One API | Preferred integration provider; merchant onboarding and sandbox proof required |
 | Final payment cutoff | 23:59:59 Africa/Johannesburg on the calendar date 7 days before the scheduled date | Resolved business rule |
 | Cancellation time | 00:00:00 Africa/Johannesburg on the following calendar date, if outstanding balance remains | Resolved business rule |
 
@@ -95,8 +95,8 @@ The already-approved reminders occur 14 and 8 calendar days before the seven-day
 
 At the cutoff:
 1. A scheduled worker claims the due booking with a row lock or equivalent concurrency control.
-2. Reconcile all verified gateway payments and owner-verified EFT records already committed to the ledger.
-3. If the outstanding balance is zero, leave the booking confirmed.
+2. Reconcile all verified gateway payments and owner-verified EFT records. For a delayed webhook, verify the provider's authoritative successful-payment timestamp: a payment completed by the cutoff is timely even if its signed callback arrives later. An EFT is timely only when cleared funds have been independently verified and recorded by the cutoff.
+3. If the outstanding balance is zero after reconciliation, leave the booking confirmed.
 4. Otherwise transition it once to cancelled, release capacity/calendar allocations atomically and enqueue notifications.
 5. Use a unique idempotency key per booking/deadline so retries cannot double-cancel or double-release.
 6. A payment callback arriving after cancellation must not silently reinstate the booking. It must be reconciled as a late payment and escalated to the owner for refund/rebooking handling.
@@ -105,21 +105,21 @@ The customer-facing payment terms must disclose this cutoff clearly and be appro
 
 ## 4. Payment-provider decision
 
-### 4.1 Preferred provider: PayFast Aggregation
+### 4.1 Preferred provider: Ozow Standard / One API
 
-Use PayFast Aggregation as the preferred payment integration for the initial implementation, subject to merchant onboarding, a sandbox proof-of-concept and final fee confirmation.
+Use Ozow Standard / One API as the preferred payment integration for the initial implementation, subject to merchant onboarding, a sandbox proof-of-concept and final fee confirmation.
 
 Reasons:
 - published South African aggregation pricing is available;
 - card payments and Instant EFT are offered in one integration;
-- PayFast Instant EFT is described as instantly verified and supports major South African banks;
+- Ozow offers local card and bank-payment options, including bank rails published at lower standard rates, and its One API supports signed webhook notifications;
 - the integration has a documented ITN/server-notification model suitable for server-side payment confirmation.
 
 Current public pricing observed on 2026-12-19:
 - local/international card schedule shown for aggregation: 3.2% + R2.00 per transaction;
 - Instant EFT: 2.0%, minimum R2.00;
 - prices exclude VAT where stated; payout, immediate payout and refund fees may apply.
-See [PayFast fees](https://payfast.io/fees/) and [Instant EFT](https://payfast.io/features/payment-methods/instant-eft/). Recheck at merchant onboarding; pricing can change.
+See [Ozow fees](https://payfast.io/fees/) and [Instant EFT](https://payfast.io/features/payment-methods/instant-eft/). Recheck at merchant onboarding; pricing can change.
 
 ### 4.2 Alternatives considered
 
@@ -136,7 +136,7 @@ Provider pricing pages:
 ### 4.3 Payment implementation controls
 
 - Build a provider adapter so the business ledger is not coupled to PayFast-specific fields.
-- Use PayFast sandbox before live credentials.
+- Use Ozow test/sandbox environment before live credentials.
 - Verify ITN authenticity/signature and merchant identity; validate payment reference, amount, currency, status and expected local transaction; confirm server-side with provider where required by current PayFast guidance.
 - Store raw callback metadata only as needed for audit and troubleshooting, with secrets/PII redacted.
 - Enforce unique provider transaction IDs and idempotent callback processing.
@@ -147,7 +147,7 @@ Provider pricing pages:
 
 ### 4.4 Go-live gate
 
-PayFast is the preferred provider decision, but live payment activation is blocked until:
+Ozow is the preferred provider decision, but live payment activation is blocked until:
 1. CBBS completes merchant onboarding and account verification;
 2. the live fee schedule and settlement account are confirmed;
 3. sandbox tests pass for success, failure, cancellation, duplicate callback, invalid signature, wrong amount, delayed callback and refund recording;
@@ -185,7 +185,7 @@ Use database transactions for booking approval, capacity allocation, payment led
 - ECS Fargate service, HTTPS ingress, CI/CD and health checks.
 - Cognito TOTP/recovery/session proof-of-concept.
 - S3 private buckets and object lifecycle.
-- PayFast sandbox account and adapter spike.
+- Ozow sandbox/test account and adapter spike.
 
 ### Phase 1 — public website and catalogue
 Responsive public pages, editable service catalogue, training catalogue, gallery, reviews, FAQ, promotions, hygiene/customer care, legal pages, SEO and accessibility.
@@ -197,7 +197,7 @@ Owner authentication, TOTP, service variants, availability engine, appointment r
 Training templates/sessions, enrolments, capacity, deposits, certificates, event enquiries, quotations, multi-person services, owner-managed confirmation and strict deadline cancellation.
 
 ### Phase 4 — payments and communications
-PayFast checkout and ITN, manual EFT review, payment ledger, receipts, refunds, transactional email, WhatsApp API, reminders, notification centre and retry handling.
+Ozow checkout and signed webhooks, manual EFT review, payment ledger, receipts, refunds, transactional email, WhatsApp API, reminders, notification centre and retry handling.
 
 ### Phase 5 — CRM and engagement
 Customer segmentation, loyalty ledger, rewards, referrals, promotions, daily/weekly summaries and audit search/archive.
@@ -212,7 +212,7 @@ The user has explicitly required a complete approved feature set before launch. 
 Architecture direction is now resolved. The following approvals or external account actions remain:
 - CBBS approval of AWS account ownership, the `af-south-1` data-location choice and the resulting cost estimate before provisioning.
 - AWS account setup/region enablement and payment method/billing authority.
-- PayFast merchant onboarding and sandbox access; final confirmation of live fees and settlement.
+- Ozow merchant onboarding and sandbox access; final confirmation of live fees and settlement.
 - Cognito TOTP/recovery proof-of-concept before adopting it for owner authentication.
 - Transactional email and WhatsApp onboarding, templates, consent and costs.
 - Operating hours, final service/training/event facts, capacity, loyalty/referral values, business contact details and legal policy approvals as already listed in the requirements baseline.
@@ -228,9 +228,9 @@ No application implementation should start until the architecture and provider s
 - AWS S3 regional endpoints: https://docs.aws.amazon.com/general/latest/gr/s3.html
 - AWS Cognito regional data considerations: https://docs.aws.amazon.com/cognito/latest/developerguide/security-cognito-regional-data-considerations.html
 - POPIA, section 72: https://www.justice.gov.za/legislation/acts/2013-004.pdf
-- PayFast fees: https://payfast.io/fees/
-- PayFast Instant EFT: https://payfast.io/features/payment-methods/instant-eft/
-- PayFast developer documentation: https://developers.payfast.co.za/docs/itn-instant-transaction-notification/
+- Ozow fees: https://payfast.io/fees/
+- Ozow bank-payment methods: https://payfast.io/features/payment-methods/instant-eft/
+- Ozow One API and webhook documentation: https://hub.ozow.com/getting-started/quick-start/
 - Ozow pricing: https://ozow.com/pricing
 - Ozow webhook authentication: https://hub.ozow.com/getting-started/quick-start/
 - Yoco pricing: https://www.yoco.com/za/pricing/
