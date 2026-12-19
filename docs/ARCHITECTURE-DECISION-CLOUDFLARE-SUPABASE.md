@@ -42,6 +42,18 @@ Before linking/deploying:
 
 Do not create another project merely to resolve an account-visibility mismatch.
 
+### Initial project inspection — 2026-12-20
+
+Read-only inspection of the verified project found:
+
+- No user-created tables in the `public` schema and no non-platform application tables in the database.
+- No recorded project migrations.
+- Zero Supabase Auth users and zero Storage buckets.
+- The security advisor reports that `public.rls_auto_enable()` is a `SECURITY DEFINER` function executable by `anon` and `authenticated`. Its definition is an event-trigger function, but no event trigger is currently registered for it. Treat this as a pre-existing security finding: do not rely on it as an RLS control, and review/restrict or remove it through an approved migration before application use. No change was made during inspection.
+- No application scaffold was found at the inspected Git branch: `package.json`, Next.js configuration, Wrangler configuration, `supabase/config.toml`, and the expected App Router entrypoints were absent. The repository therefore remains a documentation foundation, not a verified deployable application.
+
+These findings describe the inspection time and may change. They do not establish the project's subscription plan or backup/PITR entitlements.
+
 ## 3. Free-tier boundary and production cost
 
 The connected project is described by the client as a new free account. Treat the free tier as development/prototype only until its current limits, pausing behaviour, storage, egress, compute and backup features are verified in the actual project.
@@ -134,10 +146,10 @@ No customer data or live payments until all relevant tests pass:
 
 - Architecture direction: **Cloudflare Workers + Supabase selected by client**.
 - Supabase project: **verified** as `Catchy Brows Beauty Studio Web` (`bvqelwkeoqfzdacaoerp`), organisation `Catchy Brows Beauty Studio`, region `eu-west-1`, status `ACTIVE_HEALTHY`, PostgreSQL 17. GitHub deployment linkage, exact plan, backup configuration and customer-data state remain unverified.
-- Application source: no implementation has been confirmed by this architecture decision.
+- Application source: no Next.js/Workers application scaffold was found at the inspected documentation branch; no application implementation has been verified.
 - Payment providers: PayFast and Yoco retained.
 - AWS: superseded; no new AWS resources should be provisioned for CBBS.
-- Free-tier development: may proceed after correct project identity and repository integration are verified.
+- Free-tier development: the project identity is verified. Synthetic-data development may proceed after repository integration and the initial security finding are reviewed; exact plan and backup entitlements remain unverified.
 - Paid upgrades, production customer data, live payments, domain/DNS changes and production deployment: not authorised by this decision alone.
 
 ## 9. Official references
