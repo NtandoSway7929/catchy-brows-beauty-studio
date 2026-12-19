@@ -1,3 +1,5 @@
+> **Current decision notice — 2026-12-20:** This project baseline must be read together with [the current Cloudflare Workers + Supabase architecture decision](ARCHITECTURE-DECISION-CLOUDFLARE-SUPABASE.md). That decision supersedes the historical AWS Cape Town / ECS / RDS / S3 / Cognito and Ozow selections recorded in Sections 13 and the subsequent 2026-12-19 architecture/payment approval addenda below. The current provider direction is Cloudflare Workers + a dedicated CBBS Supabase project, with PayFast and Yoco. The seven-day payment deadline semantics are governed by the current architecture decision: payment by 23:59:59 Africa/Johannesburg on D−7; cancellation at 00:00:00 the following local date if still unpaid, with no grace period. Historical entries are retained for audit and are not current implementation instructions. No paid upgrade, production data, live payments, DNS change or production deployment is authorised by the architecture decision alone.
+
 # Catchy Brows Beauty Studio — Project Baseline
 
 **Document status:** Working implementation baseline  
