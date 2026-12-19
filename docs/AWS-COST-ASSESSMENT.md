@@ -222,3 +222,55 @@ Configure these as separate saved estimates in AWS Pricing Calculator, region af
 **Status: Partial cost floor and calculator-input model completed; full AWS monthly total not verified.**
 
 The next required action is to enter the above assumptions into AWS Pricing Calculator, save/export the estimate for both Scenario B and Scenario C, and reconcile any service availability or price differences in af-south-1. Do not use the partial subtotal as a client quote or as the approved monthly spending cap.
+
+
+## 8.7 Additional regional price checks — 2026-12-20
+
+A second pass identified additional regional price observations that improve the partial model. These remain **planning figures, not an AWS Pricing Calculator export**. Where AWS's public page explains the billing dimensions but does not expose a Cape Town rate in the retrieved content, the regional amount below is identified as a third-party AWS Price List observation and must be checked in the calculator.
+
+| Item | Planning rate / assumption | Monthly calculation | Indicative USD |
+|---|---:|---:|---:|
+| Fargate Linux ARM64 vCPU | US$0.0546 per vCPU-hour (third-party regional price index) | 0.25 vCPU × 730 h | US$9.96 |
+| Fargate Linux ARM64 memory | US$0.006 per GB-hour (third-party regional price index) | 0.5 GB × 730 h | US$2.19 |
+| Fargate task subtotal | Above rates; 0.25 vCPU / 0.5 GB, 730 h | (0.25 × 0.0546 + 0.5 × 0.006) × 730 | US$12.15 |
+| Application Load Balancer | US$0.030/hour + US$0.0095/LCU-hour (regional price-list index) | 730 h × (0.030 + 0.0095), assuming 1 average LCU | US$28.84 |
+| S3 Standard | US$0.0274/GB-month (regional price-list index) | 20 GB × 0.0274 | US$0.55 |
+| Public IPv4 | US$0.005/address-hour (AWS public pricing page) | 1 address × 730 h | US$3.65 per address |
+| SES Essentials | US$0.16 per 1,000 emails (AWS published plan) | 2,000 ÷ 1,000 × 0.16 | US$0.32 |
+
+Sources:
+- Fargate Cape Town ARM64 rate observations: https://vmprices.com/serverless/fargate/ (third-party regional index; validate architecture and exact task pricing in AWS Calculator).
+- ALB Cape Town rates: https://cloud-credits.org/prices/alb/af-south-1 (third-party regional index sourced from AWS offer data; validate in AWS Calculator).
+- S3 Cape Town rates: https://cloud-credits.org/prices/s3/af-south-1 (third-party regional index sourced from AWS offer data; validate in AWS Calculator).
+- Public IPv4 rate: https://aws.amazon.com/vpc/pricing/ (AWS published price page; verify applicable address count and billing treatment).
+- SES Essentials rate: https://aws.amazon.com/ses/pricing/ (AWS published pricing).
+- AWS billing dimensions: https://aws.amazon.com/fargate/pricing/ ; https://aws.amazon.com/elasticloadbalancing/pricing/ ; https://aws.amazon.com/rds/postgresql/pricing/ ; https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateway-pricing.html
+
+### Illustrative subtotal — not a quote
+
+Combining the above with the earlier planning observations gives this example only:
+
+- RDS db.t4g.micro Single-AZ compute: US$15.33.
+- Fargate 0.25 vCPU / 0.5 GB ARM64 task: US$12.15.
+- ALB with one average LCU: US$28.84.
+- One NAT Gateway plus 100 GB processed: US$47.31.
+- S3 Standard 20 GB: US$0.55.
+- SES Essentials 2,000 emails: US$0.32.
+- Three Secrets Manager secrets: US$1.20.
+- One customer-managed KMS key: US$1.00.
+
+**Illustrative subtotal: approximately US$106.70/month**, before RDS storage, backup storage, additional public IPv4 addresses, CloudWatch usage above free allowances, S3 requests/retrieval/transfer, internet data transfer, VPC endpoints, certificate/domain costs, taxes, currency conversion and any other omitted services. If two separately billed public IPv4 addresses are required for the chosen network/load-balancer configuration, add approximately US$7.30/month at the published US$0.005/address-hour rate; verify the actual address count in the calculator.
+
+This is not a minimum AWS bill, a final architecture cost, a client quotation, or an approved monthly cap. It is a more complete *illustrative partial subtotal* under a deliberately simplified single-AZ/NAT assumption. A no-NAT design must price the required endpoints and egress path rather than treating networking as free.
+
+### Cost interpretation
+
+1. The ALB and NAT hourly baselines are significant relative to a small studio workload. Their costs persist even when traffic is low.
+2. Fargate task compute is not the only application-hosting cost; the ALB, network egress, public IPv4, database and monitoring can dominate.
+3. The NAT Gateway should be evaluated against a secure endpoint/egress design. AWS explicitly bills NAT by both gateway-hours and processed GB, and recommends considering VPC endpoints for supported AWS service traffic.
+4. A single-AZ RDS price is not equivalent to the resilience of Multi-AZ. Any cost reduction must preserve an explicitly approved recovery posture.
+5. The alternative's US$30 starting baseline is still materially below this illustrative AWS subtotal, but the comparison remains incomplete until both scenarios include equivalent backup, monitoring, email, data transfer, tax/FX and operational requirements.
+
+### Estimate status update
+
+**Status: Expanded partial cost model completed; full AWS Calculator quote remains blocked.** The official calculator must still be configured and exported for the agreed af-south-1 scenarios. No billable resources have been created, and no monthly cap is approved.
