@@ -24,14 +24,21 @@ This is the current architecture direction. The AWS documents remain historical 
 
 The CBBS Supabase project must be dedicated to CBBS. Do not reuse Swayphics Web, Swayphics InnerMe Test, Swayphics Payments Test, Swayphics Phase 4 Staging, their Auth users, databases, buckets, secrets or service-role keys.
 
-The client reports that a new free Supabase account/project has been connected to the GitHub repository. The available Supabase account connection currently exposes only the Swayphics organisation and its existing projects; it does **not** expose a CBBS project. Therefore the claimed CBBS project ID, organisation, region, plan and GitHub integration cannot yet be independently verified through the connected Supabase account.
+**Verified 2026-12-20 through the dedicated CBBS Supabase management connection:**
+- Project: `Catchy Brows Beauty Studio Web`.
+- Project reference: `bvqelwkeoqfzdacaoerp`.
+- Organisation: `Catchy Brows Beauty Studio` (`japanlsghmmgouomknai`).
+- Region: `eu-west-1` (Ireland).
+- Status: `ACTIVE_HEALTHY`.
+- Database engine: PostgreSQL 17.
+
+This verifies the project identity and that the management connection can list and read its project metadata. It does **not** by itself verify the Supabase GitHub integration, deployment linkage, application environment variables, plan tier, backup configuration or absence of customer data. The client describes the account as free; the exact plan and feature entitlements remain to be checked in the project dashboard or a supported account API.
 
 Before linking/deploying:
-1. Connect the correct Supabase organisation/account to the Supabase management integration, or provide the CBBS project reference (not a secret key).
-2. Verify project name, project ref, organisation, selected region, current plan and project status.
-3. Confirm the GitHub integration is linked to this exact repository and intended branch.
-4. Confirm no production customer data is present.
-5. Never paste service-role keys, database passwords or access tokens into chat or commit them to Git.
+1. Confirm the Supabase GitHub integration is linked to this exact repository and intended branch; do not infer this from management-account visibility.
+2. Confirm no production customer data is present.
+3. Verify current plan, pausing behaviour, backups and PITR entitlements.
+4. Never paste service-role keys, database passwords or access tokens into chat or commit them to Git.
 
 Do not create another project merely to resolve an account-visibility mismatch.
 
@@ -126,7 +133,7 @@ No customer data or live payments until all relevant tests pass:
 ## 8. Current state and authorisation boundaries
 
 - Architecture direction: **Cloudflare Workers + Supabase selected by client**.
-- Supabase project: client reports a new free account connected to the repository; project identity is not visible through the currently connected Supabase management account and remains to be verified.
+- Supabase project: **verified** as `Catchy Brows Beauty Studio Web` (`bvqelwkeoqfzdacaoerp`), organisation `Catchy Brows Beauty Studio`, region `eu-west-1`, status `ACTIVE_HEALTHY`, PostgreSQL 17. GitHub deployment linkage, exact plan, backup configuration and customer-data state remain unverified.
 - Application source: no implementation has been confirmed by this architecture decision.
 - Payment providers: PayFast and Yoco retained.
 - AWS: superseded; no new AWS resources should be provisioned for CBBS.
