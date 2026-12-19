@@ -144,11 +144,11 @@ The 100 MAU, 20 GB storage and 100 GB traffic figures are modelling placeholders
 
 | AWS item | Published/observed rate | 730-hour / sample calculation | Indicative ZAR at R17.6894/USD |
 |---|---:|---:|---:|
-| RDS PostgreSQL db.t4g.micro, Single-AZ compute | US$0.021/hour (third-party regional index; validate in calculator) | US$15.33/month | R271.14 |
-| RDS PostgreSQL db.t4g.micro, Multi-AZ passive standby example | US$0.041/hour (third-party regional index; validate in calculator) | US$29.93/month | R529.47 |
-| NAT Gateway hourly component | US$0.057/hour (third-party regional index; validate in calculator) | US$41.61/month | R735.94 |
-| NAT Gateway, 100 GB processed | US$0.057/GB in addition to hourly component | US$47.31/month total | R836.75 |
-| NAT Gateway, 1 TB processed | US$0.057/GB in addition to hourly component | Approximately US$99.98/month total | R1,768.60 |
+| RDS PostgreSQL db.t4g.micro, Single-AZ compute | US$0.021/hour (third-party regional index; validate in calculator) | US$15.33/month | R271.18 |
+| RDS PostgreSQL db.t4g.micro, Multi-AZ passive standby example | US$0.041/hour (third-party regional index; validate in calculator) | US$29.93/month | R529.44 |
+| NAT Gateway hourly component | US$0.057/hour (third-party regional index; validate in calculator) | US$41.61/month | R736.06 |
+| NAT Gateway, 100 GB processed | US$0.057/GB in addition to hourly component | US$47.31/month total | R836.89 |
+| NAT Gateway, 1 TB processed | US$0.057/GB in addition to hourly component | Approximately US$99.98/month total | R1,768.59 |
 | Customer-managed KMS key | US$1/key-month | US$1/month per key, before request charges | R17.69 |
 | Secrets Manager | US$0.40/secret-month | Three secrets: US$1.20/month, before API calls | R21.23 |
 | Cognito Lite or Essentials direct/social users | First 10,000 MAUs/month free under the published free tier | 100 MAUs: US$0/month, excluding SMS and other separately billed features | R0 |
@@ -170,9 +170,9 @@ The regional RDS and NAT hourly figures are third-party price-index observations
 
 ### 8.3 What the current evidence already tells us
 
-- A single-AZ db.t4g.micro compute estimate plus one always-on NAT Gateway hourly charge is already approximately **US$56.94/month (about R1,007)** before NAT data processing, Fargate, ALB, database storage, S3, logs, backups, data transfer, secrets, KMS, email and taxes.
-- With the illustrative 100 GB NAT processing assumption, that subtotal becomes approximately **US$62.64/month (about R1,108)** before those remaining services.
-- A Multi-AZ db.t4g.micro plus one NAT Gateway hourly component is approximately **US$71.54/month (about R1,265)** before NAT processing and all other services.
+- A single-AZ db.t4g.micro compute estimate plus one always-on NAT Gateway hourly charge is already approximately **US$56.94/month (about R1,007.23)** before NAT data processing, Fargate, ALB, database storage, S3, logs, backups, data transfer, secrets, KMS, email and taxes.
+- With the illustrative 100 GB NAT processing assumption, that subtotal becomes approximately **US$62.64/month (about R1,108.06)** before those remaining services.
+- A Multi-AZ db.t4g.micro plus one NAT Gateway hourly component is approximately **US$71.54/month (about R1,265.50)** before NAT processing and all other services.
 - These are partial subtotals, not a minimum mandatory AWS bill. NAT is a design choice that must be compared against secure VPC endpoint and egress patterns. Do not add a NAT Gateway automatically, and do not expose RDS publicly to avoid it.
 - The published Cloudflare Workers Paid + Supabase Pro baseline of US$30/month (about R531 at the same indicative FX reference) is materially lower on fixed starting price, but it does not provide the same South African primary data location and its total must include any overages, backups/PITR, monitoring and external services.
 - On current evidence, AWS is likely to cost materially more than the US$30 starting baseline. The exact difference is **not yet confirmed**, because the AWS Fargate, ALB, S3, networking design, database storage/backups, CloudWatch, traffic and tax lines still need calculator pricing.
