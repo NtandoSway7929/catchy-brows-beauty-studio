@@ -1,3 +1,19 @@
+> **SUPERSEDED ARCHITECTURE NOTICE — 2026-12-20:** The AWS / Ozow direction below is retained only as historical decision history. The latest client instruction replaces it with **Cloudflare Workers + Supabase**. Payment providers are **PayFast and Yoco**, as previously corrected and approved. Use `docs/ARCHITECTURE-DECISION-CLOUDFLARE-SUPABASE.md` as the current architecture baseline. Do not provision AWS resources or implement Ozow unless the client explicitly reverses this decision.
+
+## Architecture change record — 2026-12-20
+
+The client has now explicitly selected Cloudflare Workers and Supabase for CBBS. This supersedes the earlier AWS Cape Town architecture approval. The current implementation direction is:
+- Next.js application hosted on Cloudflare Workers using a compatible adapter, subject to a real application proof-of-concept.
+- Dedicated CBBS Supabase project for PostgreSQL, Auth and private Storage.
+- Cloudflare R2 only for assets confirmed non-personal and suitable after data-location/access review; customer reference images and other personal files remain in Supabase Storage unless a documented transfer assessment approves otherwise.
+- PayFast and Yoco remain the selected payment providers behind a provider-independent payment interface.
+- Free Supabase tier is for development and synthetic-data testing only. Production must not rely on a pausable free project or a plan without the agreed backup/recovery capability.
+- No paid upgrade, production data import, live payment activation, DNS change or deployment is authorised by this architecture selection alone.
+
+See the current decision document for security, POPIA, backup, runtime, cost and release gates.
+
+---
+
 # CBBS — Architecture Decision Record and Implementation Plan
 
 **Status:** Recommended architecture and provider decisions recorded; production provisioning and application implementation not authorised  
