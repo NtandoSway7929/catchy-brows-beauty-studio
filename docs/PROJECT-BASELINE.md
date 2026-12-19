@@ -247,3 +247,15 @@ The flyer also specifies a 30% deposit for semi-permanent eyebrow services. The 
 - Infrastructure budget is flexible where reliability and security justify recurring cost. Provider recommendations must disclose recurring and usage-based charges.
 - Release approach: complete all approved functionality before launch. Development remains phased with phase-level reviews and test gates.
 - Final approval for content, pricing, and business workflows is joint between Swayphics and CBBS.
+
+
+## 13. Architecture decision addendum — 2026-12-19
+
+The following decisions supersede the earlier open-decision references for database region, payment deadline cutoff and preferred gateway:
+
+- **Primary data region:** AWS Africa (Cape Town), `af-south-1`, using Amazon RDS for PostgreSQL as the selected architecture, with private networking and encryption. AWS account/provisioning and cost approval remain prerequisites. Core first-party data services should use this region where supported. This is a privacy and latency preference, not a claim that POPIA mandates local hosting; external processors still require a data-flow and transfer assessment.
+- **Application hosting:** Next.js + TypeScript container on Amazon ECS with AWS Fargate in `af-south-1`; S3 private storage and Cognito in the same region are selected candidates, subject to TOTP/recovery proof-of-concept.
+- **Payment provider:** PayFast Aggregation is the preferred provider for implementation, subject to merchant onboarding, sandbox verification, live fee/settlement confirmation and controlled live testing. Ozow remains the fallback comparison.
+- **Seven-day deadline cutoff:** due date is the scheduled training/event date minus 7 calendar days. Payment must clear by 23:59:59 Africa/Johannesburg on that due date. If the balance is still outstanding at 00:00:00 on the following calendar date, cancel immediately with zero grace period, release capacity/calendar allocations atomically, and notify customer and owner. The 14-day and 8-day pre-deadline reminders remain unchanged (21 and 15 days before the scheduled date).
+
+These rules are now the technical baseline. No production resources or application code have been created. See `docs/ARCHITECTURE-AND-IMPLEMENTATION-PLAN.md` for implementation controls and references.
