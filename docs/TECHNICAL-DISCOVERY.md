@@ -76,3 +76,16 @@ See the reference list in ARCHITECTURE-AND-IMPLEMENTATION-PLAN.md for official p
 ## 8. Change control
 
 This discovery record is documentation only. It does not authorise purchasing, production infrastructure creation, domain registration, DNS changes, payment onboarding, migration or deployment. No application functionality has been implemented or tested.
+
+
+## 9. Decision-resolution addendum — 2026-12-19
+
+The following supersedes the unresolved items in sections 3–5 above:
+
+1. **Database region resolved:** select AWS Africa (Cape Town), `af-south-1`, for the primary PostgreSQL database. The architecture is Amazon RDS for PostgreSQL in private subnets, with application containers on ECS Fargate, private S3 storage and Cognito in the same region where supported. This choice is subject to CBBS cost/account approval before provisioning. AWS confirms RDS, ECS Fargate, S3 and Cognito regional support. Local hosting reduces cross-border transfer exposure for first-party records but does not remove POPIA obligations for external processors.
+2. **Payment cutoff resolved:** seven calendar days before the scheduled training/event date, by 23:59:59 Africa/Johannesburg. If the balance is outstanding at 00:00:00 the following day, cancellation is immediate, with no grace period. Capacity and calendar allocations are released atomically and both customer and owner are notified. Reminder timings remain 14 and 8 days before the deadline.
+3. **Payment provider resolved for implementation planning:** PayFast Aggregation is the preferred provider. Production use remains gated by merchant onboarding, sandbox tests, fee/settlement confirmation and controlled live verification. Ozow remains the fallback if merchant eligibility, pricing or payment rails prove materially better.
+
+The prior Supabase + Vercel proposal is superseded by the AWS Cape Town architecture. See `docs/ARCHITECTURE-AND-IMPLEMENTATION-PLAN.md` for the complete topology, payment controls, cutoff algorithm, costs and release gates.
+
+No application implementation or infrastructure provisioning has started. The remaining blockers are approvals, account onboarding, exact business content/configuration and provider proof-of-concept—not unresolved database-region, deadline or preferred-provider direction.
