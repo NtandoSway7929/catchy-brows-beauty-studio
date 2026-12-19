@@ -6,7 +6,7 @@ A dedicated website and business-management platform for Catchy Brows Beauty Stu
 
 **Stage:** Project foundation  
 **Production status:** Not deployed  
-**Application stack:** Not selected; pending technical discovery and approval  
+**Application stack:** Cloudflare Workers + Supabase (client-selected; implementation and deployment gates pending)  
 **Requirements:** See [Project baseline](docs/PROJECT-BASELINE.md).
 
 ## Working principles
