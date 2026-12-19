@@ -3,7 +3,7 @@
 **Document status:** Working implementation baseline  
 **Project owner:** Catchy Brows Beauty Studio  
 **Delivery partner:** Swayphics  
-**Last reconciled:** 2026-12-19
+**Last reconciled:** 2026-12-19 (consolidated discovery answers incorporated)
 
 This document captures the confirmed project requirements available at foundation stage. It is not a substitute for client-approved legal wording, detailed technical design, or final acceptance criteria. New decisions must be recorded rather than silently inferred.
 
@@ -63,19 +63,19 @@ The service catalogue must be manageable by the owner through the admin experien
 
 ### Training
 
-Use a hybrid enquiry and owner-managed enrolment process. Customers submit training enquiries online; the owner approves and manages enrolment, scheduling, and payment records in the dashboard. Online payments and balance tracking are required. Do not implement fully automated customer self-service enrolment at launch.
+Use a hybrid enquiry and owner-managed enrolment process. Customers submit training enquiries online; the owner approves and manages enrolment, scheduling, and payment records in the dashboard. Online payments and balance tracking are required. The course catalogue uses suggested editable templates; the owner can fully edit course details. Starter kits/materials are included only in selected courses. Certificates of completion are available in printed and digital formats. Do not implement fully automated customer self-service enrolment at launch.
 
 ### Events
 
-Use a hybrid enquiry and owner-managed booking process. Customers submit event details and preferences; the owner reviews, quotes, confirms, and manages payment records through the dashboard. Do not implement fully automated customer self-service event booking at launch.
+Use a hybrid enquiry and owner-managed booking process. Customers submit event details and preferences; the owner reviews, manually quotes travel and service charges, confirms, and manages payment records through the dashboard. The deposit is a percentage of the owner-approved quotation. Do not implement fully automated customer self-service event booking at launch.
 
 ### Final payment deadline — confirmed rule
 
 The final payment deadline for training enrolments and confirmed event bookings is **7 calendar days before the scheduled training/event date**. If the required balance remains outstanding after that deadline, cancellation occurs immediately with **zero grace period**. Release the reserved capacity and calendar allocations, and notify both the customer and owner. Preserve the owner-managed workflow and payment tracking.
 
-A reminder before the deadline is required in principle, but its exact timing remains to be specified. Any configurable deposit or payment schedule must preserve the confirmed seven-day final-payment rule unless the client explicitly approves a change.
+Send training/event balance reminders 14 and 8 calendar days before the seven-day final-payment deadline (equivalent to 21 and 15 days before the scheduled training/event date). These reminders do not extend the deadline. The exact daily cutoff time for the seven-day deadline must be agreed before scheduler implementation. Any configurable deposit or payment schedule must preserve the confirmed seven-day final-payment rule unless the client explicitly approves a change.
 
-Training and event payments are online only. Cash is not accepted for these bookings.
+Training and event payments support online gateway payments and configurable EFT/manual proof-of-payment review. An authorised owner must verify EFT evidence before a payment is marked paid. Cash is not accepted for training or event bookings.
 
 ## 5. Calendar and availability
 
@@ -86,7 +86,7 @@ Training and event payments are online only. Cash is not accepted for these book
 
 ## 6. Payments and notifications
 
-- Online payment is offered after owner approval.
+- Online payment is offered after owner approval. Support gateway checkout and configurable EFT/manual proof-of-payment review; proof upload alone must never mark a payment as paid.
 - Cash is allowed only for beauty appointments and must be manually recorded by the owner.
 - Automatically issue receipts after verified online payment; the owner issues receipts for cash.
 - Support multiple payment records, partial payments, outstanding balances, and receipts.
@@ -105,14 +105,14 @@ Training and event payments are online only. Cash is not accepted for these book
 - Support dynamic customer segments.
 - Do not provide customer-list export or internal customer notes.
 - Inactive means no completed beauty appointment for 6 months; owner override is allowed and audit-logged.
-- VIP classification is loyalty-based and owner-overridable. The exact qualification threshold is unresolved.
+- VIP classification is loyalty-based and owner-overridable. Qualification uses an owner-configurable loyalty-points threshold.
 - Award loyalty points only for eligible appointments that are both completed and paid.
 - Allow the owner to configure points per rand, reward thresholds/value, expiry, and programme enablement.
 - Initial loyalty expiry is 12 months and must be owner-configurable. Customers can view points and expiry dates.
 - Allow redemption during booking; deduct points only when the required booking/payment conditions are met.
 - Notify customers when points are earned, redeemed, or nearing/at expiry.
 - Manual loyalty adjustments require a reason and audit entry.
-- Referral programme is limited to registered users and supports unique codes/links, points/vouchers, configurable rewards and qualification, CRM tracking, fraud controls, and independent pause/resume.
+- Referral programme is limited to registered users and supports unique codes/links, configurable rewards and qualification, CRM tracking, fraud controls, and independent pause/resume. A referral qualifies only after the referred customer completes and pays for their first eligible beauty appointment. Reward values require joint approval before activation.
 
 ## 8. Promotions
 
@@ -157,10 +157,9 @@ Do not invent or silently decide the following:
 2. Final service catalogue, service durations/prices, eligibility rules, and discount rules.
 3. Training products, schedules, capacity rules, pricing, deposits, and payment schedule details.
 4. Event quotation fields, capacity/resource rules, and confirmation/payment workflow details.
-5. Exact timing and content of pre-deadline training/event payment reminders.
-6. VIP qualification threshold and override semantics.
-7. Loyalty earning rate, reward thresholds/values, redemption conditions, and expiry notification timing.
-8. Referral reward values, qualification conditions, and fraud-control policy.
+5. Exact cutoff time for the seven-day payment deadline (timezone will be Africa/Johannesburg).
+6. Initial loyalty earning rate, reward values, redemption rules, and VIP threshold approval.
+7. Referral voucher value, expiry, minimum spend/stacking rules, and fraud controls approval.
 9. Payment provider, supported payment methods, webhook verification, refund recording, and reconciliation.
 10. Email provider, WhatsApp Business provider/approval, templates, delivery costs, retries, and failure handling.
 11. Data retention periods for each data category beyond the audit-log rule.
@@ -187,3 +186,64 @@ Do not invent or silently decide the following:
 - No destructive production operation or deployment without explicit approval.
 - Report test coverage and results accurately; identify untested or blocked areas.
 - Do not mark the project launch-ready until the agreed requirements and release checks have been verified.
+
+
+## 14. Consolidated discovery decisions — 2026-12-19
+
+This section records the consolidated discovery answers and supersedes conflicting or unresolved wording elsewhere in this document.
+
+### Business operations and content
+- Published operating hours remain owner-confirmation required. Do not invent hours or enable customer-facing slot selection until configured.
+- CBBS is based in Matsulu, Mpumalanga, South Africa. Exact public street address and final contact details still require client confirmation.
+- Swayphics will research available domain names and recommend options. CBBS and Swayphics jointly approve the final name; the domain must be registered in a CBBS-controlled account.
+- House-call travel beyond the advertised Matsulu fee is manually quoted by the owner for each request. Event travel and on-location service charges are also manually quoted.
+- Swayphics drafts website copy; CBBS supplies factual information; both parties jointly approve content, prices, and workflows.
+- Swayphics drafts legal policies for CBBS/client legal review and approval.
+- Use licensed temporary images during development only. Replace them before launch with approved CBBS imagery or approved licensed launch imagery.
+
+### Approved flyer pricing reference
+The supplied CBBS flyer dated 11 December 2024 is the pricing reference and must not be silently repriced:
+
+| Service | Flyer price |
+|---|---:|
+| Professional make-up | R200–R650 |
+| Nails | R120–R220 |
+| Mani & Pedi | R250 |
+| Gel | R80 |
+| Buff & Shine | R80 |
+| Footscrub & Gel | R200 |
+| Kiddies Gel | R50 |
+| Microblading | R800 |
+| Microshading | R1,000 |
+| Combination | R1,300 |
+| Individual eyelashes | R100–R350 |
+| House call around Matsulu | R150 |
+
+The flyer also specifies a 30% deposit for semi-permanent eyebrow services. The owner must confirm how this interacts with any later approved payment configuration before launch. Service durations and variants remain editable draft values until CBBS verifies them.
+
+### Training, events, and payment operations
+- Training catalogue starts from editable suggested templates; the owner can edit all course details.
+- Starter kits/materials are included only in selected courses, with inclusion specified per course.
+- Certificates of completion are available in printed and digital formats.
+- Training deposit is owner-configurable per course/session as a fixed amount or percentage; event deposit is a percentage of the approved quotation.
+- Training and event payments support gateway payment and configurable EFT/manual proof-of-payment review. Proof upload is not payment confirmation.
+- Final balance is due seven calendar days before the scheduled training/event date. Reminders are sent 14 and 8 calendar days before that deadline. A missed deadline triggers immediate cancellation with no grace period, release of capacity/calendar allocations, and customer + owner notifications.
+- Exact cutoff time for the seven-day deadline remains unresolved; use Africa/Johannesburg timezone once cutoff semantics are approved.
+
+### Customer communications and integrations
+- Plan for a new professional email address on the selected domain.
+- Plan for the official WhatsApp Business Platform Cloud API, subject to business/number onboarding, template approval, customer opt-in, and confirmed messaging costs.
+- Transactional WhatsApp consent is recorded separately from marketing consent.
+- Customer notifications are intended through email and WhatsApp where the customer has supplied the relevant details and opted in.
+
+### Loyalty and referrals — proposed settings require approval
+- Loyalty earning uses a configurable points-per-rand model. Swayphics will propose a conservative initial rate and redemption value for joint approval; no points value is authorised yet.
+- VIP status is determined by a configurable loyalty-points threshold and can be owner-overridden with an audit record.
+- A referral qualifies only after the referred customer completes and pays for their first eligible beauty appointment.
+- Swayphics will propose a capped voucher structure for joint approval. Do not activate referral rewards until values, expiry, minimum spend, and fraud rules are approved.
+
+### Delivery and commercial arrangement
+- Ongoing maintenance is assigned to Swayphics under a separate maintenance agreement.
+- Infrastructure budget is flexible where reliability and security justify recurring cost. Provider recommendations must disclose recurring and usage-based charges.
+- Release approach: complete all approved functionality before launch. Development remains phased with phase-level reviews and test gates.
+- Final approval for content, pricing, and business workflows is joint between Swayphics and CBBS.
