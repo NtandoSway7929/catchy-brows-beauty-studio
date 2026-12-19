@@ -107,41 +107,37 @@ The customer-facing payment terms must disclose this cutoff clearly and be appro
 
 ### 4.1 Preferred provider: Ozow Standard / One API
 
-Use Ozow Standard / One API as the preferred payment integration for the initial implementation, subject to merchant onboarding, a sandbox proof-of-concept and final fee confirmation.
+Use **Ozow Standard / One API** as the preferred payment integration for the initial implementation, subject to merchant onboarding, sandbox proof and written confirmation of merchant-specific fees and settlement terms.
 
 Reasons:
-- published South African aggregation pricing is available;
-- card payments and Instant EFT are offered in one integration;
-- Ozow offers local card and bank-payment options, including bank rails published at lower standard rates, and its One API supports signed webhook notifications;
-- the integration has a documented ITN/server-notification model suitable for server-side payment confirmation.
+- Ozow's published Standard schedule is the lowest of the shortlisted published local card and bank-payment rates at the time of review.
+- No monthly subscription or setup fee is advertised for its Standard package.
+- The Standard package lists next-day settlements.
+- Ozow's One API supports webhook notifications with Svix signature headers, which can be authenticated before the payment ledger is changed.
 
-Current public pricing observed on 2026-12-19:
-- local/international card schedule shown for aggregation: 3.2% + R2.00 per transaction;
-- Instant EFT: 2.0%, minimum R2.00;
-- prices exclude VAT where stated; payout, immediate payout and refund fees may apply.
-See [Ozow fees](https://payfast.io/fees/) and [Instant EFT](https://payfast.io/features/payment-methods/instant-eft/). Recheck at merchant onboarding; pricing can change.
+Published pricing observed on 2026-12-19:
+- Local card payments: 2.85% for the lowest published volume band, with a R1.00 minimum.
+- Several local bank-payment methods: 1.5%, with a R1.00 minimum.
+- Refunds and other product-specific charges may apply. Confirm VAT treatment and exact fees in the merchant agreement.
+
+Source: [Ozow Standard pricing](https://ozow.com/pricing). Pricing may change and the exact products enabled for CBBS must be confirmed during onboarding.
 
 ### 4.2 Alternatives considered
 
-- **Ozow:** its published standard pricing currently lists local cards at 2.85% (minimum R1) in the lowest volume band and several bank-payment methods at 1.5% (minimum R1). This may be cheaper for bank-led payments. Keep as the fallback if its checkout coverage, onboarding and webhook model better fit CBBS.
-- **Yoco:** published online local debit/credit pricing is 2.95% + R2 up to R50k monthly card sales, with lower rates at higher volumes. Its hosted Checkout API, sandbox and webhooks are useful; confirm whether the required EFT method is supported for this custom website checkout.
-- **Peach Payments:** published SME pricing shows 2.95% + R1.50 per transaction excluding VAT, with cards and EFT-related methods. Obtain a written quote and verify the exact EFT rail and settlement terms.
+- **PayFast Aggregation:** card pricing currently shown as 3.2% + R2.00; Instant EFT at 2.0% with a R2.00 minimum. Strong fallback due to established aggregation checkout and Instant EFT support. See [PayFast fees](https://payfast.io/fees/) and [Instant EFT](https://payfast.io/features/payment-methods/instant-eft/).
+- **Yoco:** published online local debit/credit pricing is 2.95% + R2 up to R50k monthly card sales, with lower rates at higher volumes. Its hosted Checkout API, sandbox and webhooks are useful; confirm whether the required bank/EFT rail is available for this custom website checkout. See [Yoco pricing](https://www.yoco.com/za/pricing/) and [online payments](https://www.yoco.com/za/online-payments/gateway/).
+- **Peach Payments:** published SME pricing shows 2.95% + R1.50 per transaction excluding VAT, with cards and EFT-related methods. Obtain a written quote and verify the exact EFT rail and settlement terms. See [Peach Payments fees](https://www.peachpayments.com/fees/?country=za).
 
-Provider pricing pages:
-- [Ozow pricing](https://ozow.com/pricing)
-- [Yoco pricing](https://www.yoco.com/za/pricing/)
-- [Yoco online payments](https://www.yoco.com/za/online-payments/)
-- [Peach Payments fees](https://www.peachpayments.com/fees/?country=za)
+The comparison is based on public pricing, not negotiated merchant quotes. If Ozow's actual quote, merchant eligibility or required payment rails are unsuitable, re-evaluate PayFast before implementing the provider-specific adapter.
 
 ### 4.3 Payment implementation controls
 
-- Build a provider adapter so the business ledger is not coupled to PayFast-specific fields.
-- Use Ozow test/sandbox environment before live credentials.
-- Verify ITN authenticity/signature and merchant identity; validate payment reference, amount, currency, status and expected local transaction; confirm server-side with provider where required by current PayFast guidance.
-- Store raw callback metadata only as needed for audit and troubleshooting, with secrets/PII redacted.
-- Enforce unique provider transaction IDs and idempotent callback processing.
-- Never treat the browser return URL, screenshot or uploaded EFT proof as payment confirmation.
-- Manual EFT proof stays `pending_review` until the authorised owner independently verifies cleared funds in the business bank account and records reviewer/time/reference.
+- Build a provider adapter so business logic and the payment ledger are not coupled to Ozow-specific fields.
+- Use Ozow's test/sandbox environment before live credentials.
+- Verify the Svix webhook signature and timestamp, reject stale/invalid signatures, and validate the event against a known local payment intent, merchant identity, amount, currency and expected status.
+- Enforce unique provider transaction/event identifiers and idempotent callback processing.
+- Never treat a browser return URL, screenshot or uploaded EFT proof as payment confirmation.
+- Manual EFT proof remains `pending_review` until the authorised owner independently verifies cleared funds in the business bank account and records the reviewer, time and bank reference.
 - Cash remains available only for beauty appointments, manually recorded by the owner.
 - Refunds remain manually initiated in the provider portal and recorded against the internal ledger with provider reference and audit trail.
 
@@ -149,10 +145,10 @@ Provider pricing pages:
 
 Ozow is the preferred provider decision, but live payment activation is blocked until:
 1. CBBS completes merchant onboarding and account verification;
-2. the live fee schedule and settlement account are confirmed;
-3. sandbox tests pass for success, failure, cancellation, duplicate callback, invalid signature, wrong amount, delayed callback and refund recording;
+2. the live fee schedule, enabled payment rails and settlement account are confirmed in writing;
+3. sandbox tests pass for success, failure, cancellation, duplicate delivery, invalid signature, stale timestamp, wrong amount, delayed webhook and refund recording;
 4. a low-value controlled live transaction and reconciliation are approved;
-5. CBBS approves payment terms and refund/cancellation policy.
+5. CBBS approves the payment terms and cancellation/refund policy.
 
 ## 5. Application architecture and business logic
 
@@ -228,8 +224,8 @@ No application implementation should start until the architecture and provider s
 - AWS S3 regional endpoints: https://docs.aws.amazon.com/general/latest/gr/s3.html
 - AWS Cognito regional data considerations: https://docs.aws.amazon.com/cognito/latest/developerguide/security-cognito-regional-data-considerations.html
 - POPIA, section 72: https://www.justice.gov.za/legislation/acts/2013-004.pdf
-- Ozow fees: https://payfast.io/fees/
-- Ozow bank-payment methods: https://payfast.io/features/payment-methods/instant-eft/
+- PayFast fees (fallback comparison): https://payfast.io/fees/
+- PayFast Instant EFT (fallback comparison): https://payfast.io/features/payment-methods/instant-eft/
 - Ozow One API and webhook documentation: https://hub.ozow.com/getting-started/quick-start/
 - Ozow pricing: https://ozow.com/pricing
 - Ozow webhook authentication: https://hub.ozow.com/getting-started/quick-start/
