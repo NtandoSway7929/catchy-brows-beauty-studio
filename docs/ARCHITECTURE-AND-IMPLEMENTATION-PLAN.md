@@ -235,3 +235,10 @@ No application implementation should start until the architecture and provider s
 
 ---
 **Change control:** These are architecture recommendations and recorded decisions for review. They do not authorise paid purchases, production provisioning, domain registration, DNS changes, merchant onboarding, migration or deployment.
+
+
+## Client approval record — 2026-12-19
+
+The user has explicitly approved the AWS Cape Town architecture and Ozow as the preferred payment provider for the next technical phase, subject to the documented cost and sandbox gates.
+
+Approval authorises progressing to the gated technical preparation and proof-of-concept work. It does **not** authorise paid infrastructure provisioning, merchant activation, live payment processing, DNS/domain changes or production deployment. Those remain subject to the cost estimate, account/billing authority, sandbox verification and the relevant explicit operational approvals.
