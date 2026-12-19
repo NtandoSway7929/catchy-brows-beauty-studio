@@ -44,12 +44,12 @@ These are specific decisions, not a request to repeat broad discovery.
 
 ## 4. Provider comparison summary
 
-- **PayFast:** provisional first proof-of-concept candidate; public aggregation fees show card and Instant EFT pricing, and the ITN integration provides a server callback requiring validation.
+- **PayFast:** fallback candidate; published card and Instant EFT pricing is higher than Ozow's currently published low-volume Standard rates. Retain as an alternative if Ozow onboarding or required payment rails are unsuitable.
 - **Yoco:** credible alternative with hosted Checkout API, sandbox and webhooks; clarify the exact EFT route for custom website checkout.
-- **Ozow:** useful comparison for bank-payment methods and published low-volume pricing.
+- **Ozow:** preferred provider for initial implementation; published low-volume card and bank-payment pricing is comparatively lower, and One API supports signed Svix webhooks.
 - **Peach Payments:** obtain a written SME quote and verify supported local EFT methods.
 
-No provider has been selected, onboarded or tested. The full comparison and recommendation are in ARCHITECTURE-AND-IMPLEMENTATION-PLAN.md.
+Ozow is the preferred provider for implementation planning; no merchant account has been onboarded or tested. The full comparison and recommendation are in ARCHITECTURE-AND-IMPLEMENTATION-PLAN.md.
 
 ## 5. Architecture proposal status
 
