@@ -1,102 +1,78 @@
 # Technical Discovery — CBBS
 
-**Status:** Initial repository inspection complete; architecture decisions pending  
+**Status:** Initial repository inspection complete; consolidated discovery answers incorporated; architecture proposal prepared for approval  
 **Inspection date:** 2026-12-19  
-**Repository:** `NtandoSway7929/catchy-brows-beauty-studio`  
-**Working branch:** `docs/project-foundation`
+**Repository:** NtandoSway7929/catchy-brows-beauty-studio  
+**Working branch:** docs/discovery-architecture-plan
 
 ## 1. Repository inspection
 
 Verified through the connected GitHub account:
+- Repository is private; default branch is main.
+- The docs/project-foundation branch contains the previous requirements baseline and discovery record.
+- The repository had no application source files or dependency manifests at initial inspection.
+- No existing framework, build system, database client, deployment workflow, or environment configuration was identified.
+- This is a greenfield project, not an existing application migration.
 
-- Repository exists and is private.
-- Default branch is `main`.
-- `main` contains the initial `README.md`.
-- `docs/project-foundation` contains the approved requirements baseline.
-- The repository had no application source files or dependency manifests when inspected.
-- No existing framework, build system, database client, deployment workflow, or environment configuration could be identified.
-- No existing application code was overwritten or modified.
+No application code has been implemented or tested as part of this documentation update.
 
-This is a clean project foundation, not an existing application migration.
+## 2. Consolidated discovery status
 
-## 2. Available project assets
+The requirements baseline now incorporates the consolidated answers received on 2026-12-19. The decisions include owner-quoted house-call and event travel charges, editable training templates, course-specific kits/materials, printed and digital certificates, percentage-based event deposits, gateway plus configurable manual EFT, official WhatsApp Business API, professional domain email, reminders 14 and 8 days before the seven-day payment deadline, points-per-rand loyalty, points-threshold VIP status, and referral qualification after the first completed and paid appointment.
 
-The current Client Websites project conversation has no attached client files available for inspection. A Library search did not identify a clearly attributable Catchy Brows Beauty Studio logo/brand pack, approved photography, or service catalogue. Unrelated beauty/hair brand assets must not be reused.
+Swayphics drafts content and legal policies; CBBS supplies facts and reviews; content, pricing and workflows receive joint approval. Temporary licensed imagery must be replaced before launch. Swayphics maintenance is subject to a separate agreement. The release must include all approved functionality.
 
-Required client inputs still to collect:
+## 3. Remaining decision blockers
 
-- Approved logo and any alternate logo formats.
-- Brand colours, typography, and usage guidance, or approval to propose a client-specific direction.
-- Authentic studio, work, team, and service photography, with permission for website use.
-- Approved business description, contact details, physical/service locations, and social links.
-- Final service catalogue, prices, durations, eligibility, and policies.
-- Training/event details, dates, capacity, pricing, and terms.
+1. CBBS owner confirmation of operating hours.
+2. Final domain approval and CBBS-controlled registrar account.
+3. Exact business address, public contact details and social links.
+4. Owner verification of service variants, durations, eligibility and discount rules.
+5. Training course details, schedules, capacity, prices, prerequisites, deposits and kit/material inclusion.
+6. Event capacity/resource rules.
+7. Exact time-of-day cutoff for the seven-day final-payment deadline, using Africa/Johannesburg.
+8. Initial loyalty earning rate, redemption values, expiry rules and VIP threshold.
+9. Referral voucher value, expiry, minimum spend, stacking and fraud rules.
+10. Payment provider selection and merchant onboarding.
+11. EFT evidence review responsibility and workflow.
+12. Professional mailbox and transactional email provider.
+13. WhatsApp business account/number onboarding, templates, opt-in wording and cost approval.
+14. Data-category retention schedule and legal policy approval.
+15. Hosting/database region, backups, monitoring and recurring spend approval.
 
-Do not generate or publish factual business claims, service prices, testimonials, credentials, or imagery as though they were client-approved.
+These are specific decisions, not a request to repeat broad discovery.
 
-## 3. Infrastructure and provider discovery
+## 4. Provider comparison summary
 
-No infrastructure or third-party provider has yet been connected or verified for this client project.
+- **PayFast:** provisional first proof-of-concept candidate; public aggregation fees show card and Instant EFT pricing, and the ITN integration provides a server callback requiring validation.
+- **Yoco:** credible alternative with hosted Checkout API, sandbox and webhooks; clarify the exact EFT route for custom website checkout.
+- **Ozow:** useful comparison for bank-payment methods and published low-volume pricing.
+- **Peach Payments:** obtain a written SME quote and verify supported local EFT methods.
 
-The following must be established before architecture selection:
+No provider has been selected, onboarded or tested. The full comparison and recommendation are in ARCHITECTURE-AND-IMPLEMENTATION-PLAN.md.
 
-| Area | Current status | Evidence needed |
-|---|---|---|
-| Domain and DNS | Unknown | Domain name, registrar, DNS host, account ownership/access |
-| Existing website/hosting | Unknown | Current URL, hosting provider, source access, migration constraints |
-| Hosting target | Not selected | Cost, runtime, regional availability, deployment controls |
-| Database | Not selected | Relational data model, backup/restore, access controls, regional processing |
-| Authentication | Not selected | Owner-only access, mandatory TOTP, secure recovery and session revocation |
-| Payments | Not selected | South African merchant availability, fees, payment methods, verified webhooks, refunds |
-| Email | Not selected | Transactional delivery, domain authentication, bounce/retry visibility |
-| WhatsApp | Not selected | WhatsApp Business eligibility, approved provider, template rules and per-message costs |
-| File/image storage | Not selected | Private access, upload constraints, deletion verification, backup/retention |
-| Monitoring | Not selected | Error reporting, security events, uptime and alert routing |
-| Backups | Not selected | Automated schedule, retention, restore testing and recovery objectives |
+## 5. Architecture proposal status
 
-Do not request passwords, API keys, payment credentials, or other secrets in chat or commit them to this repository. Use provider invitations, least-privilege access, and secure environment/secret management.
+Proposed candidate: Next.js + TypeScript, managed PostgreSQL (Supabase is the initial candidate), server-enforced owner TOTP, private object storage, provider adapters, durable scheduled jobs and idempotent webhooks. Vercel is the leading application hosting candidate.
 
-## 4. Architecture selection criteria
+Important data-location caveat: Supabase's current published region list does not include South Africa. Ireland or Frankfurt would therefore require a POPIA cross-border processing assessment and documented safeguards. Region selection is not proof of compliance. If CBBS requires South African data residency, use a Cape Town-hosted managed database/storage option instead.
 
-Evaluate candidate solutions against:
+No production project, paid subscription, provider account or DNS change has been created or authorised.
 
-1. Total recurring cost and South African payment/messaging availability.
-2. Security controls for customer personal information and owner administration.
-3. POPIA-conscious processing, retention, deletion, and data-subject requests.
-4. Reliable scheduled jobs for payment deadlines, cancellations, reminders, promotions, and reports.
-5. Transactional consistency for booking availability, payment records, capacity release, and loyalty accounting.
-6. Webhook verification, idempotency, retries, and auditable state transitions.
-7. Maintainability by Swayphics without unnecessary infrastructure or dependencies.
-8. Backup and tested restore capability.
-9. Practical deployment and preview environments without exposing production data.
+## 6. Technical work that can proceed
 
-A static brochure site alone cannot satisfy the approved booking, CRM, payment, calendar, audit, and scheduled-automation requirements. The final design will need a trusted server-side component and persistent data store. Exact products and hosting are not selected yet.
+- Data model and workflow state machines.
+- Wireframes and responsive design system.
+- Service/training content management model.
+- Payment adapter contracts and webhook threat model.
+- Synthetic test fixtures and QA plan.
+- POPIA data map and draft retention schedule.
+- Domain shortlist and provider quote comparison.
 
-## 5. High-risk workflows requiring explicit technical design
+## 7. Evidence and references
 
-Before implementation, produce state diagrams and acceptance criteria for:
+See the reference list in ARCHITECTURE-AND-IMPLEMENTATION-PLAN.md for official provider pricing, API, region, authentication and backup documentation.
 
-- Appointment request → availability validation → owner approval → payment → confirmation → completion.
-- Training/event enquiry → owner approval/quotation → enrolment/booking → partial/final payment → deadline cancellation if unpaid.
-- Seven-day final-payment deadline → immediate cancellation after missed deadline → release of capacity/calendar allocations → customer and owner notifications.
-- Verified payment webhook → idempotent payment recording → receipt generation.
-- Appointment completion → reference image deletion → database-reference removal → verification/retry/audit.
-- Loyalty earning/redemption and referral qualification.
-- Account deletion, retention exceptions, and session revocation.
-- TOTP recovery and owner account security.
+## 8. Change control
 
-Time zones, date arithmetic, race conditions, duplicate webhooks, failed notifications, job retries, and concurrent booking attempts must be handled explicitly.
-
-## 6. Immediate blockers and next inputs
-
-The first architecture decision is blocked by missing ownership/infrastructure facts:
-
-- Whether CBBS already owns a domain and the exact domain name.
-- Whether a current website or hosting account exists and must be preserved.
-- Which client-approved brand and content assets are available.
-
-Once these are established, compare a small number of viable low-cost architectures and document the selected stack, data boundaries, provider responsibilities, recurring costs, and deployment plan for approval.
-
-## 7. Change control
-
-This document records findings, not approvals to purchase services, change DNS, create paid infrastructure, migrate data, or deploy. Obtain explicit approval before those actions.
+This discovery record is documentation only. It does not authorise purchasing, production infrastructure creation, domain registration, DNS changes, payment onboarding, migration or deployment. No application functionality has been implemented or tested.
