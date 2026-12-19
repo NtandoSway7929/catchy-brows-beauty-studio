@@ -1,244 +1,241 @@
-# Technical Discovery — CBBS
+# CBBS — Architecture Decision Record and Implementation Plan
 
-**Status:** Initial repository inspection complete; consolidated discovery answers incorporated; architecture proposal prepared for approval  
-**Inspection date:** 2026-12-19  
+**Status:** Recommended architecture and provider decisions recorded; production provisioning and application implementation not authorised  
+**Decision date:** 2026-12-19  
 **Repository:** NtandoSway7929/catchy-brows-beauty-studio  
-**Working branch:** docs/discovery-architecture-plan
+**Region:** AWS Africa (Cape Town), `af-south-1`
 
-## 1. Repository inspection
+## 1. Executive decisions
 
-Verified through the connected GitHub account:
-- Repository is private; default branch is main.
-- The docs/project-foundation branch contains the previous requirements baseline and discovery record.
-- The repository had no application source files or dependency manifests at initial inspection.
-- No existing framework, build system, database client, deployment workflow, or environment configuration was identified.
-- This is a greenfield project, not an existing application migration.
-
-No application code has been implemented or tested as part of this documentation update.
-
-## 2. Confirmed project facts and decisions
-
-- CBBS operates in Matsulu, Mpumalanga, South Africa. Exact street address, public contact details, and operating hours require owner confirmation.
-- The supplied flyer dated 11 December 2024 is the pricing reference. Preserve its listed prices unless CBBS jointly approves a change.
-- Swayphics recommends domain options; CBBS approves the final choice and controls the registrar account.
-- Swayphics drafts copy and legal policy documents; CBBS supplies factual information. Content, prices, and workflows receive joint approval. Legal wording requires client/legal review.
-- Licensed temporary imagery may be used in development but must be replaced before launch.
-- Training catalogue uses editable templates; kits/materials are course-specific; certificates are printed and digital.
-- Event travel/service charges and house-call charges outside the published Matsulu fee are manually quoted by the owner.
-- Training deposits are configurable per course/session as a fixed amount or percentage. Event deposit is a percentage of the approved quotation.
-- Gateway payments and configurable EFT/manual proof review are supported. Proof upload is not payment confirmation.
-- Training/event balance reminders occur 14 and 8 calendar days before the seven-day final-payment deadline. Missed deadline means immediate cancellation with zero grace, allocation release, and notifications.
-- Exact payment deadline cutoff time remains unresolved.
-- Official WhatsApp Business Platform/API and professional domain email are planned.
-- Loyalty uses configurable points per rand; VIP uses a configurable points threshold. Referral qualification is after the first completed and paid appointment. Commercial values require approval.
-- Swayphics maintains the site under a separate maintenance agreement.
-- Public launch occurs only after all approved functionality is complete and release gates pass.
-
-## 3. Infrastructure and provider discovery
-
-No CBBS infrastructure or third-party provider has been connected or verified. Do not infer that the existence of Swayphics infrastructure authorises reuse for CBBS.
-
-| Area | Current status | Required decision/evidence |
+| Decision | Resolution | Status |
 |---|---|---|
-| Domain/DNS | Not selected | Approved name, registrar, CBBS-owned account, DNS access |
-| Hosting | Not selected | Commercial plan, South African latency, build/runtime limits, cost |
-| Database | Not selected | Region, POPIA transfer assessment, backup/restore, access controls |
-| Authentication | Not selected | Owner-only mandatory TOTP, customer optional accounts, secure recovery |
-| Payments | Comparison required | Merchant approval, fees, supported rails, settlement, refunds, verified callbacks |
-| EFT | Supported by requirements | Bank details process, proof storage, authorised manual verification |
-| Email | New domain email required | Mailbox provider, transactional sender, SPF/DKIM/DMARC, bounce handling |
-| WhatsApp | Official API required | Business Portfolio/WABA/number, templates, opt-in, direct Cloud API vs BSP |
-| Storage | Not selected | Private object storage, signed access, deletion and retention verification |
-| Monitoring | Not selected | Error reporting, uptime, security events, alert destinations |
-| Backups | Not selected | Automated schedule, retention, off-site copy, restore test, recovery objectives |
+| Primary database region | AWS Africa (Cape Town), `af-south-1` | Recommended and technically validated; CBBS approval and cost estimate required before provisioning |
+| Database engine | Amazon RDS for PostgreSQL, private subnets, encrypted | Selected architecture |
+| App runtime | Amazon ECS on AWS Fargate in `af-south-1` | Selected architecture |
+| Object storage | Amazon S3 in `af-south-1`, private buckets | Selected architecture |
+| Identity | Amazon Cognito User Pools in `af-south-1`, subject to TOTP and recovery proof-of-concept | Selected candidate |
+| Payment provider | PayFast Aggregation | Preferred integration provider; merchant onboarding and sandbox proof required |
+| Final payment cutoff | 23:59:59 Africa/Johannesburg on the calendar date 7 days before the scheduled date | Resolved business rule |
+| Cancellation time | 00:00:00 Africa/Johannesburg on the following calendar date, if outstanding balance remains | Resolved business rule |
 
-## 4. South African payment-provider comparison
+These decisions supersede the earlier Supabase + Vercel provisional proposal. No production accounts, infrastructure, domain, payment credentials or deployments have been created.
 
-Initial shortlist based on current public provider information:
+## 2. Database region and hosting architecture
 
-| Provider | Published information observed | Fit for CBBS |
-|---|---|---|
-| PayFast | Aggregation pricing shown as 3.2% + R2 for cards and 2% (R2 minimum) for Instant EFT, excluding VAT. Supports multiple local payment methods and server notifications/ITNs. | Strong first candidate because card and Instant EFT options are available in one integration. Verify merchant eligibility, current fees, ITN implementation, settlement and refunds before selection. |
-| Yoco | Online pricing shown as 2.95% + R2 for local debit/credit up to R50k monthly online volume; hosted Checkout API, sandbox and webhooks. EFT is mentioned for invoices, not clearly as a general API checkout method. | Strong alternative, especially if CBBS already has a Yoco merchant account. Confirm whether website checkout can support the preferred EFT flow. |
-| Ozow | Published standard pricing includes local cards at 2.85% (minimum R1) in the lowest volume band, and several bank-payment options at 1.5% (minimum R1). | Attractive bank-payment option; confirm exact card/EFT products, integration and merchant eligibility. |
-| Peach Payments | SME Growth plan pricing shown as 2.95% + R1.50 per transaction excluding VAT; supports local/international cards and EFT-related methods; API/SDK availability is advertised. | Credible alternative where broader payment-method coverage or support is valuable; obtain a written quote and confirm exact local EFT methods. |
+### 2.1 Decision: South African primary data region
 
-**Provisional recommendation: PayFast as the first technical proof-of-concept candidate, not a final provider appointment.** It has a clear published aggregation fee schedule and an Instant EFT option alongside card payments. PayFast ITN documentation requires signature validation, source/transaction validation, amount comparison, server confirmation, and retry-aware handling. Never mark a payment successful based on the browser return/redirect alone.
+Use AWS Africa (Cape Town), `af-south-1`, for the primary customer database and first-party application infrastructure.
 
-Run a like-for-like quote and sandbox test against Yoco and Ozow before final approval. Include Peach if its merchant proposal is competitive. Compare total cost at CBBS's realistic low transaction volumes, payout timing, refund charges, support, onboarding and failure handling. Rates may change and published rates exclude VAT where stated.
+AWS documents Amazon RDS regional endpoints in Cape Town, and ECS on Fargate Linux containers is supported in `af-south-1`. AWS also lists S3 endpoints and Cognito regional support for Cape Town. Sources:
+- [AWS RDS regions](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.RegionsAndAvailabilityZones.html)
+- [ECS Fargate supported regions](https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate-Regions.html)
+- [S3 regional endpoints](https://docs.aws.amazon.com/general/latest/gr/s3.html)
+- [Cognito regional data considerations](https://docs.aws.amazon.com/cognito/latest/developerguide/security-cognito-regional-data-considerations.html)
 
-## 5. Email and WhatsApp
+This is a data-location and latency preference, not a claim that POPIA universally requires local hosting. POPIA section 72 permits cross-border transfers where one of its specified conditions is met, including adequate protection or another applicable basis. Keeping the primary database in South Africa reduces the need to rely on a cross-border transfer basis for the core customer database, but does not eliminate cross-border processing by external email, WhatsApp, payment, monitoring, support or developer services. CBBS remains responsible for the applicable POPIA assessment, operator agreements, notices and safeguards.
 
-### Email
-Use a dedicated professional domain mailbox for the owner and a separate transactional email service/sender identity for automated booking/payment notifications. Do not assume the mailbox provider is suitable for transactional delivery. Final mailbox and transactional sender selection remains open.
+### 2.2 Proposed AWS topology
 
-### WhatsApp
-Use Meta's official WhatsApp Cloud API directly as the initial architecture preference to avoid unnecessary BSP lock-in/markup, provided CBBS can complete business and number onboarding. Evaluate a Business Solution Provider only if onboarding support, shared inbox, number coexistence, or operational tooling justifies the additional fee.
+- **Web application:** Next.js + TypeScript packaged as a container and deployed to Amazon ECS on AWS Fargate in `af-south-1`.
+- **Ingress:** Application Load Balancer with HTTPS; AWS Certificate Manager certificate; DNS remains with the CBBS-approved registrar/DNS provider.
+- **Database:** Amazon RDS for PostgreSQL in private subnets, not publicly accessible; TLS connections; encryption at rest using AWS KMS; automated backups and point-in-time recovery subject to approved retention and cost.
+- **Storage:** private S3 buckets in `af-south-1` for appointment reference images, EFT evidence and gallery originals. Separate prefixes/buckets and policies; short-lived signed URLs; lifecycle rules and deletion verification.
+- **Identity:** Cognito User Pool in `af-south-1` for customer identity and owner sign-in. Owner access requires authenticator-app TOTP MFA. Before adoption, prove TOTP enforcement, recovery, session revocation and admin-only access. If Cognito cannot meet the required owner security controls cleanly, use a separately reviewed identity design rather than weakening MFA.
+- **Secrets:** AWS Secrets Manager or Systems Manager Parameter Store SecureString with KMS; least-privilege IAM task roles. Never expose secrets to browser code or commit them.
+- **Scheduled work:** EventBridge Scheduler invokes protected ECS tasks or application endpoints. Database-backed job/outbox records, transaction locks, idempotency keys, retries, dead-letter handling and audit events prevent duplicate or lost work.
+- **Email:** dedicated domain mailbox plus separate transactional sender. Evaluate SES or another transactional provider; assess its data processing, region, delivery and POPIA implications.
+- **Monitoring:** CloudWatch logs/metrics/alarms, application error tracking and uptime checks. Avoid logging payment credentials, full identity documents, message bodies or unnecessary personal data.
 
-All outbound notification templates, opt-in, message categories, delivery status webhooks, retries, and costs must be designed and recorded. Marketing consent remains separate from transactional messaging consent. Recheck current message pricing and template rules at onboarding.
+Use one AWS account dedicated to CBBS, with MFA on root and administrative identities, least privilege, billing alerts, budgets and environment separation. Development and staging use synthetic data and separate resources. Production access is restricted and audited.
 
-## 6. Proposed technical architecture
+### 2.3 Availability and resilience
 
-The proposed baseline is a TypeScript web application with a managed PostgreSQL backend and explicit server-side business logic.
+Start with a cost-controlled single-AZ RDS deployment only if the client explicitly accepts the recovery/availability trade-off. For a booking and payment system, the production recommendation is Multi-AZ when the cost is justified and quoted. At minimum:
+- automated encrypted backups with an agreed retention period;
+- point-in-time recovery where available;
+- independent backup/export strategy for critical records;
+- tested restore into an isolated environment before launch and periodically thereafter;
+- infrastructure-as-code and documented recovery steps;
+- no public database ingress.
 
-### Application
-- Next.js App Router + TypeScript for public pages, customer account pages, and owner dashboard.
-- Responsive component system with accessible semantic HTML.
-- Public content and catalogue pages can be cached; booking, payment, account and admin data must be server-authorised and never publicly cached.
-- Deploy previews must use synthetic data and a separate non-production backend.
+Do not claim high availability from backups alone. Multi-AZ, backups, monitoring and restore tests address different failure modes.
 
-### Backend and data
-- Supabase PostgreSQL as the initial managed relational database candidate.
-- Supabase Auth for optional customer accounts and owner authentication, with mandatory TOTP MFA enforced at server/API and database policy layers for the owner.
-- Supabase Storage or equivalent private object storage for appointment reference images, EFT evidence and gallery assets. Private-by-default access and short-lived signed URLs.
-- Server-only service credentials; never expose service-role secrets to browsers.
-- PostgreSQL transactions/RPCs for availability rechecks, appointment approval, payment ledger updates, deposit allocation, loyalty ledger, deadline cancellation and capacity release.
-- Row Level Security on all user-accessible tables; privileged server operations additionally enforce explicit ownership and business rules.
+### 2.4 Cost and trade-off
 
-### Region and POPIA
-Supabase's published region list currently does not include a South African AWS region. The nearest practical candidate to evaluate is EU West (Ireland), with EU Central (Frankfurt) also considered. Supabase states the selected region determines primary data location, but some processing may occur outside the selected region. Region selection is not itself proof of POPIA compliance.
+AWS RDS pricing varies by region, instance class, storage, I/O, backup retention and deployment mode. AWS directs customers to its pricing calculator; a third-party regional price index is not sufficient for purchase approval. Obtain a written estimate for:
+1. RDS PostgreSQL instance (test a small burstable class, then verify memory/performance);
+2. storage, backup and data transfer;
+3. ECS Fargate tasks, load balancer and networking/NAT requirements;
+4. S3 storage and requests;
+5. Cognito, CloudWatch, KMS, Secrets Manager and email;
+6. VAT, support and currency exposure.
 
-Before production selection, document the operator/sub-operator chain, cross-border transfer basis and safeguards, data processing terms, retention, access, breach handling and data-subject workflows. If CBBS requires South African data residency, reconsider Supabase in favour of a Cape Town-hosted managed PostgreSQL/storage architecture. Do not create a production project until the region decision is approved.
+This AWS-native design has more operational components than Supabase + Vercel. It is chosen for South African primary data location and private network integration, not because it is the simplest or necessarily cheapest option. If the verified monthly estimate is disproportionate to CBBS's budget, return to a documented EU-hosted managed PostgreSQL alternative and complete a POPIA section 72 assessment before any data is placed there.
 
-### Hosting and scheduled processing
-- Vercel is the leading hosting candidate because it supports Next.js and lists a Cape Town compute region. Use a commercial plan for a commercial CBBS deployment; Vercel describes Hobby as intended for personal, non-commercial use and lists Pro at USD 20/month before usage and taxes.
-- Place application compute near the selected database where practical; benchmark South African user experience and server-to-database latency before fixing the function region.
-- Scheduled jobs must not depend on a browser being open. Use durable database-backed job records, idempotency keys, retries, dead-letter/error visibility and an audit trail.
-- Use Supabase Cron/pg_cron or an external scheduler only after proving retry, locking, observability and duplicate-execution behaviour. Critical cancellation logic should execute transactionally in PostgreSQL.
+## 3. Seven-day final-payment deadline
 
-### Integrations
-- Payment adapter layer isolates PayFast/Yoco/Ozow/Peach from business logic.
-- Email adapter supports transactional templates, delivery events and retryable outbox records.
-- WhatsApp adapter uses official Cloud API and approved utility templates for transactional messages.
-- All webhook endpoints verify authenticity, bind callbacks to known local payment/message records, enforce idempotency and log rejected/duplicate events.
+### 3.1 Canonical rule
 
-## 7. Core data domains
+For training enrolments and confirmed event bookings:
+- Let `D` be the scheduled training/event calendar date in `Africa/Johannesburg`.
+- The payment due date is `D - 7 calendar days`.
+- The payment cutoff is **23:59:59 Africa/Johannesburg** on that due date.
+- If the required balance remains outstanding at **00:00:00 Africa/Johannesburg on the following calendar date**, the booking/enrolment is cancelled immediately with zero grace period.
+- Release the associated reserved capacity and calendar allocation in the same database transaction as the cancellation state change.
+- Record the cancellation reason, due date, amount due, amount paid, timestamps and automation/job identifier in the audit trail.
+- Notify the customer and owner. Notification failure must not roll back the cancellation; failed delivery is retried and surfaced to the owner.
 
-Proposed domain boundaries; detailed schema design follows:
+This uses calendar-day arithmetic, not a rolling 168-hour interval. Store scheduled event dates as local business dates and persist instants in UTC where needed. Use `Africa/Johannesburg` explicitly for all date calculations and display. Do not rely on the server's default timezone.
+
+### 3.2 Reminder schedule
+
+The already-approved reminders occur 14 and 8 calendar days before the seven-day deadline. Therefore, they fall 21 and 15 calendar days before the scheduled training/event date respectively. They are reminders only and do not change the due date.
+
+### 3.3 Payment race and idempotency
+
+At the cutoff:
+1. A scheduled worker claims the due booking with a row lock or equivalent concurrency control.
+2. Reconcile all verified gateway payments and owner-verified EFT records already committed to the ledger.
+3. If the outstanding balance is zero, leave the booking confirmed.
+4. Otherwise transition it once to cancelled, release capacity/calendar allocations atomically and enqueue notifications.
+5. Use a unique idempotency key per booking/deadline so retries cannot double-cancel or double-release.
+6. A payment callback arriving after cancellation must not silently reinstate the booking. It must be reconciled as a late payment and escalated to the owner for refund/rebooking handling.
+
+The customer-facing payment terms must disclose this cutoff clearly and be approved by CBBS/legal reviewer before launch.
+
+## 4. Payment-provider decision
+
+### 4.1 Preferred provider: PayFast Aggregation
+
+Use PayFast Aggregation as the preferred payment integration for the initial implementation, subject to merchant onboarding, a sandbox proof-of-concept and final fee confirmation.
+
+Reasons:
+- published South African aggregation pricing is available;
+- card payments and Instant EFT are offered in one integration;
+- PayFast Instant EFT is described as instantly verified and supports major South African banks;
+- the integration has a documented ITN/server-notification model suitable for server-side payment confirmation.
+
+Current public pricing observed on 2026-12-19:
+- local/international card schedule shown for aggregation: 3.2% + R2.00 per transaction;
+- Instant EFT: 2.0%, minimum R2.00;
+- prices exclude VAT where stated; payout, immediate payout and refund fees may apply.
+See [PayFast fees](https://payfast.io/fees/) and [Instant EFT](https://payfast.io/features/payment-methods/instant-eft/). Recheck at merchant onboarding; pricing can change.
+
+### 4.2 Alternatives considered
+
+- **Ozow:** its published standard pricing currently lists local cards at 2.85% (minimum R1) in the lowest volume band and several bank-payment methods at 1.5% (minimum R1). This may be cheaper for bank-led payments. Keep as the fallback if its checkout coverage, onboarding and webhook model better fit CBBS.
+- **Yoco:** published online local debit/credit pricing is 2.95% + R2 up to R50k monthly card sales, with lower rates at higher volumes. Its hosted Checkout API, sandbox and webhooks are useful; confirm whether the required EFT method is supported for this custom website checkout.
+- **Peach Payments:** published SME pricing shows 2.95% + R1.50 per transaction excluding VAT, with cards and EFT-related methods. Obtain a written quote and verify the exact EFT rail and settlement terms.
+
+Provider pricing pages:
+- [Ozow pricing](https://ozow.com/pricing)
+- [Yoco pricing](https://www.yoco.com/za/pricing/)
+- [Yoco online payments](https://www.yoco.com/za/online-payments/)
+- [Peach Payments fees](https://www.peachpayments.com/fees/?country=za)
+
+### 4.3 Payment implementation controls
+
+- Build a provider adapter so the business ledger is not coupled to PayFast-specific fields.
+- Use PayFast sandbox before live credentials.
+- Verify ITN authenticity/signature and merchant identity; validate payment reference, amount, currency, status and expected local transaction; confirm server-side with provider where required by current PayFast guidance.
+- Store raw callback metadata only as needed for audit and troubleshooting, with secrets/PII redacted.
+- Enforce unique provider transaction IDs and idempotent callback processing.
+- Never treat the browser return URL, screenshot or uploaded EFT proof as payment confirmation.
+- Manual EFT proof stays `pending_review` until the authorised owner independently verifies cleared funds in the business bank account and records reviewer/time/reference.
+- Cash remains available only for beauty appointments, manually recorded by the owner.
+- Refunds remain manually initiated in the provider portal and recorded against the internal ledger with provider reference and audit trail.
+
+### 4.4 Go-live gate
+
+PayFast is the preferred provider decision, but live payment activation is blocked until:
+1. CBBS completes merchant onboarding and account verification;
+2. the live fee schedule and settlement account are confirmed;
+3. sandbox tests pass for success, failure, cancellation, duplicate callback, invalid signature, wrong amount, delayed callback and refund recording;
+4. a low-value controlled live transaction and reconciliation are approved;
+5. CBBS approves payment terms and refund/cancellation policy.
+
+## 5. Application architecture and business logic
+
+### Application framework
+- Next.js App Router + TypeScript.
+- Server-rendered public content with caching where appropriate.
+- Dynamic booking, account, payment and admin pages are uncached and server-authorised.
+- Containerised deployment to ECS Fargate; no Vercel runtime dependency in the selected baseline.
+
+### Data model domains
 1. Identity, customer profile, consent, sessions and policy acknowledgements.
-2. Services, service variants, durations, prices, eligibility and discounts.
+2. Services, variants, durations, prices, eligibility and discounts.
 3. Availability settings, owner calendar, blocks, appointments and appointment-service line items.
-4. Training courses, course templates, sessions, enrolments, capacity, deposits, materials/kits and certificates.
-5. Event enquiries, event quotations, participants, per-person service requirements, bookings and deposits.
+4. Training templates, courses, sessions, enrolments, capacity, deposits, materials/kits and certificates.
+5. Event enquiries, quotations, participants, per-person service requirements, bookings and deposits.
 6. Payment ledger, gateway transactions, manual EFT evidence, receipts, refunds and reconciliation.
-7. Customer segments, loyalty accounts/ledger, rewards, referral codes and referral qualification.
+7. Customer segments, loyalty accounts/ledger, rewards, referral codes and qualification.
 8. Promotions and scheduled activation/expiry.
-9. Private media, gallery assets and deletion records.
-10. Notification outbox, delivery attempts, notification centre, scheduled jobs and audit log.
+9. Notification outbox, delivery attempts, audit log and scheduled jobs.
 
-Use append-only financial and loyalty ledgers; do not overwrite payment history to represent refunds or adjustments. Store amounts as integer cents (or fixed-precision numeric), currency as ZAR, and all business timestamps with an explicit Africa/Johannesburg timezone policy.
+Use database transactions for booking approval, capacity allocation, payment ledger changes, loyalty redemption, deadline cancellation and allocation release. Enforce ownership and authorisation server-side. Apply row-level permissions through a deliberate database role/policy design; never rely solely on hidden UI controls.
 
-## 8. Critical workflow design
+## 6. Delivery plan
 
-### Appointment
-Request → validate service eligibility and combined duration → calculate provisional total → check availability → owner reviews → transactional availability recheck → approve/decline → create payment obligation → verify payment/cash record → confirm → remind 12 hours before → complete → delete appointment reference image and verify removal.
+### Phase 0 — approved foundations
+- CBBS AWS account ownership and billing contact.
+- Enable `af-south-1`; establish separate development/staging/production environments.
+- Infrastructure-as-code, IAM, MFA, KMS, secrets, network boundaries and budget alerts.
+- RDS PostgreSQL, private subnet, backup policy and restore test.
+- ECS Fargate service, HTTPS ingress, CI/CD and health checks.
+- Cognito TOTP/recovery/session proof-of-concept.
+- S3 private buckets and object lifecycle.
+- PayFast sandbox account and adapter spike.
 
-Use database-level protection against overlapping owner appointments and concurrent approvals. House-call fee remains a manual quote and must be represented separately from service price.
+### Phase 1 — public website and catalogue
+Responsive public pages, editable service catalogue, training catalogue, gallery, reviews, FAQ, promotions, hygiene/customer care, legal pages, SEO and accessibility.
 
-### Training/event payment deadline
-Owner approves training/event and records deposit/quotation → system calculates final balance and deadline → send reminders at deadline minus 14 and 8 days → at the approved cutoff, atomically recheck verified payments → if balance remains due, cancel immediately, release capacity/calendar reservations, and enqueue customer + owner notifications. The cancellation job must be safe to rerun without duplicate cancellations, refunds, or notifications.
+### Phase 2 — owner admin, booking and calendar
+Owner authentication, TOTP, service variants, availability engine, appointment requests, owner approval, manual bookings/blocks, calendar, customer accounts and appointment-image deletion.
 
-The seven-day deadline cutoff time is a blocking specification decision. Timezone is Africa/Johannesburg; CBBS must approve whether payment is due by a specific time on the deadline date or whether the deadline expires at the start/end of that date.
+### Phase 3 — training and events
+Training templates/sessions, enrolments, capacity, deposits, certificates, event enquiries, quotations, multi-person services, owner-managed confirmation and strict deadline cancellation.
 
-### Payments
-Create local payment intent before redirect/checkout → provider-hosted payment page → receive provider callback → validate signature/source/merchant/amount/currency/local payment reference → idempotently record success → update balance and issue receipt. Browser return pages are informational only. Manual EFT remains pending until owner verification. Refunds are recorded separately from original payments.
-
-### Appointment image deletion
-Mark completed → enqueue deletion → delete object → confirm absence → clear database reference → audit result. Retry failures and expose unresolved deletion state to owner. Do not log or expose image contents.
-
-### Loyalty/referral
-Use immutable point ledger entries with source booking/payment references. Award only after eligible appointment is completed and fully paid. Redeem transactionally to prevent double spend. Referral qualification only after the referred customer's first eligible appointment is completed and paid; prevent self-referrals, duplicate attribution and repeated rewards.
-
-## 9. Genuine remaining blockers
-
-### Owner/client inputs required
-1. Published operating hours and service-specific availability constraints.
-2. Final domain choice and CBBS-controlled registrar account.
-3. Exact business address, contact details, social links and approved factual copy.
-4. Owner verification of service variants, duration estimates, eligibility and discounts.
-5. Training course catalogue, session schedule, capacity, price, prerequisites, deposits and course-specific kit/material flags.
-6. Event capacity/resource rules and owner quotation process.
-7. Exact cutoff time for the seven-day payment deadline.
-8. Initial loyalty earning rate, redemption value/threshold, expiry notification and VIP threshold approval.
-9. Referral voucher value, expiry, minimum spend, stacking rules and anti-fraud settings.
-10. Payment provider merchant account, onboarding acceptance and approved payment methods.
-11. EFT proof review responsibility and required evidence/verification process.
-12. Professional mailbox and transactional email provider selection.
-13. WhatsApp Business Portfolio/WABA, business phone number, approved templates, opt-in wording and cost approval.
-14. Category-specific retention schedule and client/legal approval of privacy, terms and cancellation/refund policies.
-15. Approval of hosting/database region, backup, monitoring and recurring spend.
-
-### Technical work that can proceed
-- Detailed data model and workflow state machines.
-- Wireframes and component system using temporary licensed images.
-- Service catalogue/admin content model.
-- Provider adapter contracts and webhook threat model.
-- Synthetic test fixtures and automated test plan.
-- POPIA data map and retention schedule draft.
-- Domain shortlist research and provider quote comparison.
-
-## 10. Delivery plan and gates
-
-### Phase 0 — Architecture and project controls
-Confirm region/hosting/provider decisions; write architecture decision records; establish environments, access model, secret management, CI checks, backups, monitoring, domain ownership and deployment rollback.
-
-**Gate:** approved architecture, recurring-cost estimate, data-processing assessment and environment separation.
-
-### Phase 1 — Public website and content management
-Implement all approved public pages, editable service/training catalogue, gallery, reviews, FAQ, promotions, policies, SEO and accessible responsive design.
-
-**Gate:** client-approved copy/pricing/assets; mobile/tablet/desktop and accessibility checks.
-
-### Phase 2 — Booking and owner dashboard
-Implement owner auth/TOTP, services, availability, booking requests, owner approval, manual appointments/blocks, calendar, customer profiles and reference image lifecycle.
-
-**Gate:** concurrency, timezone, duration, cancellation and access-control tests.
-
-### Phase 3 — Training and event operations
-Implement course templates/sessions/enrolments, capacity, certificates, kits/material flags, event enquiry/quotation/participants, deposits and strict deadline state machine.
-
-**Gate:** zero-grace cancellation, capacity release, reminders, race-condition and retry tests.
-
-### Phase 4 — Payments and communications
-Implement gateway adapter, EFT review, payment ledger, receipts, refunds, email, WhatsApp templates, delivery tracking and notification centre.
-
-**Gate:** provider sandbox and webhook replay/tamper/duplicate tests; no false payment confirmations.
+### Phase 4 — payments and communications
+PayFast checkout and ITN, manual EFT review, payment ledger, receipts, refunds, transactional email, WhatsApp API, reminders, notification centre and retry handling.
 
 ### Phase 5 — CRM and engagement
-Implement customer segmentation, loyalty, referral qualification/rewards, promotions and daily/weekly summaries.
+Customer segmentation, loyalty ledger, rewards, referrals, promotions, daily/weekly summaries and audit search/archive.
 
-**Gate:** ledger integrity, reward fraud cases, scheduled job idempotency and owner auditability.
+### Phase 6 — release verification
+POPIA/data-flow/legal review, backup restore, security testing, concurrency/payment tests, accessibility, responsive/browser QA, performance, UAT, content approval and operational handover.
 
-### Phase 6 — Security, QA and complete release
-Complete POPIA review, retention/deletion, audit archive, backups/restore, security checks, performance, accessibility, SEO, browser/device tests, UAT and handover.
+The user has explicitly required a complete approved feature set before launch. Phases are implementation/testing boundaries, not separate public MVP releases.
 
-**Gate:** all approved features implemented and verified, client sign-off, production credentials installed securely, DNS/SSL verified, backup restore proven, rollback plan and maintenance agreement signed.
+## 7. Remaining genuine blockers
 
-## 11. Cost posture
+Architecture direction is now resolved. The following approvals or external account actions remain:
+- CBBS approval of AWS account ownership, the `af-south-1` data-location choice and the resulting cost estimate before provisioning.
+- AWS account setup/region enablement and payment method/billing authority.
+- PayFast merchant onboarding and sandbox access; final confirmation of live fees and settlement.
+- Cognito TOTP/recovery proof-of-concept before adopting it for owner authentication.
+- Transactional email and WhatsApp onboarding, templates, consent and costs.
+- Operating hours, final service/training/event facts, capacity, loyalty/referral values, business contact details and legal policy approvals as already listed in the requirements baseline.
+- Confirmed backup retention, recovery objectives and maintenance budget.
 
-Use a small number of managed services rather than self-hosting infrastructure. Current public list pricing observed:
-- Supabase Pro starts at USD 25/month; includes daily backups retained for 7 days.
-- Vercel Pro lists USD 20/month and usage credits; taxes and overages may apply. Hobby is not appropriate for a commercial production site under its published non-commercial-use positioning.
-- Payment processing, domain registration, professional email, transactional email, WhatsApp messages/BSP fees, monitoring and storage are additional.
+No application implementation should start until the architecture and provider spend are approved. Documentation/design work and synthetic workflow modelling may proceed without production accounts.
 
-A Supabase Pro + Vercel Pro starting stack therefore has a published base of approximately USD 45/month before VAT, usage and all other providers. This is a planning estimate, not a quote or approved purchase. Revalidate pricing before provisioning.
+## 8. Source references
 
-## 12. References checked
+- AWS RDS regional availability: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.RegionsAndAvailabilityZones.html
+- AWS RDS PostgreSQL pricing: https://aws.amazon.com/rds/postgresql/pricing/
+- AWS ECS Fargate regional support: https://docs.aws.amazon.com/AmazonECS/latest/developerguide/AWS_Fargate-Regions.html
+- AWS S3 regional endpoints: https://docs.aws.amazon.com/general/latest/gr/s3.html
+- AWS Cognito regional data considerations: https://docs.aws.amazon.com/cognito/latest/developerguide/security-cognito-regional-data-considerations.html
+- POPIA, section 72: https://www.justice.gov.za/legislation/acts/2013-004.pdf
 - PayFast fees: https://payfast.io/fees/
-- PayFast ITN developer documentation: https://developers.payfast.co.za/docs/itn-instant-transaction-notification/
-- Yoco online payments: https://www.yoco.com/za/online-payments/
-- Yoco gateway and Checkout API: https://www.yoco.com/za/online-payments/gateway/
-- Yoco pricing: https://www.yoco.com/za/pricing/
+- PayFast Instant EFT: https://payfast.io/features/payment-methods/instant-eft/
+- PayFast developer documentation: https://developers.payfast.co.za/docs/itn-instant-transaction-notification/
 - Ozow pricing: https://ozow.com/pricing
+- Ozow webhook authentication: https://hub.ozow.com/getting-started/quick-start/
+- Yoco pricing: https://www.yoco.com/za/pricing/
+- Yoco Checkout API: https://www.yoco.com/za/online-payments/gateway/
 - Peach Payments fees: https://www.peachpayments.com/fees/?country=za
-- Meta WhatsApp Business Platform: https://developers.facebook.com/documentation/business-messaging/whatsapp/overview
-- Supabase regions: https://supabase.com/docs/guides/platform/regions
-- Supabase Auth MFA: https://supabase.com/docs/guides/auth/auth-mfa
-- Supabase backups: https://supabase.com/docs/guides/platform/backups
-- Supabase pricing: https://supabase.com/pricing
-- Vercel pricing: https://vercel.com/pricing
-- Vercel function regional pricing: https://vercel.com/docs/functions/usage-and-pricing
 
-## 13. Change control
-
-This is a proposed technical architecture, not approval to purchase services, create paid infrastructure, select a data region, configure a payment account, register a domain, change DNS, migrate data, or deploy. Obtain explicit approval before those actions. No application code has been implemented or tested by this discovery update.
+---
+**Change control:** These are architecture recommendations and recorded decisions for review. They do not authorise paid purchases, production provisioning, domain registration, DNS changes, merchant onboarding, migration or deployment.
