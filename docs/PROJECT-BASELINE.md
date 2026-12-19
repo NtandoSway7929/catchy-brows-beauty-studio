@@ -263,3 +263,10 @@ These rules are now the technical baseline. No production resources or applicati
 
 ### Payment-provider comparison correction — 2026-12-19
 A direct comparison of currently published Standard pricing changes the preferred integration from PayFast to **Ozow Standard / One API**. Ozow currently publishes 2.85% (R1 minimum) for local cards in its lowest volume band and 1.5% (R1 minimum) for several local bank-payment methods, with no monthly subscription/setup fee advertised and next-day settlement listed. PayFast remains the fallback. Confirm enabled rails, VAT treatment, settlement cutoffs, merchant eligibility and exact fees in writing before live activation. This supersedes the earlier PayFast preference.
+
+
+## Client approval record — 2026-12-19
+
+The user has explicitly approved the AWS Cape Town architecture and Ozow as the preferred payment provider for the next technical phase, subject to the documented cost and sandbox gates.
+
+Approval authorises progressing to the gated technical preparation and proof-of-concept work. It does **not** authorise paid infrastructure provisioning, merchant activation, live payment processing, DNS/domain changes or production deployment. Those remain subject to the cost estimate, account/billing authority, sandbox verification and the relevant explicit operational approvals.
