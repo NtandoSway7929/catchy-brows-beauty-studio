@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { HeroStory } from "./hero-story";
 import { HeroFilm } from "./hero-film";
 import { StudioMarquee } from "./studio-ui";
 import { services } from "./services";
@@ -7,13 +8,19 @@ import { services } from "./services";
 export default function Home() {
   return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "BeautySalon", name: "Catchy Brows Beauty Studio", address: { "@type": "PostalAddress", addressLocality: "Matsulu", addressRegion: "Mpumalanga", addressCountry: "ZA" } }) }} />
-    <section className="hero" id="home" aria-labelledby="hero-title">
-      <HeroFilm />
+    <HeroStory>
       <div className="hero-copy">
         <p className="eyebrow">Catchy Brows Beauty Studio <span className="hero-location">· Matsulu</span></p>
         <h1 id="hero-title">Beauty, made personal.</h1>
         <p className="hero-description">Explore semi-permanent eyebrows, nails, professional makeup and lashes, with personal attention at every visit.</p>
         <div className="hero-actions"><Link className="button" href="/appointments">Request an appointment</Link><Link className="outline-button" href="/services">Explore services</Link></div>
+      </div>
+    </HeroStory>
+
+    <section className="showcase-wrap" aria-label="Beauty tools film">
+      <div className="showcase-frame">
+        <div className="showcase-label"><span>CBBS Studio</span><span>Beauty in detail</span></div>
+        <HeroFilm />
       </div>
     </section>
     <StudioMarquee />
@@ -55,3 +62,5 @@ export default function Home() {
     </section>
   </>;
 }
+
+
