@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { HeroStory } from "./hero-story";
-import { HeroFilm } from "./hero-film";
+
 import { StudioMarquee } from "./studio-ui";
 import { services } from "./services";
 
@@ -17,12 +17,6 @@ export default function Home() {
       </div>
     </HeroStory>
 
-    <section className="showcase-wrap" aria-label="Beauty tools film">
-      <div className="showcase-frame">
-        <div className="showcase-label"><span>CBBS Studio</span><span>Beauty in detail</span></div>
-        <HeroFilm />
-      </div>
-    </section>
     <StudioMarquee />
     <section className="section home-section services" id="services">
       <div className="home-section-head"><div><p className="eyebrow">Studio menu</p><h2>Beauty services</h2></div><Link className="outline-button" href="/services">Full service menu</Link></div>
@@ -62,5 +56,6 @@ export default function Home() {
     </section>
   </>;
 }
+
 
 

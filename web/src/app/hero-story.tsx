@@ -3,6 +3,8 @@
 import Image from "next/image";
 import { useEffect, useRef, type ReactNode, type CSSProperties } from "react";
 
+const labels = ["Nails", "Semi-permanent eyebrows", "Professional makeup", "Eyelashes"];
+
 const photos = [
   "/beauty/20694109.jpg",
   "/beauty/8558432.jpg",
@@ -38,9 +40,10 @@ export function HeroStory({ children }: { children: ReactNode }) {
   return <section className="hero-story" ref={ref} aria-labelledby="hero-title">
     <div className="hero-story-pin">
       <div className="hero">
-        <div className="hero-story-photos" aria-hidden="true">
+        <div className="hero-story-photos">
           {photos.map((src, i) => <div className="hero-story-photo" key={src} style={{ "--i": i } as CSSProperties}>
             <Image src={src} alt="" fill sizes="(max-width: 700px) 40vw, 23vw" priority />
+            <span className="hero-story-photo-label">{labels[i]}</span>
           </div>)}
         </div>
         <div className="hero-story-copy">{children}</div>
@@ -49,3 +52,4 @@ export function HeroStory({ children }: { children: ReactNode }) {
     </div>
   </section>;
 }
+
