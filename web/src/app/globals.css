@@ -664,3 +664,29 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 .booking-steps strong { color: var(--ink); }
 .booking-steps p { color: var(--muted); margin-top: 8px; }
 @media (max-width: 700px) { .booking-steps { grid-template-columns: 1fr; } }
+
+.brand-strip { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px 20px; padding: 16px var(--gutter); background: var(--purple); color: white; }
+.brand-strip span { font-weight: 700; }
+.brand-strip a { color: white; font-size: 14px; padding: 5px 8px; border-radius: 999px; }
+.brand-strip a:hover, .brand-strip a:focus-visible { background: #ffffff25; text-decoration: underline; }
+.booking-steps { counter-reset: step; }
+.booking-steps li { position: relative; }
+.booking-steps li:not(:last-child)::after { content: "→"; position: absolute; right: -17px; top: 42%; color: var(--purple); font-size: 22px; font-weight: 700; z-index: 1; }
+.event-highlight { display: grid; grid-template-columns: 1.15fr 1fr; align-items: center; }
+.event-highlight .service-image { height: 100%; min-height: 230px; }
+.rewards-feature { background: #392344; color: white; margin: 0 var(--gutter); border-radius: 24px; }
+.rewards-heading .eyebrow, .rewards-heading p { color: #ead6f4; }
+.rewards-heading > p:last-child { margin: 10px 0 26px; }
+.rewards-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; }
+.rewards-grid article { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; background: #ffffff16; border-radius: 16px; padding: clamp(18px, 2vw, 30px); }
+.rewards-grid h3 { color: white; font-size: 22px; }
+.rewards-grid p { color: #f2dfeb; }
+.rewards-grid .outline-button { color: white; border-color: #ffffff80; }
+.training-tools { max-width: 650px; margin: 24px 0; }
+.training-tools > p { color: var(--muted); font-size: 14px; margin-top: 8px; }
+@media (max-width: 700px) {
+  .booking-steps li:not(:last-child)::after { content: "↓"; right: 48%; top: auto; bottom: -21px; }
+  .event-highlight, .rewards-grid { grid-template-columns: 1fr; }
+  .event-highlight .service-image { min-height: 0; }
+  .rewards-feature { margin: 0 12px; }
+}

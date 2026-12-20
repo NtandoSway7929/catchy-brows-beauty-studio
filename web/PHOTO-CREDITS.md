@@ -22,3 +22,18 @@ Cormorant Garamond is locally hosted under the [SIL Open Font License](src/app/f
 The face-free hero film and its poster are from [MART PRODUCTION on Pexels](https://www.pexels.com/video/makeup-brushes-and-cosmetic-products-on-white-surface-7290888/), under the [Pexels License](https://www.pexels.com/license/). The clip was trimmed and compressed for the website. It illustrates beauty tools and does not depict CBBS work.
 
 Plus Jakarta Sans is locally hosted under the [SIL Open Font License](src/app/fonts/OFL-plus-jakarta.txt).
+
+## Additional photography
+
+All images below are illustrative stock under the [Pexels License](https://www.pexels.com/license/).
+
+| File | Photographer | Source |
+|---|---|---|
+| 36166206.jpg | abubakar mamman | https://www.pexels.com/photo/close-up-of-fashionable-jewelry-and-red-nails-36166206/ |
+| 20379364.jpg | Alesia Kutishko | https://www.pexels.com/photo/close-up-of-a-person-in-a-rubber-glove-holding-a-set-of-tools-for-eyebrow-shaping-20379364/ |
+| 4960067.jpg | Pexels | https://www.pexels.com/photo/makeup-brushes-with-powder-on-windowsill-4960067/ |
+| 4721517.jpg | cottonbro studio | https://www.pexels.com/photo/makeup-brushes-and-eyelashes-4721517/ |
+| 37377913.jpg | Julia Filirovska | https://www.pexels.com/photo/professional-makeup-artist-tools-and-brushes-37377913/ |
+| 16041437.jpg | Andrea Mosti | https://www.pexels.com/photo/close-up-of-a-cosmetician-painting-womans-nails-16041437/ |
+| 34671620.jpg | TRIPLE LENS PHOTOGRAPHY | https://www.pexels.com/photo/close-up-of-a-manicure-session-with-diverse-hands-34671620/ |
+| 6479597.jpg | Tara Winstead | https://www.pexels.com/photo/bunch-of-delicate-flowers-on-table-on-wedding-day-6479597/ |
