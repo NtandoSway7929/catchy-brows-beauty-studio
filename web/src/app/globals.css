@@ -638,3 +638,23 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   .desktop-nav a { padding: 7px 7px; font-size: 12px; }
   .header-button { padding-inline: 13px; font-size: 12px; }
 }
+
+/* Consistent cards across studio sections */
+.home-gallery-cards .service-body, .home-features .service-body { padding: clamp(16px, 2vw, 30px); }
+.home-gallery-cards .service-image, .home-features .service-image { aspect-ratio: 1.8; }
+.resource-cards .service-card, .testimonials .service-card { min-height: 150px; }
+.testimonials .service-card { grid-column: 1 / -1; }
+.policy-layout { display: grid; grid-template-columns: minmax(170px, 240px) minmax(0, 1fr); gap: clamp(24px, 5vw, 72px); margin-top: 32px; }
+.information-page { max-width: 1180px; }
+.policy-contents { align-self: start; background: #f4f0f7; border-radius: 16px; padding: 20px; }
+.policy-contents h2 { font-size: 17px; margin-bottom: 12px; }
+.policy-contents a { display: block; padding: 7px 0; color: var(--purple); font-size: 14px; }
+.policy-contents a:hover { text-decoration: underline; }
+.policy-sections article { margin: 0 0 16px; padding: clamp(18px, 2.5vw, 32px); border: 0; border-radius: 16px; background: #f7f5f8; scroll-margin-top: 20px; }
+.policy-sections .policy-number { color: var(--purple); font-size: 12px; font-weight: 650; margin-bottom: 8px; }
+.policy-sections h2 { color: var(--ink); font-size: clamp(21px, 2.3vw, 30px); margin-bottom: 12px; }
+.policy-sections ul { padding-left: 20px; color: var(--muted); }
+.policy-sections li { margin: 7px 0; line-height: 1.6; }
+@media (max-width: 700px) {
+  .policy-layout { grid-template-columns: 1fr; }
+}

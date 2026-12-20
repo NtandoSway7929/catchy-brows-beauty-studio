@@ -71,8 +71,21 @@ export default async function Information({ params }: { params: Promise<{ slug: 
   if (!page) notFound();
   return <section className="section information-page">
     <p className="eyebrow">Studio information</p><h1>{page.title}</h1><p className="page-intro">{page.intro}</p>
-    {page.sections.map(section => <article key={section.title}><h2>{section.title}</h2><p>{section.body}</p></article>)}
+    <div className="policy-layout">
+      <nav className="policy-contents" aria-label="On this page">
+        <h2>On this page</h2>
+        {page.sections.map((section, index) => <a key={section.title} href={`#policy-${index + 1}`}>{section.title}</a>)}
+      </nav>
+      <div className="policy-sections">
+        {page.sections.map((section, index) => <article key={section.title} id={`policy-${index + 1}`}>
+          <p className="policy-number">Section {String(index + 1).padStart(2, "0")}</p>
+          <h2>{section.title}</h2>
+          <ul>{section.body.split(/(?<=\.)\s+(?=[A-Z])/).map(sentence => <li key={sentence}>{sentence}</li>)}</ul>
+        </article>)}
+      </div>
+    </div>
     {slug === "privacy" && <p><a className="text-link" href="https://inforegulator.org.za/contact-us/">Information Regulator contact information</a></p>}
     <div className="inline-links"><Link className="outline-button" href="/contact">Contact the studio</Link><Link className="outline-button" href={slug === "loyalty" ? "/account" : "/services"}>{slug === "loyalty" ? "Customer account" : "Service menu"}</Link></div>
   </section>;
 }
+

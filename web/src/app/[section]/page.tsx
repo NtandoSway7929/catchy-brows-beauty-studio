@@ -5,13 +5,13 @@ import { FAQBrowser, GalleryBrowser, RequestForm } from "../experience-ui";
 import { services } from "../services";
 
 const pages: Record<string, {title:string; eyebrow:string; intro:string}> = {
-  about: {title:"About the studio",eyebrow:"Catchy Brows Beauty Studio",intro:"Based in Matsulu, Mpumalanga, CBBS offers semi-permanent eyebrows, nails, professional makeup and lashes. Beauty is personal. Your experience should be too."},
+  about: {title:"About the studio",eyebrow:"Catchy Brows Beauty Studio",intro:"CBBS offers semi-permanent eyebrows, nails, professional makeup and lashes. Beauty is personal. Your experience should be too."},
   services: {title:"Beauty services",eyebrow:"Studio menu",intro:"Explore the studio’s service categories and approved prices in South African rand."},
   gallery: {title:"Beauty gallery",eyebrow:"Visual inspiration",intro:"Browse beauty details by category. Approved studio work can be added as it becomes available."},
   reviews: {title:"Customer reviews",eyebrow:"Customer experiences",intro:"Genuine customer feedback will be published here when approved for sharing."},
   training: {title:"Beauty training",eyebrow:"Learn with CBBS",intro:"Enquire about in-person beauty training. The studio confirms course options, dates, fees and availability personally."},
   events: {title:"Event beauty",eyebrow:"Beauty for your occasion",intro:"Plan beauty services for a celebration or group. Share your date, location and requirements for an owner-prepared quote."},
-  contact: {title:"Contact the studio",eyebrow:"Matsulu, Mpumalanga",intro:"Share a question or request with Catchy Brows Beauty Studio. The studio will confirm details personally."},
+  contact: {title:"Contact the studio",eyebrow:"Studio enquiries",intro:"Share a question or request with Catchy Brows Beauty Studio. The studio will confirm details personally."},
   faq: {title:"Frequently asked questions",eyebrow:"Studio information",intro:"Find answers about services, appointments, payments and the planned customer programme."},
   hygiene: {title:"Hygiene & customer care",eyebrow:"Studio information",intro:"Your comfort and informed choices matter. Ask the studio about hygiene procedures, suitability and preparation before your visit."},
   appointments: {title:"Request an appointment",eyebrow:"Studio enquiries",intro:"Choose your services and preferred time. The studio reviews each request before confirming an appointment."},
@@ -44,3 +44,4 @@ export default async function SectionPage({params}:{params:Promise<{section:stri
   </section>;
 }
 
+
