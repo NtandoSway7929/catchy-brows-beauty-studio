@@ -571,3 +571,59 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   .studio-about-layout { grid-template-columns: 1fr; }
   .studio-about-image { min-height: 0; aspect-ratio: 1.5; }
 }
+
+/* Shared finishing styles */
+.site-header {
+  margin: 12px var(--gutter); padding: 8px 14px; min-height: 60px;
+  border: 0; border-radius: 999px; background: #fff;
+  box-shadow: 0 4px 24px #302b3214;
+}
+.desktop-nav { padding: 4px; border-radius: 999px; background: #f3eef7; gap: 2px; }
+.desktop-nav a { padding: 8px 12px; border-radius: 999px; color: #392942; }
+.desktop-nav a:hover, .desktop-nav a:focus-visible { background: white; text-decoration: none; color: var(--purple); }
+.mobile-menu summary { border-radius: 999px; }
+.hero-story .hero h1 { color: #302b32; }
+.hero-story .hero-description { color: #403744; }
+.hero-story .hero::before {
+  background: radial-gradient(ellipse at center, #fff 12%, #ffffffdb 34%, transparent 65%),
+    radial-gradient(ellipse at 45% 32%, #eadcf7 0%, transparent 43%),
+    radial-gradient(ellipse at 60% 20%, #f9e1ee 0%, transparent 37%),
+    radial-gradient(ellipse at 72% 48%, #e4eff8 0%, transparent 32%);
+}
+.service-grid, .home-services { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 3vw, 40px); }
+.service-card, .home-services .service-card { border: 0; border-radius: 18px; overflow: hidden; background: #f6f3f7; }
+.service-card .service-image, .home-services .service-image { aspect-ratio: 1.8; }
+.service-card .service-body, .home-services .service-body { padding: clamp(16px, 2vw, 30px); }
+.section + .section, .feature-card, .site-footer, .studio-index,
+.information-page article, .prose-sections article, .faq-list details,
+.resource-list a, .footer-bottom { border-top: 0; border-bottom: 0; }
+.section + .section { padding-top: clamp(52px, 7vw, 112px); }
+.site-footer { background: #302b32; color: #fff; padding-top: 48px; }
+.site-footer .footer-name, .site-footer .footer-name em, .site-footer .footer-slogan,
+.site-footer .footer-grid h2, .site-footer .footer-grid a, .site-footer .footer-grid p,
+.site-footer .footer-grid p span, .site-footer .footer-bottom, .site-footer .footer-bottom a {
+  color: #fff !important;
+}
+.site-footer .footer-grid p span { opacity: .8; }
+.site-footer a:hover { color: #e8c8ff !important; }
+@media (max-width: 1100px) {
+  .desktop-nav a { padding-inline: 8px; }
+}
+@media (max-width: 700px) {
+  .service-grid, .home-services { grid-template-columns: 1fr; gap: 18px; }
+  .site-header { margin: 8px 12px; padding: 6px 10px; min-height: 50px; }
+  .section + .section { padding-top: 48px; }
+}
+
+.price-list > div, .mobile-menu nav a, .mobile-menu nav button,
+.home-services .service-card, .service-card, .section + .section {
+  border-top: 0; border-bottom: 0;
+}
+@media (min-width: 901px) and (max-width: 1100px) {
+  .desktop-nav, .header-button { display: none; }
+  .mobile-menu { display: block; }
+  .mobile-menu summary { padding: 9px 15px; border: 0; background: #f3eef7; color: var(--purple-dark); font-weight: 650; cursor: pointer; list-style: none; }
+  .mobile-menu summary::-webkit-details-marker { display: none; }
+  .mobile-menu nav { position: absolute; top: 100%; right: 0; display: flex; flex-direction: column; padding: 14px 20px; min-width: 210px; border-radius: 18px; background: white; box-shadow: 0 12px 24px #302b3220; }
+  .mobile-menu nav a { padding: 9px 0; }
+}

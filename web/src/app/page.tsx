@@ -11,7 +11,7 @@ export default function Home() {
     <HeroStory>
       <div className="hero-copy">
         <p className="eyebrow">Catchy Brows Beauty Studio <span className="hero-location">· Matsulu</span></p>
-        <h1 id="hero-title">Beauty, made personal.</h1>
+        <h1 id="hero-title">Find your signature look.</h1>
         <p className="hero-description">Explore semi-permanent eyebrows, nails, professional makeup and lashes, with personal attention at every visit.</p>
         <div className="hero-actions"><Link className="button" href="/appointments">Request an appointment</Link><Link className="outline-button" href="/services">Explore services</Link></div>
       </div>
@@ -69,6 +69,7 @@ export default function Home() {
     </section>
   </>;
 }
+
 
 
 
