@@ -554,3 +554,20 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 @media (prefers-reduced-motion: reduce) {
   .hero-story-photo::after, .hero-story-photo-label { opacity: 1; }
 }
+
+/* Studio introduction */
+.studio-about { background: white; }
+.studio-about-heading { max-width: 680px; margin-bottom: clamp(24px, 4vw, 56px); }
+.studio-about-heading h2 { margin: 10px 0 14px; }
+.studio-about-heading > p:last-child { color: var(--muted); max-width: 520px; line-height: 1.55; }
+.studio-about-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 16px; align-items: stretch; }
+.studio-about-image { position: relative; min-height: 320px; aspect-ratio: 1.55; border-radius: 12px; overflow: hidden; background: #f3eff5; }
+.studio-about-image img { object-fit: cover; }
+.studio-about-panel { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 16px; padding: clamp(24px, 4vw, 64px); border-radius: 12px; background: #f4f0f7; }
+.studio-about-panel h3 { font-size: clamp(23px, 2.7vw, 42px); font-weight: 550; line-height: 1.1; letter-spacing: -.055em; }
+.studio-about-panel > p:not(.eyebrow) { color: var(--muted); line-height: 1.55; }
+.studio-about-location { font-size: 14px; color: var(--purple) !important; }
+@media (max-width: 700px) {
+  .studio-about-layout { grid-template-columns: 1fr; }
+  .studio-about-image { min-height: 0; aspect-ratio: 1.5; }
+}

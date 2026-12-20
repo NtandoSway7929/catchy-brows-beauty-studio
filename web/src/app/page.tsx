@@ -25,9 +25,22 @@ export default function Home() {
         <div className="service-body"><h3>{service.name}</h3><p>{service.description}</p><Link className="text-link" href={`/services/${service.slug}`}>Details and pricing</Link></div>
       </article>)}</div>
     </section>
-    <section className="section home-section studio-intro">
-      <div><p className="eyebrow">The studio</p><h2>Beauty is personal.</h2></div>
-      <div><p>Welcome to Catchy Brows Beauty Studio in Matsulu. Explore the menu and request a visit with personal attention from the studio.</p><Link className="text-link" href="/about">About the studio</Link><p className="hero-signature">The earliest bird catches the best eyebrows.</p></div>
+    <section className="section home-section studio-about" id="about-studio">
+      <div className="studio-about-heading">
+        <p className="eyebrow">About the studio</p>
+        <h2>Beauty is personal.</h2>
+        <p>Discover Catchy Brows Beauty Studio in Matsulu, Mpumalanga, and explore the services available for your next visit.</p>
+      </div>
+      <div className="studio-about-layout">
+        <div className="studio-about-image"><Image src="/beauty/8558434.jpg" alt="Brow and lash tools arranged on slate" fill sizes="(max-width: 700px) 100vw, 58vw" /></div>
+        <div className="studio-about-panel">
+          <p className="eyebrow">The studio</p>
+          <h3>Catchy Brows Beauty Studio</h3>
+          <p>Explore semi-permanent eyebrows, nails, professional makeup and lashes, with personal attention at every visit.</p>
+          <p className="studio-about-location">Matsulu, Mpumalanga</p>
+          <Link className="button" href="/about">About the studio</Link>
+        </div>
+      </div>
     </section>
     <section className="section home-section gallery" id="gallery">
       <div className="home-section-head"><div><p className="eyebrow">Beauty inspiration</p><h2>Studio details</h2></div><Link className="outline-button" href="/gallery">Explore the gallery</Link></div>
@@ -56,6 +69,7 @@ export default function Home() {
     </section>
   </>;
 }
+
 
 
 
