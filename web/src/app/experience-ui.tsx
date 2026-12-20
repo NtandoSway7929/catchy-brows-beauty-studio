@@ -1,0 +1,111 @@
+"use client";
+import Image from "next/image";
+import Link from "next/link";
+import { useState } from "react";
+import { services } from "./services";
+
+const gallery = [
+  { category: "Eyebrows", image: "/beauty/8558432.jpg", alt: "Precision beauty brushes on a dark tray", title: "Brow tools" },
+  { category: "Nails", image: "/beauty/20694109.jpg", alt: "Decorated nails on a dark-skinned hand", title: "Nail detail" },
+  { category: "Lashes", image: "/beauty/11966581.jpg", alt: "Lash tools and tweezers", title: "Lash tools" },
+  { category: "Makeup", image: "/beauty/12969218.jpg", alt: "Makeup palettes and brushes", title: "Makeup kit" },
+  { category: "Training", image: "/beauty/10107505.jpg", alt: "Hands arranging brushes for a session", title: "Practice tools" },
+  { category: "Events", image: "/beauty/37975406.jpg", alt: "A decorated celebration table", title: "Celebration setting" },
+];
+export function GalleryBrowser() {
+  const [filter, setFilter] = useState("All");
+  return <>
+    <div className="filter-row" aria-label="Filter gallery">{["All", "Eyebrows", "Nails", "Lashes", "Makeup", "Before and after", "Studio", "Training", "Events"].map(item =>
+      <button className="filter-chip" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}</div>
+    <div className="gallery-grid gallery-browser">{gallery.filter(item => filter === "All" || item.category === filter).map(item =>
+      <figure key={item.title}><div className="gallery-image"><Image src={item.image} alt={item.alt} fill sizes="(max-width: 600px) 90vw, 32vw" /></div><figcaption>{item.title}</figcaption><p>{item.category} inspiration</p></figure>)}</div>
+    {["Before and after", "Studio"].includes(filter) && <div className="empty-state">No approved studio photographs have been published in this category yet.</div>}
+    <p className="section-note">Licensed editorial imagery for inspiration. These images do not represent CBBS client work or premises.</p>
+  </>;
+}
+
+const questions = [
+  ["Services", "Which services can I explore?", "The studio menu covers semi-permanent eyebrows, nails, professional makeup and lashes."],
+  ["Prices", "Where can I see prices?", "Visit the service catalogue for approved prices in rand. Some services have a price range."],
+  ["Appointments", "Is my appointment confirmed when I submit a request?", "The studio reviews requests and confirms appointments personally. A request alone does not reserve a time."],
+  ["Deposits", "Do eyebrow services require a deposit?", "Semi-permanent eyebrow services require a 30% deposit. Confirm payment arrangements with the studio."],
+  ["House calls", "Can I request a house call?", "House calls around Matsulu carry a R150 fee. The owner quotes for locations outside Matsulu."],
+  ["Training", "How do I enquire about training?", "Share your interests through the training enquiry form. Course details and dates are confirmed by the studio."],
+  ["Events", "Can the studio assist with event beauty?", "You can enquire about beauty services for a group or celebration. The studio prepares a quote based on your plans."],
+  ["Payments", "How are beauty appointments paid?", "Beauty appointments are cash-only at launch. The owner records cash payments and issues receipts."],
+  ["Cancellations", "Where can I read cancellation information?", "See the draft cancellation and refund policy for the current proposed terms. Final terms await studio approval."],
+  ["Refunds", "How can I ask about a refund?", "Contact the studio to discuss your request. The approved refund policy is still being prepared."],
+  ["Accounts", "Do I need an account to enquire?", "Guests can prepare a request. Customer account access is planned and is not available in this preview."],
+  ["Loyalty", "How will rewards work?", "Points based on spend and referral rewards are planned. Rates and redemption terms await studio approval."],
+  ["Hygiene", "Can I ask about hygiene or suitability?", "Yes. Share your questions with the studio before requesting a service so the owner can advise you."],
+];
+export function FAQBrowser() {
+  const [query, setQuery] = useState("");
+  const filtered = questions.filter(row => row.join(" ").toLowerCase().includes(query.toLowerCase().trim()));
+  return <><label className="field-label">Search questions<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search services, deposits or accounts" /></label>
+    <div className="faq-list">{filtered.map(([category, question, answer]) => <details key={question}><summary><span>{category}</span>{question}</summary><p>{answer}</p></details>)}</div>
+    {!filtered.length && <p className="empty-state">No matching questions. Try another search.</p>}
+  </>;
+}
+
+export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "training" | "event" | "contact" | "feedback"; whatsapp: string; email: string }) {
+  const [selected, setSelected] = useState<string[]>([]);
+  const [review, setReview] = useState(false);
+  const [imageName, setImageName] = useState("");
+  const [message, setMessage] = useState("");
+  const [location, setLocation] = useState("Studio");
+  const [body, setBody] = useState("");
+  const field = (key: string, label: string, type = "text", required = true) => <label className="field-label">{label}<input name={key} type={type} required={required} min={type === "number" ? 1 : undefined} /></label>;
+  const toggle = (value: string) => { setSelected(old => old.includes(value) ? old.filter(item => item !== value) : [...old,value]); setReview(false); };
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if ((kind === "appointment" || kind === "event") && !selected.length) { setMessage("Select at least one service."); return; }
+    const data = new FormData(e.currentTarget);
+    const entries = Array.from(data.entries()).filter(([, value]) => typeof value === "string" && value.trim()).map(([key, value]) => `${key}: ${value}`);
+    setBody([`Catchy Brows Beauty Studio: ${kind} enquiry`, ...entries, selected.length ? `Services: ${selected.join(", ")}` : "", kind === "appointment" ? `Location: ${location}` : ""].filter(Boolean).join("\n"));
+    setMessage(""); setReview(true);
+  };
+  const destination = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(body)}` : email ? `mailto:${email}?subject=${encodeURIComponent("Studio enquiry")}&body=${encodeURIComponent(body)}` : "";
+  return <div className="form-panel">
+    <p className="form-note">Requests are reviewed by the studio. A preferred date does not confirm availability.</p>
+    <form onSubmit={submit} onChange={() => setReview(false)} className="request-form">
+      {field("Name", "Your name")}{field("Contact", "Your contact number or email")}
+      {kind === "appointment" && <>
+        <fieldset><legend>Choose one or more services</legend><div className="check-grid">{services.flatMap(s => s.prices.map(([name,price]) => `${s.name}: ${name} (${price})`)).map(value => <label key={value}><input type="checkbox" checked={selected.includes(value)} onChange={() => toggle(value)} />{value}</label>)}</div></fieldset>
+        {field("Preferred date", "Preferred date", "date")}{field("Preferred time", "Preferred time", "time")}
+        <label className="field-label">Appointment location<select value={location} onChange={e => { setLocation(e.target.value); setReview(false); }}><option>Studio</option><option>House call around Matsulu</option><option>Outside Matsulu</option></select></label>
+        {location !== "Studio" && field("Address", "House call location")}
+        <p className="form-note">Eyebrow services require a 30% deposit. House calls around Matsulu cost R150. Other locations require a quote. Beauty appointments are cash-only at launch.</p>
+        <label className="field-label">Reference image, optional<input type="file" accept="image/*" onChange={e => setImageName(e.target.files?.[0]?.name || "")} /></label>
+        {imageName && <p className="form-note">Selected locally: {imageName}. Attach it separately when contacting the studio.</p>}
+      </>}
+      {kind === "training" && <>{field("Training interest", "Training interest")}{field("Preferred date", "Preferred date", "date", false)}<p className="form-note">Course dates, fees, materials and places are confirmed by the studio.</p></>}
+      {kind === "event" && <>{field("Event type", "Event type")}{field("Event date", "Event date", "date")}{field("Venue", "Venue name")}{field("Venue address", "Venue address")}{field("Group size", "Number of people", "number")}{field("Completion time", "Preferred completion time", "time", false)}</>}
+      {kind === "event" && <>
+        <fieldset><legend>Requested beauty services</legend>
+          <p className="form-note">Select all services needed for your event. The studio will prepare a quote based on your requirements.</p>
+          <div className="check-grid">{services.flatMap(s => s.prices.map(([name]) => `${s.name}: ${name}`)).map(value =>
+            <label key={value}><input type="checkbox" checked={selected.includes(value)} onChange={() => toggle(value)} />{value}</label>
+          )}</div>
+        </fieldset>
+        <label className="field-label">Services for each person (optional)<textarea name="Services by person" rows={3} placeholder="For example, two makeup applications and one lash service" /></label>
+      </>}
+      {kind === "feedback" && <><label className="field-label">Your feedback<textarea name="Feedback" required rows={4} /></label><label className="consent-label"><input type="checkbox" name="Publication permission" value="I agree to be contacted about publishing this feedback" /> I agree to be contacted about publishing this feedback.</label></>}
+      {kind !== "feedback" && <label className="field-label">Additional details<textarea name="Message" rows={4} /></label>}
+      {message && <p role="alert">{message}</p>}
+      <button className="button" type="submit">Review enquiry</button>
+    </form>
+    {review && <div className="review-panel" role="status"><h2>Review your enquiry</h2><pre>{body}</pre>
+      {destination ? <a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a> : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
+      <button className="outline-button" onClick={() => setReview(false)}>Edit details</button>
+    </div>}
+  </div>;
+}
+
+export function AccountPreview() {
+  const [tab,setTab] = useState("Appointments");
+  return <><div className="filter-row">{["Appointments","Loyalty","Receipts","Referrals","Settings"].map(item => <button className="filter-chip" key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
+    <div className="empty-state"><h2>{tab}</h2><p>{tab === "Loyalty" ? "Points and reward balances will appear when the programme is active." : tab === "Referrals" ? "Referral details will appear after the programme is activated." : tab === "Settings" ? "Profile preferences will be available when account access is enabled." : `Your ${tab.toLowerCase()} will appear here when account access is enabled.`}</p></div>
+    <div className="inline-links"><Link className="button" href="/appointments">Continue as a guest</Link><Link className="outline-button" href="/information/loyalty">Loyalty programme</Link></div></>;
+}
+
