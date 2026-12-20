@@ -485,8 +485,8 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 /* The hero photographs travel into the studio grid with the page scroll. */
 .hero-story {
   --travel: 0;
-  --story-height: min(560px, calc(100svh - 72px));
-  height: calc(var(--story-height) + 80svh);
+  --story-height: min(680px, calc(100svh - 72px));
+  height: calc(var(--story-height) + 60svh);
   position: relative;
 }
 .hero-story-pin { position: sticky; top: 0; height: var(--story-height); overflow: hidden; }
@@ -689,4 +689,91 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   .event-highlight, .rewards-grid { grid-template-columns: 1fr; }
   .event-highlight .service-image { min-height: 0; }
   .rewards-feature { margin: 0 12px; }
+}
+
+/* Shared spacing and alignment */
+:root {
+  --content-width: 1320px;
+  --section-space: clamp(44px, 5.5vw, 88px);
+  --grid-space: clamp(16px, 2vw, 28px);
+  --card-space: clamp(18px, 2vw, 28px);
+}
+.home-section {
+  width: min(calc(100% - 2 * var(--gutter)), var(--content-width));
+  margin-inline: auto;
+  padding: 0;
+}
+.brand-strip + .home-section,
+.home-section + .home-section {
+  margin-top: var(--section-space);
+  padding-top: 0;
+}
+.home-section:last-child { margin-bottom: var(--section-space); }
+.home-section-head {
+  align-items: end;
+  gap: 12px 24px;
+  margin-bottom: clamp(20px, 2.4vw, 36px);
+}
+.home-section-head h2, .studio-about-heading h2 {
+  margin-top: 6px;
+  text-wrap: balance;
+}
+.section h2, .content-page h1, .information-page h1,
+.hero-story .hero h1 { letter-spacing: -.04em; }
+.home-section .service-grid, .rewards-grid, .studio-about-layout {
+  gap: var(--grid-space);
+}
+.home-gallery-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.home-section .service-card { height: 100%; }
+.home-section .service-body {
+  gap: 8px;
+  padding: var(--card-space);
+}
+.home-section .service-body > p { margin: 0; }
+.home-section .service-body .text-link { margin-top: auto; padding-top: 6px; }
+.home-section .service-image { width: 100%; aspect-ratio: 1.8; }
+.home-section .event-highlight { height: auto; grid-template-columns: 1.15fr 1fr; }
+.home-section .event-highlight .service-image { min-height: 0; height: 100%; }
+.event-highlight .button { margin-top: 8px; }
+.studio-about-heading { margin-bottom: clamp(20px, 2.4vw, 36px); }
+.studio-about-heading h2 { margin-bottom: 10px; }
+.studio-about-image { min-height: 0; }
+.studio-about-panel { gap: 12px; padding: var(--card-space); }
+.booking-steps { gap: clamp(24px, 3vw, 44px); margin-bottom: 20px; }
+.booking-steps li { padding: var(--card-space); }
+.booking-steps li:not(:last-child)::after { right: calc(clamp(24px, 3vw, 44px) / -2 - 7px); }
+#faqs .faq-list { max-width: 850px; }
+#faqs .faq-list details { padding: 14px 0; }
+.rewards-feature {
+  padding: clamp(22px, 3.5vw, 52px);
+  margin-inline: auto;
+}
+.rewards-heading h2 { color: white; }
+.rewards-heading > p:last-child { margin: 8px 0 22px; }
+.rewards-grid article { padding: var(--card-space); gap: 10px; }
+.rewards-grid article a { margin-top: auto; }
+.content-page > .service-grid { gap: var(--grid-space); }
+.content-page .detail-grid { gap: var(--grid-space); }
+.footer-grid { gap: clamp(20px, 3vw, 44px); }
+@media (max-width: 900px) {
+  .home-gallery-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .home-section .service-body { padding: 16px; }
+  .home-gallery-cards .service-body h3 { font-size: 21px; }
+}
+@media (max-width: 700px) {
+  :root { --section-space: 40px; --grid-space: 14px; --card-space: 18px; }
+  .home-section-head { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .home-gallery-cards { grid-template-columns: 1fr; }
+  .home-section .event-highlight { grid-template-columns: 1fr; }
+  .home-section .event-highlight .service-image { height: auto; }
+  .booking-steps { gap: 26px; }
+  .booking-steps li:not(:last-child)::after { right: 48%; bottom: -25px; }
+  .studio-about-panel { padding: 20px; }
+  .rewards-grid { gap: 12px; }
+  .brand-strip { justify-content: flex-start; gap: 4px 10px; padding-block: 10px; }
+  .brand-strip span { width: 100%; }
+  .brand-strip a { padding: 4px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .service-card:hover .service-image img { transform: none; }
 }

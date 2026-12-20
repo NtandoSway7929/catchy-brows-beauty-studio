@@ -21,7 +21,7 @@ export function HeroStory({ children }: { children: ReactNode }) {
     let frame = 0;
     const update = () => {
       frame = 0;
-      const distance = Math.max(1, el.offsetHeight - window.innerHeight + 72);
+      const distance = Math.max(1, el.offsetHeight - (el.firstElementChild?.clientHeight ?? window.innerHeight));
       const p = Math.max(0, Math.min(1, -el.getBoundingClientRect().top / distance));
       el.style.setProperty("--travel", String(motion.matches ? 1 : p * p * (3 - 2 * p)));
     };
