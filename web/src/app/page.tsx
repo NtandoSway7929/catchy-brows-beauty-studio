@@ -60,6 +60,24 @@ export default function Home() {
         {title:"Event beauty",image:"/beauty/37975406.jpg",alt:"A decorated celebration table",href:"/events",description:"Plan beauty services for your celebration or group."},
       ].map(feature => <article className="service-card" key={feature.href}><Link href={feature.href} className="service-image" aria-label={feature.title}><Image src={feature.image} alt={feature.alt} fill sizes="(max-width: 700px) 90vw, 45vw" /></Link><div className="service-body"><h3>{feature.title}</h3><p>{feature.description}</p><Link className="text-link" href={feature.href}>Explore {feature.title.toLowerCase()}</Link></div></article>)}</div>
     </section>
+    <section className="section home-section booking-guide" id="how-to-book">
+
+      <div className="home-section-head"><div><p className="eyebrow">Appointment requests</p><h2>How to book</h2></div></div>
+
+      <ol className="booking-steps">
+
+        <li><strong>Choose your services</strong><p>Compare the menu and select the services you want.</p></li>
+
+        <li><strong>Share your preferred time</strong><p>Prepare an enquiry with your contact details and preferred date and time.</p></li>
+
+        <li><strong>Wait for confirmation</strong><p>The studio reviews availability and confirms your appointment personally.</p></li>
+
+      </ol>
+
+      <Link className="button" href="/appointments">Request an appointment</Link>
+
+    </section>
+
     <section className="section home-section customer-links">
       <div className="home-section-head"><div><p className="eyebrow">Customer area</p><h2>Visits & rewards</h2></div></div>
       <div className="service-grid resource-cards">{[

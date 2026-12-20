@@ -658,3 +658,9 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 @media (max-width: 700px) {
   .policy-layout { grid-template-columns: 1fr; }
 }
+
+.booking-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; list-style-position: inside; margin: 0 0 24px; padding: 0; }
+.booking-steps li { padding: 22px; border-radius: 16px; background: #f6f3f7; color: var(--purple-dark); }
+.booking-steps strong { color: var(--ink); }
+.booking-steps p { color: var(--muted); margin-top: 8px; }
+@media (max-width: 700px) { .booking-steps { grid-template-columns: 1fr; } }
