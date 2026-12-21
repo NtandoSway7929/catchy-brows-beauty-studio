@@ -151,7 +151,7 @@ create table public.customers (
     or nullif(btrim(coalesce(phone,'')), '') is not null
   )
 );
-create index customers_auth_user_idx on public.customers(auth_user_id) where auth_user_id is not null;
+create unique index customers_auth_user_unique_idx on public.customers(auth_user_id) where auth_user_id is not null;
 create index customers_email_lower_idx on public.customers(lower(email)) where email is not null;
 create index customers_phone_idx on public.customers(phone) where phone is not null;
 
@@ -606,18 +606,18 @@ insert into public.service_price_versions
 select s.id, v.price_label, v.minimum_amount, v.maximum_amount,
        'Approved CBBS flyer dated 11 December 2024'
 from (values
-  ('nails','Nails','R120–R220',120::numeric,220::numeric),
-  ('mani-pedi','Mani & Pedi','R250',250::numeric,250::numeric),
-  ('gel','Gel','R80',80::numeric,80::numeric),
-  ('buff-shine','Buff & Shine','R80',80::numeric,80::numeric),
-  ('footscrub-gel','Footscrub & Gel','R200',200::numeric,200::numeric),
-  ('kiddies-gel','Kiddies Gel','R50',50::numeric,50::numeric),
-  ('microblading','Microblading','R800',800::numeric,800::numeric),
-  ('microshading','Microshading','R1,000',1000::numeric,1000::numeric),
-  ('combination','Combination','R1,300',1300::numeric,1300::numeric),
-  ('professional-make-up','Professional make-up','R200–R650',200::numeric,650::numeric),
-  ('individual-eyelashes','Individual eyelashes','R100–R350',100::numeric,350::numeric)
-) as v(slug,price_label,display_price,minimum_amount,maximum_amount)
+  ('nails','R120–R220',120::numeric,220::numeric),
+  ('mani-pedi','R250',250::numeric,250::numeric),
+  ('gel','R80',80::numeric,80::numeric),
+  ('buff-shine','R80',80::numeric,80::numeric),
+  ('footscrub-gel','R200',200::numeric,200::numeric),
+  ('kiddies-gel','R50',50::numeric,50::numeric),
+  ('microblading','R800',800::numeric,800::numeric),
+  ('microshading','R1,000',1000::numeric,1000::numeric),
+  ('combination','R1,300',1300::numeric,1300::numeric),
+  ('professional-make-up','R200–R650',200::numeric,650::numeric),
+  ('individual-eyelashes','R100–R350',100::numeric,350::numeric)
+) as v(slug,price_label,minimum_amount,maximum_amount)
 join public.services s on s.slug = v.slug;
 
 commit;
