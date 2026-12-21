@@ -36,8 +36,24 @@ begin
   if exists (select 1 from public.customers) then
     raise exception 'non-owner can read customers';
   end if;
+
+  -- Authenticated users must not be able to grant themselves the owner role.
+  begin
+    insert into public.user_roles (user_id, role)
+    values (auth.uid(), 'owner');
+    raise exception 'non-owner unexpectedly inserted an owner role';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  if exists (
+    select 1 from public.user_roles
+    where user_id = auth.uid() and role = 'owner'
+  ) then
+    raise exception 'non-owner self-elevation persisted';
+  end if;
 end;
-$$;
+$;
 reset role;
 
 -- The verified owner can pass the owner predicate and read protected records.
