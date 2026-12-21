@@ -13,15 +13,17 @@ declare
   payment_amount numeric(12,2);
   payment_currency char(3);
   payment_status public.cbbs_payment_status;
+  payment_method public.cbbs_payment_method;
   obligation_amount numeric(12,2);
   obligation_currency char(3);
+  obligation_type text;
   allocated_to_payment numeric(12,2);
   allocated_to_obligation numeric(12,2);
 begin
   -- Lock in a consistent order. Competing allocations against the same
   -- payment or obligation serialize before their aggregate checks.
-  select pt.amount, pt.currency, pt.status
-    into payment_amount, payment_currency, payment_status
+  select pt.amount, pt.currency, pt.status, pt.method
+    into payment_amount, payment_currency, payment_status, payment_method
   from public.payment_transactions pt
   where pt.id = new.payment_transaction_id
   for update;
@@ -30,8 +32,8 @@ begin
     raise exception using errcode = '23503', message = 'Payment transaction does not exist';
   end if;
 
-  select po.required_amount, po.currency
-    into obligation_amount, obligation_currency
+  select po.required_amount, po.currency, po.obligation_type
+    into obligation_amount, obligation_currency, obligation_type
   from public.payment_obligations po
   where po.id = new.payment_obligation_id
   for update;
@@ -46,6 +48,11 @@ begin
 
   if payment_currency <> obligation_currency then
     raise exception using errcode = '23514', message = 'Payment and obligation currencies must match';
+  end if;
+
+  if obligation_type in ('training','event') and payment_method = 'cash' then
+    raise exception using errcode = '23514',
+      message = 'Cash payments are not accepted for training or event bookings';
   end if;
 
   select coalesce(sum(pa.allocated_amount), 0)
