@@ -122,6 +122,8 @@ All workflow steps passed, including migration application, foundation assertion
 
 The privilege-boundary suite verifies that anonymous users cannot access the private application schema, execute owner RPCs, write to application tables or create objects in the public schema. It also verifies that neither API role can directly use, read or update application identity sequences; API roles cannot execute internal trigger/helper functions; authenticated users retain the intended owner predicate and owner RPC execution; and the payment-deadline worker is executable by `service_role` but not by `anon` or `authenticated`.
 
+A further catalog-level regression assertion has since been added to require every `SECURITY DEFINER` function in `public` and `app_private` to pin its `search_path` to `pg_catalog`. That latest test change is committed separately and awaits its own CI result; it is not included in run #79.
+
 The CI auth schema is a deliberately limited stub. Its grants permit the simulated API roles to call `auth.uid()`; they do not grant access to `auth.users`. The event trigger remains a no-op stand-in. This result validates the migration/test behavior in the disposable harness only and does not establish managed Supabase event-trigger compatibility or effective hosted-project privileges.
 
 Earlier full-suite results: [run #76](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714766866), [run #70](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714607402) and [run #61](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50713896702).
