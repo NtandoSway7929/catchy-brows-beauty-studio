@@ -184,8 +184,14 @@ begin
       and p.prosecdef
   loop
     if has_function_privilege('authenticated', v_object.oid, 'EXECUTE')
-       and v_object.function_name <> 'app_private.is_owner()'
-       and not (v_object.function_name = any(v_owner_rpcs)) then
+       and v_object.oid <> 'app_private.is_owner()'::regprocedure
+       and v_object.oid <> all (array[
+         'public.cbbs_owner_confirm_appointment(uuid)'::regprocedure,
+         'public.cbbs_owner_confirm_training_enrolment(uuid)'::regprocedure,
+         'public.cbbs_owner_decline_appointment(uuid,text)'::regprocedure,
+         'public.cbbs_owner_decline_training_enrolment(uuid,text)'::regprocedure,
+         'public.cbbs_owner_complete_booking(text,uuid)'::regprocedure
+       ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
     end if;
