@@ -72,6 +72,21 @@ begin
   if has_function_privilege('anon', 'app_private.is_owner()', 'EXECUTE') then
     raise exception 'anon must not execute app_private.is_owner()';
   end if;
+
+  -- SECURITY DEFINER routines must pin name resolution to pg_catalog.
+  for v_object in
+    select p.oid, format('%I.%I(%s)', n.nspname, p.proname,
+      pg_get_function_identity_arguments(p.oid)) as function_name,
+      p.proconfig
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app_private')
+      and p.prosecdef
+  loop
+    if not coalesce(v_object.proconfig @> array['search_path=pg_catalog'], false) then
+      raise exception 'SECURITY DEFINER function % does not pin search_path to pg_catalog', v_object.function_name;
+    end if;
+  end loop;
   if has_function_privilege('authenticated', 'app_private.is_owner()', 'EXECUTE') is not true then
     raise exception 'authenticated must execute app_private.is_owner() for RLS';
   end if;
