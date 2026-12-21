@@ -584,12 +584,6 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 .mobile-menu summary { border-radius: 999px; }
 .hero-story .hero h1 { color: #302b32; }
 .hero-story .hero-description { color: #403744; }
-.hero-story .hero::before {
-  background: radial-gradient(ellipse at center, #fff 12%, #ffffffdb 34%, transparent 65%),
-    radial-gradient(ellipse at 45% 32%, #eadcf7 0%, transparent 43%),
-    radial-gradient(ellipse at 60% 20%, #f9e1ee 0%, transparent 37%),
-    radial-gradient(ellipse at 72% 48%, #e4eff8 0%, transparent 32%);
-}
 .service-grid, .home-services { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 3vw, 40px); }
 .service-card, .home-services .service-card { border: 0; border-radius: 18px; overflow: hidden; background: #f6f3f7; }
 .service-card .service-image, .home-services .service-image { aspect-ratio: 1.8; }
