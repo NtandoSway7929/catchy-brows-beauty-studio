@@ -436,9 +436,7 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 }
 .hero::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse at 45% 32%, #eadcf7 0%, transparent 43%),
-    radial-gradient(ellipse at 60% 20%, #f9e1ee 0%, transparent 37%),
-    radial-gradient(ellipse at 72% 48%, #e4eff8 0%, transparent 32%);
+  background: radial-gradient(ellipse at center, #ffffff 0%, transparent 65%);
   opacity: .8;
 }
 .hero-copy { width: min(100%, 720px); z-index: 2; }
