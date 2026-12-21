@@ -1,0 +1,96 @@
+# CBBS Phase 2 — Database Foundation
+
+**Status:** Draft implementation on an isolated feature branch. Not applied to any Supabase database.
+**Branch:** `feat/phase-2-database-foundation`
+**Base:** `main` at `1547dd7bf282d1b346da79dd67e217e4bea27a51`
+**Supabase project inspected:** `bvqelwkeoqfzdacaoerp` (CBBS dedicated project, eu-west-1, PostgreSQL 17).
+
+## Scope
+
+The initial forward-only migration establishes the relational foundation for:
+
+- service categories, services, historical price versions and a separately priced Matsulu house-call add-on;
+- customer contact records without forcing customer account creation;
+- owner-reviewed appointment requests and line-item price snapshots;
+- training programmes, sessions, enrolment requests and capacity fields;
+- event enquiries, quotations and confirmed event bookings;
+- payment obligations, transactions and allocations;
+- calendar allocations;
+- audit events; and
+- a notification outbox and delivery-attempt history.
+
+The migration deliberately does not implement booking approval RPCs, capacity-locking transactions, payment webhooks, deadline cancellation jobs, notification dispatch, customer account policies, Storage buckets or the Next.js integration. Those require separate reviewed migrations and tests.
+
+## Confirmed catalogue seed
+
+The seed values are taken from the CBBS flyer dated 11 December 2024:
+
+| Category | Service | Price |
+|---|---|---:|
+| Nails | Nails | R120–R220 |
+| Nails | Mani & Pedi | R250 |
+| Nails | Gel | R80 |
+| Nails | Buff & Shine | R80 |
+| Nails | Footscrub & Gel | R200 |
+| Nails | Kiddies Gel | R50 |
+| Semi-permanent eyebrows | Microblading | R800 |
+| Semi-permanent eyebrows | Microshading | R1,000 |
+| Semi-permanent eyebrows | Combination | R1,300 |
+| Professional makeup | Professional make-up | R200–R650 |
+| Eyelashes | Individual eyelashes | R100–R350 |
+| Travel add-on | House call around Matsulu | R150 |
+
+The three semi-permanent eyebrow services carry the approved 30% deposit setting. The service categories are seeded unpublished. This prevents unreviewed catalogue data from becoming public automatically; owner approval is required before publication. No service duration, operating hours, course fee, training schedule, event package or capacity is invented.
+
+## Security decisions
+
+- RLS is explicitly enabled on every application table.
+- Anonymous access is read-only and limited to published categories, active services and currently effective prices/add-ons.
+- All other application-table access is owner-only at this stage.
+- The owner role is stored in `public.user_roles`; it must be provisioned only after the owner's Auth identity has been verified through a controlled administrative process.
+- `app_private.is_owner()` is a narrowly scoped SECURITY DEFINER predicate with a fixed search path. It only answers whether the current authenticated user has the owner role. It does not perform privileged business mutations.
+- The existing `public.rls_auto_enable()` event-trigger function is retained, but direct execution is revoked from PUBLIC, anon and authenticated. PostgreSQL continues to invoke it through the existing `ensure_rls` event trigger. Verify the trigger after migration.
+- No customer self-service policies are enabled. Guest submissions must use validated server-side operations until customer accounts are explicitly enabled.
+- Service-role credentials must never be exposed to the browser.
+
+## Payment and deadline semantics
+
+The current architecture decision defines the cutoff precisely:
+
+- due date = scheduled training/event local date minus seven calendar days;
+- deadline = 23:59:59 Africa/Johannesburg on that due date;
+- cancellation = 00:00:00 Africa/Johannesburg on the following date if a verified balance remains outstanding;
+- no grace period;
+- payment completed by the deadline remains timely even if its authenticated provider webhook arrives later;
+- EFT is timely only when cleared funds are independently verified and recorded by the cutoff;
+- late payment does not automatically reinstate a cancelled booking.
+
+The migration includes payment obligations and a deadline timestamp field, but does not yet implement or schedule cancellation. That will be a separate transaction-safe workflow.
+
+## Important implementation limitations to resolve before production use
+
+1. Capacity must be enforced in owner-confirmation database functions using row locks and atomic allocation writes; a capacity column alone does not prevent concurrent overbooking.
+2. Payment allocations need transactional checks that prevent allocating more than a successful payment or more than the obligation balance.
+3. Event booking creation must verify that the accepted quote belongs to the same customer/enquiry and that its quoted amount/deposit are preserved.
+4. Appointment confirmation must recheck the internal calendar and service compatibility/availability rules before inserting an allocation.
+5. State transitions must be constrained through owner-only server operations/RPCs; direct status edits should not be exposed in the admin UI.
+6. The audit log needs append-only enforcement and controlled archival before production.
+7. Notification outbox dispatch requires lease/claim semantics, retry/backoff and provider delivery evidence.
+8. Storage policies and appointment reference-image deletion are not part of this migration.
+9. The 30% eyebrow deposit is stored as a service-level setting; payment obligation creation must apply it only after the applicable booking terms are approved.
+10. The owner bootstrap procedure must be documented and tested before enabling admin access.
+
+## Migration and release controls
+
+- Do not apply this migration to the connected Supabase project until its intended development/staging role, plan and backup/recovery posture are confirmed.
+- Do not apply to production.
+- Do not link the production website to this database yet.
+- Run the migration against an isolated local Supabase/PostgreSQL 17 test database first.
+- Run the accompanying SQL assertions after migration.
+- Inspect the schema, grants, RLS policies and Supabase security advisor findings.
+- Verify rollback/recovery using a disposable database; production migrations remain forward-only.
+- The repository's current local working tree has not been inspected, so preserve any local changes before fetching or switching to this branch.
+
+## Verification status
+
+The migration has been authored and reviewed statically against the inspected project and requirements. It has **not** been executed. No SQL parser, PostgreSQL migration test, RLS test or application build has passed yet. Do not mark this migration verified until the test environment executes it successfully.
