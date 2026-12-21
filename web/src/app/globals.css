@@ -983,3 +983,58 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 }
 .information-page .policy-contents a,
 .information-page .text-link { color: var(--purple-dark); }
+
+
+/* Neutralise purple section surfaces while retaining the image treatments. */
+.brand-strip {
+  background: #f6f3f7;
+  color: var(--ink);
+}
+.brand-strip a { color: var(--purple-dark); }
+.brand-strip a:hover, .brand-strip a:focus-visible {
+  background: #ebe6ee;
+}
+.rewards-feature,
+.home-section.rewards-feature {
+  background: #f6f3f7;
+  color: var(--ink);
+}
+.rewards-feature .rewards-heading h2 { color: var(--ink); }
+.rewards-feature .rewards-heading > p:last-child { color: var(--muted); }
+.rewards-feature .rewards-grid article {
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.rewards-feature .rewards-grid h3 { color: var(--ink); }
+.rewards-feature .rewards-grid p { color: var(--muted); }
+.rewards-feature .rewards-grid .outline-button {
+  color: var(--purple-dark);
+  border-color: var(--purple);
+  background: #fff;
+}
+.rewards-feature .rewards-grid .outline-button:hover {
+  color: #fff;
+  background: var(--purple-dark);
+  border-color: var(--purple-dark);
+}
+.site-footer {
+  background: #f6f3f7;
+  color: var(--ink);
+}
+.site-footer .footer-name,
+.site-footer .footer-name em,
+.site-footer .footer-slogan,
+.site-footer .footer-grid h2,
+.site-footer .footer-grid a,
+.site-footer .footer-grid p,
+.site-footer .footer-grid p span,
+.site-footer .footer-bottom,
+.site-footer .footer-bottom a {
+  color: var(--ink) !important;
+}
+.site-footer a:hover { color: var(--purple-dark) !important; }
+.studio-page-heading { background: #f6f3f7; }
+.studio-about-panel { background: #f6f3f7; }
+.training-stages li,
+.training-payment { background: #f6f3f7; }
