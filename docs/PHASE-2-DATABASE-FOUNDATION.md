@@ -99,7 +99,7 @@ The worker queues notifications; it does not send them. No cron schedule is inst
 ## Important implementation limitations to resolve before production use
 
 1. Capacity must be enforced in owner-confirmation database functions using row locks and atomic allocation writes; a capacity column alone does not prevent concurrent overbooking.
-2. Payment allocations need transactional checks that prevent allocating more than a successful payment or more than the obligation balance.
+2. Refunds, reversals and payment corrections need a separately designed ledger/workflow. Allocated payment rows are immutable and cannot yet be refunded or reversed.
 3. Event booking creation must verify that the accepted quote belongs to the same customer/enquiry and that its quoted amount/deposit are preserved.
 4. Appointment confirmation must recheck the internal calendar and service compatibility/availability rules before inserting an allocation.
 5. State transitions must be constrained through owner-only server operations/RPCs; direct status edits should not be exposed in the admin UI.
@@ -130,7 +130,7 @@ A source-level review identified and corrected two defects before any database e
 - The audit append-only trigger function now uses valid PostgreSQL dollar-quote delimiters.
 - Explicit RLS activation now covers the four protected tables that use dedicated read-only owner policies: `user_roles`, `audit_events`, `notification_outbox` and `notification_attempts`.
 
-A follow-up source check confirms 24 application-table definitions, matching coverage in the RLS assertion list, and balanced dollar-quote delimiters. This is a structural source check only; it is not a PostgreSQL parser or execution test.
+A follow-up source check confirmed 24 application-table definitions, matching coverage in the RLS assertion list, and balanced dollar-quote delimiters. The subsequent PostgreSQL 17.12 CI execution and behavior tests are recorded below.
 
 ## Verification status
 
