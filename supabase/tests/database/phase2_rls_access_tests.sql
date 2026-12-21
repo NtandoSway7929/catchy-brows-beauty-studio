@@ -53,7 +53,7 @@ begin
     raise exception 'non-owner self-elevation persisted';
   end if;
 end;
-$;
+$$;
 reset role;
 
 -- The verified owner can pass the owner predicate and read protected records.
