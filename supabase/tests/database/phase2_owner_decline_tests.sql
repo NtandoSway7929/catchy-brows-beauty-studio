@@ -2,6 +2,7 @@
 do $$
 declare
   v_owner uuid := '50000000-0000-4000-8000-000000000005';
+  v_non_owner uuid := '50000000-0000-4000-8000-000000000006';
   v_customer uuid;
   v_category uuid;
   v_service uuid;
@@ -10,7 +11,9 @@ declare
   v_appointment uuid;
   v_enrolment uuid;
 begin
-  insert into auth.users(id,email) values (v_owner,'decline-owner@example.invalid');
+  insert into auth.users(id,email) values
+    (v_owner,'decline-owner@example.invalid'),
+    (v_non_owner,'decline-non-owner@example.invalid');
   insert into public.user_roles(user_id,role) values (v_owner,'owner');
   insert into public.customers(full_name,email)
   values ('Decline Test Customer','decline@example.invalid') returning id into v_customer;
@@ -32,6 +35,24 @@ begin
   values(v_session,v_customer) returning id into v_enrolment;
 
   set local role authenticated;
+  perform set_config('request.jwt.claim.sub',v_non_owner::text,true);
+  begin
+    perform public.cbbs_owner_decline_appointment(v_appointment,'Should not be allowed');
+    raise exception 'Non-owner unexpectedly declined an appointment';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  begin
+    perform public.cbbs_owner_decline_training_enrolment(v_enrolment,'Should not be allowed');
+    raise exception 'Non-owner unexpectedly declined a training enrolment';
+  exception when sqlstate '42501' then
+    null;
+  end;
+  if (select status from public.appointments where id=v_appointment) <> 'requested'
+     or (select status from public.training_enrolments where id=v_enrolment) <> 'requested' then
+    raise exception 'Non-owner changed a request before rejection';
+  end if;
+
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
   perform public.cbbs_owner_decline_appointment(v_appointment,'Unable to accommodate this time.');
   perform public.cbbs_owner_decline_training_enrolment(v_enrolment,'Please contact us about another date.');
@@ -39,6 +60,13 @@ begin
   if (select status from public.appointments where id=v_appointment) <> 'declined'
      or (select status from public.training_enrolments where id=v_enrolment) <> 'declined' then
     raise exception 'Owner decline did not update both request statuses';
+  end if;
+
+  if (select owner_response from public.appointments where id=v_appointment) <> 'Unable to accommodate this time.'
+     or (select owner_response from public.training_enrolments where id=v_enrolment) <> 'Please contact us about another date.'
+     or (select reviewed_by from public.appointments where id=v_appointment) <> v_owner
+     or (select reviewed_by from public.training_enrolments where id=v_enrolment) <> v_owner then
+    raise exception 'Owner response or reviewer metadata was not persisted';
   end if;
 
   if (select count(*) from public.audit_events
