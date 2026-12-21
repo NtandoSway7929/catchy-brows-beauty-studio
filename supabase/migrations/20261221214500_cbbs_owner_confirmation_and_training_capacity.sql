@@ -44,6 +44,10 @@ begin
     raise exception using errcode = '23514', message = 'Appointment end time is required before confirmation';
   end if;
 
+  if v_appointment.requested_start_at <= clock_timestamp() then
+    raise exception using errcode = '23514', message = 'Appointment start time must be in the future';
+  end if;
+
   select count(*) into v_item_count
   from public.appointment_items
   where appointment_id = p_appointment_id;
@@ -154,8 +158,10 @@ begin
     raise exception using errcode = '23514', message = 'Training session start and end times must be configured';
   end if;
 
-  if v_session.scheduled_date <= current_date then
-    raise exception using errcode = '23514', message = 'Training session must be in the future';
+  if v_session.scheduled_date <= (clock_timestamp() at time zone 'Africa/Johannesburg')::date
+     or v_session.starts_at <= clock_timestamp()
+     or (v_session.starts_at at time zone 'Africa/Johannesburg')::date <> v_session.scheduled_date then
+    raise exception using errcode = '23514', message = 'Training session date and start time must be a matching future Johannesburg date/time';
   end if;
 
   perform pg_advisory_xact_lock(hashtext('cbbs-calendar:' || v_session.scheduled_date::text));
