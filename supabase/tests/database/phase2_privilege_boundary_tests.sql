@@ -39,6 +39,34 @@ begin
     raise exception 'API roles must not be able to create objects in public';
   end if;
 
+  -- Every exposed base table must enable RLS, including tables added by
+  -- future migrations. The current allowlist alone would miss a new table.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p')
+  loop
+    if not (select relrowsecurity from pg_class where oid = v_object.oid) then
+      raise exception 'Public table % does not have row-level security enabled', v_object.object_name;
+    end if;
+  end loop;
+
+  -- PostgreSQL views execute with the view owner's permissions by default.
+  -- Any exposed public view must opt into invoker permissions so base-table
+  -- RLS remains effective for the calling API role.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name,
+      c.reloptions
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'v'
+  loop
+    if not coalesce(v_object.reloptions @> array['security_invoker=true'], false) then
+      raise exception 'Public view % must use security_invoker=true', v_object.object_name;
+    end if;
+  end loop;
+
   -- Anonymous access is read-only across the entire application schema.
   for v_object in
     select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
