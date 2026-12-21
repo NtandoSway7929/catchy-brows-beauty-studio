@@ -23,19 +23,41 @@ $$;
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 
--- The production project already has this function and event trigger.
--- A no-op stand-in allows the test to verify that the migration retains the
--- event trigger and revokes direct API-role execution without needing the
--- production function body or privileges.
+-- Model Supabase's documented ensure_rls event-trigger behavior rather than
+-- using a no-op. This lets CI prove that revoking direct API EXECUTE does not
+-- disable the existing SECURITY DEFINER event trigger.
 create or replace function public.rls_auto_enable()
 returns event_trigger
 language plpgsql
+security definer
+set search_path = pg_catalog
 as $$
+declare
+  cmd record;
 begin
-  return;
+  for cmd in
+    select *
+    from pg_event_trigger_ddl_commands()
+    where command_tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
+      and object_type in ('table', 'partitioned table')
+  loop
+    if cmd.schema_name is not null
+       and cmd.schema_name = 'public'
+       and cmd.schema_name not in ('pg_catalog', 'information_schema')
+       and cmd.schema_name not like 'pg_toast%'
+       and cmd.schema_name not like 'pg_temp%' then
+      begin
+        execute format('alter table if exists %s enable row level security', cmd.object_identity);
+      exception
+        when others then
+          raise log 'rls_auto_enable: failed to enable RLS on %', cmd.object_identity;
+      end;
+    end if;
+  end loop;
 end;
 $$;
 
 create event trigger ensure_rls
   on ddl_command_end
+  when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
   execute function public.rls_auto_enable();
