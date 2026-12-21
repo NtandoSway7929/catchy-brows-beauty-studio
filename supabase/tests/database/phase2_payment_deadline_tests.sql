@@ -89,19 +89,23 @@ begin
 
   insert into public.payment_obligations
     (training_enrolment_id, obligation_type, description, required_amount)
-  values
-    (partial_enrolment, 'training', 'Partial training balance', 100),
-    (paid_enrolment, 'training', 'Paid training balance', 100),
-    (late_enrolment, 'training', 'Late training payment', 100),
-    (eft_enrolment, 'training', 'EFT training payment', 100)
+  values (partial_enrolment, 'training', 'Partial training balance', 100)
   returning id into partial_obligation;
 
-  select id into paid_obligation from public.payment_obligations
-  where training_enrolment_id = paid_enrolment;
-  select id into late_obligation from public.payment_obligations
-  where training_enrolment_id = late_enrolment;
-  select id into eft_obligation from public.payment_obligations
-  where training_enrolment_id = eft_enrolment;
+  insert into public.payment_obligations
+    (training_enrolment_id, obligation_type, description, required_amount)
+  values (paid_enrolment, 'training', 'Paid training balance', 100)
+  returning id into paid_obligation;
+
+  insert into public.payment_obligations
+    (training_enrolment_id, obligation_type, description, required_amount)
+  values (late_enrolment, 'training', 'Late training payment', 100)
+  returning id into late_obligation;
+
+  insert into public.payment_obligations
+    (training_enrolment_id, obligation_type, description, required_amount)
+  values (eft_enrolment, 'training', 'EFT training payment', 100)
+  returning id into eft_obligation;
 
   insert into public.payment_transactions
     (method, amount, status, provider_completed_at)
