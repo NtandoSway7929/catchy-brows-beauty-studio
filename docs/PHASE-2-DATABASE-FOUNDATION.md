@@ -72,6 +72,7 @@ The migration includes payment obligations and a deadline timestamp field, but d
 The follow-up migration `20261221194500_cbbs_payment_allocation_integrity.sql` adds database-level safeguards:
 
 - An allocation can reference only a successful payment and an obligation in the same currency.
+- Cash payments are rejected for training and event obligations; the appointment workflow can still record cash where permitted.
 - Parent payment and obligation rows are locked before aggregate checks, serialising competing allocations against the same parent.
 - Allocations cannot exceed either the source payment amount or the obligation amount.
 - Allocation rows are immutable. Payment amounts/status/currency and obligation amounts/currency cannot be changed in ways that contradict existing allocations.
