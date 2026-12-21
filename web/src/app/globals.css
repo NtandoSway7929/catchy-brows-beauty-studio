@@ -791,3 +791,41 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
     radial-gradient(ellipse at 60% 20%, #f1d9ef 0%, transparent 38%),
     radial-gradient(ellipse at 72% 48%, #e4e1f8 0%, transparent 34%);
 }
+
+/* Visible colour transitions across the studio experience */
+.hero-story .hero {
+  background: linear-gradient(120deg, #e1c7f4 0%, #f6e8fc 43%, #d5b0ec 100%);
+}
+.hero-story .hero::before {
+  background: radial-gradient(ellipse at 48% 42%, #ffffffa8 0%, transparent 58%),
+    linear-gradient(125deg, #e3c6f3 0%, #f5e6fb 48%, #d4aceb 100%);
+  opacity: 1;
+}
+.brand-strip {
+  background: linear-gradient(105deg, #492064 0%, #75409a 48%, #59247d 100%);
+}
+.rewards-feature {
+  background: radial-gradient(ellipse at 95% 0%, #9154ad 0%, transparent 48%),
+    linear-gradient(125deg, #392344 0%, #59287b 55%, #78429c 100%);
+}
+.studio-about-panel {
+  background: linear-gradient(135deg, #f8effb 0%, #e6cff3 100%);
+}
+.training-guide { display: grid; gap: clamp(32px, 5vw, 72px); margin: 36px 0; }
+.training-guide h2 { font-size: clamp(30px, 3.4vw, 52px); }
+.training-guide p { line-height: 1.65; }
+.training-intro { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: clamp(22px, 4vw, 60px); }
+.training-intro .button { margin-top: 12px; }
+.training-visual { margin: 0; }
+.training-visual figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; }
+.training-stages { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.training-stages li { display: flex; align-items: flex-start; gap: 16px; padding: clamp(18px, 2.4vw, 34px); background: #f7effb; border-radius: 20px; }
+.training-stage-number { font-weight: 700; color: #65318b; }
+.training-stages h3 { margin: 0 0 8px; font-size: 22px; }
+.training-stages p { margin: 0; }
+.training-payment { padding: clamp(22px, 3vw, 44px); border-radius: 22px; background: linear-gradient(120deg, #f8effc, #e5cdf4); }
+.training-payment p { max-width: 76ch; }
+#training-enquiry { scroll-margin-top: 100px; }
+@media (max-width: 700px) {
+  .training-intro, .training-stages { grid-template-columns: 1fr; }
+}

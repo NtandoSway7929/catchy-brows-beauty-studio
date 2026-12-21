@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { FAQBrowser, GalleryBrowser, RequestForm } from "../experience-ui";
 
 import { services } from "../services";
+import { TrainingGuide } from "../training-guide";
 
 
 
@@ -20,7 +21,7 @@ const pages: Record<string, {title:string; eyebrow:string; intro:string}> = {
 
   reviews: {title:"Customer reviews",eyebrow:"Customer experiences",intro:"Genuine customer feedback will be published here when approved for sharing."},
 
-  training: {title:"Beauty training",eyebrow:"Learn with CBBS",intro:"Enquire about in-person beauty training. The studio confirms course options, dates, fees and availability personally."},
+  training: {title:"Beauty training",eyebrow:"Learn with CBBS",intro:"Explore how in-person beauty training works, what to discuss before enrolling and how to prepare for your session."},
 
   events: {title:"Event beauty",eyebrow:"Beauty for your occasion",intro:"Plan beauty services for a celebration or group. Share your date, location and requirements for an owner-prepared quote."},
 
@@ -62,10 +63,11 @@ export default async function SectionPage({params}:{params:Promise<{section:stri
 
     {section === "gallery" && <GalleryBrowser />}
 
-    {section === "training" && <div className="training-tools"><div className="detail-image"><Image src="/beauty/37377913.jpg" alt="Makeup brushes and tools arranged on a table" fill sizes="(max-width: 700px) 90vw, 45vw" /></div><p>Illustrative training tools. Course materials are confirmed individually.</p></div>}
+    {section === "training" && <TrainingGuide />}
+
     {section === "faq" && <FAQBrowser />}
 
-    {["appointments","training","events","contact"].includes(section) && <RequestForm kind={kind} whatsapp={whatsapp} email={email} />}
+    {["appointments","training","events","contact"].includes(section) && <div id={section === "training" ? "training-enquiry" : undefined}><RequestForm kind={kind} whatsapp={whatsapp} email={email} /></div>}
 
     {section === "about" && <div className="prose-sections"><article><h2>Beauty, made personal.</h2><p>The earliest bird catches the best eyebrows.</p></article><article><h2>Explore the studio</h2><p>Review the menu and prepare a request that fits your needs.</p><div className="inline-links"><Link className="button" href="/services">Explore services</Link><Link className="outline-button" href="/appointments">Request an appointment</Link></div></article></div>}
 

@@ -77,7 +77,7 @@ export default function Home() {
       <div className="home-section-head"><div><p className="eyebrow">Learn with CBBS</p><h2>Beauty training</h2></div></div>
       <article className="service-card event-highlight">
         <Link href="/training" className="service-image"><Image src="/beauty/36166206.jpg" alt="Red manicure and jewellery on a dark-skinned hand" fill sizes="(max-width: 700px) 90vw, 55vw" /></Link>
-        <div className="service-body"><h3>Explore training</h3><p>Enquire about in-person training. The studio confirms course details, dates and fees.</p><Link className="button" href="/training">Training enquiries</Link></div>
+        <div className="service-body"><h3>Explore training</h3><p>Enquire about in-person training. The studio confirms course details, dates and fees.</p><Link className="button" href="/training">Explore training</Link></div>
       </article>
     </section>
     <section className="section home-section studio-about" id="about-studio">
