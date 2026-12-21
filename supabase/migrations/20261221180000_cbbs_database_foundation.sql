@@ -415,11 +415,11 @@ create or replace function app_private.prevent_audit_mutation()
 returns trigger
 language plpgsql
 set search_path = pg_catalog
-as $
+as $$
 begin
   raise exception 'audit_events is append-only';
 end;
-$;
+$$;
 revoke all on function app_private.prevent_audit_mutation() from public, anon, authenticated;
 
 create table public.audit_events (
@@ -506,7 +506,17 @@ begin
       'owner_all_' || t, t
     );
   end loop;
-end $$;
+end $;
+
+-- These four tables have dedicated read-only owner policies below. Enable RLS
+-- without adding the broader owner_all policy used for operational tables.
+do $
+declare t text;
+begin
+  foreach t in array array['user_roles','audit_events','notification_outbox','notification_attempts'] loop
+    execute format('alter table public.%I enable row level security', t);
+  end loop;
+end $;
 
 create policy owner_read_user_roles
   on public.user_roles for select to authenticated
