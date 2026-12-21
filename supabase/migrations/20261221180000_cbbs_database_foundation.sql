@@ -12,6 +12,11 @@ grant usage on schema app_private to authenticated;
 -- Migrations run as the postgres role in the managed project and CI.
 -- Future routines must receive no implicit API/PUBLIC EXECUTE privileges;
 -- each callable routine must be granted explicitly after security review.
+-- PostgreSQL's built-in global function default grants EXECUTE to PUBLIC.
+-- Revoke it globally: a schema-specific REVOKE cannot cancel a global default grant.
+alter default privileges for role postgres
+  revoke execute on functions from public, anon, authenticated;
+
 alter default privileges for role postgres in schema public
   revoke execute on functions from public, anon, authenticated;
 alter default privileges for role postgres in schema app_private
