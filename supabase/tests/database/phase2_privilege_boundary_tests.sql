@@ -156,6 +156,25 @@ begin
     end if;
   end loop;
 
+  -- Authenticated execution of SECURITY DEFINER functions is an explicit
+  -- allowlist: the owner predicate (needed by RLS) and the owner RPCs above.
+  -- New privileged functions must be deliberately reviewed and added here.
+  for v_object in
+    select p.oid, format('%I.%I(%s)', n.nspname, p.proname,
+      pg_get_function_identity_arguments(p.oid)) as function_name
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app_private')
+      and p.prosecdef
+  loop
+    if has_function_privilege('authenticated', v_object.oid, 'EXECUTE')
+       and v_object.function_name <> 'app_private.is_owner()'
+       and not (v_object.function_name = any(v_owner_rpcs)) then
+      raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
+        v_object.function_name;
+    end if;
+  end loop;
+
   if has_function_privilege('anon', 'public.process_expired_payment_deadlines(integer)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.process_expired_payment_deadlines(integer)', 'EXECUTE') then
     raise exception 'API role unexpectedly has EXECUTE on payment deadline worker';
