@@ -104,8 +104,8 @@ export default function Home() {
         <details><summary>Can I request a house call?</summary><p>House calls around Matsulu carry a R150 fee. Other locations require an owner quotation.</p></details>
       </div>
     </section>
-    <section className="section home-section rewards-feature" id="visits-rewards">
-      <div className="rewards-heading"><h2>Visits & rewards</h2><p>Plan your next visit and explore future rewards.</p></div>
+    <section className="section home-section rewards-feature" id="visits-rewards" aria-labelledby="rewards-title">
+      <div className="rewards-heading"><h2 id="rewards-title">Visits & rewards</h2><p>Plan your next visit and explore future rewards.</p></div>
       <div className="rewards-grid">
         <article><h3>Plan your next visit</h3><p>Choose your services and request a preferred time.</p><Link className="button" href="/appointments">Request an appointment</Link></article>
         <article><h3>Loyalty programme</h3><p>Rewards are planned. Explore how the programme is intended to work.</p><Link className="outline-button" href="/information/loyalty">Explore loyalty</Link></article>
