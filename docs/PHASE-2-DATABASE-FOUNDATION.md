@@ -131,6 +131,14 @@ The worker queues notifications; it does not send them. No cron schedule is inst
 10. Appointment and training confirmation now check active calendar blocks and overlapping allocations inside their database transactions. Event scheduling conflict checks remain unimplemented.
 11. The owner bootstrap procedure must be documented and tested before enabling admin access.
 
+## Owner bootstrap and security review
+
+A separate runbook documents the controlled first-owner bootstrap procedure and the source-level security review: [Owner Bootstrap and Database Security Review](OWNER-BOOTSTRAP-AND-SECURITY-REVIEW.md).
+
+A read-only inspection of the connected Supabase project on 21 December 2026 found zero public tables and zero applied migrations, plus a Security Advisor warning that the pre-existing `public.rls_auto_enable()` SECURITY DEFINER function is executable by `anon` and `authenticated`. The foundation migration includes a revoke for those API roles, but it has not been applied. Managed event-trigger compatibility must be verified in an approved disposable Supabase environment before this change is considered resolved.
+
+The first owner must be provisioned manually by an authorized database administrator after independent Auth identity verification and MFA enrolment. No self-service owner-role assignment is provided.
+
 ## Migration and release controls
 
 - Do not apply this migration to the connected Supabase project until its intended development/staging role, plan and backup/recovery posture are confirmed.
