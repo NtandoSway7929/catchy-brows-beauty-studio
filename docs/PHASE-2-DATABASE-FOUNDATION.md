@@ -3,7 +3,7 @@
 **Status:** Draft implementation on an isolated feature branch. Not applied to any Supabase database.
 **Branch:** `feat/phase-2-database-foundation`
 **Base:** `main` at `1547dd7bf282d1b346da79dd67e217e4bea27a51`
-**Supabase project inspected:** `bvqelwkeoqfzdacaoerp` (CBBS dedicated project, eu-west-1, PostgreSQL 17).
+**Supabase project inspected:** `bvqelwkeoqfzdacaoerp` (CBBS dedicated project, eu-west-1, PostgreSQL 17; organisation plan verified as Free). Backup/PITR entitlement and restore readiness are not verified.
 
 ## Scope
 
@@ -86,6 +86,8 @@ The migration includes payment obligations and a deadline timestamp field, but d
 - Do not apply this migration to the connected Supabase project until its intended development/staging role, plan and backup/recovery posture are confirmed.
 - Do not apply to production.
 - Do not link the production website to this database yet.
+- The current migration filename was drafted in the remote branch; before treating it as CLI-managed migration history, generate the canonical timestamped file with the installed Supabase CLI (`supabase migration new cbbs_database_foundation`) and move the SQL body into that generated file.
+- Initialise the local Supabase workspace with the installed CLI and inspect `supabase --help` and `supabase db --help` before choosing commands. Supabase CLI v3 targets the local stack by default; hosted database changes require the explicit remote path and confirmation.
 - Run the migration against an isolated local Supabase/PostgreSQL 17 test database first.
 - Run the accompanying SQL assertions after migration.
 - Inspect the schema, grants, RLS policies and Supabase security advisor findings.
@@ -94,4 +96,4 @@ The migration includes payment obligations and a deadline timestamp field, but d
 
 ## Verification status
 
-The migration has been authored and reviewed statically against the inspected project and requirements. It has **not** been executed. No SQL parser, PostgreSQL migration test, RLS test or application build has passed yet. Do not mark this migration verified until the test environment executes it successfully.
+The migration has been authored and reviewed statically against the inspected project and requirements. Its filename still needs to be regenerated through the Supabase CLI migration command before the branch is treated as canonical migration history. It has **not** been executed. No SQL parser, PostgreSQL migration test, RLS test or application build has passed yet. Do not mark this migration verified until the test environment executes it successfully.
