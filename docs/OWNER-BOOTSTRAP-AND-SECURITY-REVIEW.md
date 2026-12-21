@@ -22,7 +22,7 @@ Advisor remediation reference: https://supabase.com/docs/guides/database/databas
 
 - RLS is enabled on all 24 application tables.
 - Operational tables use owner-only policies; the owner predicate reads the database-controlled `user_roles` table and checks `auth.uid()`.
-- The `user_roles` table has a read-only owner policy and no authenticated insert/update/delete policy. An authenticated user therefore cannot grant themselves the owner role through the Data API.
+- The `user_roles` table has a read-only owner policy and no authenticated insert/update/delete policy. An authenticated user therefore cannot grant themselves the owner role through the Data API. A regression test now attempts owner self-elevation as a non-owner and asserts that it is rejected; this test change is awaiting a fresh CI run.
 - Public catalogue policies expose only published categories, active services under published categories, active add-ons and currently valid prices.
 - Privileged booking RPCs check `app_private.is_owner()`, use a fixed `search_path`, and explicitly revoke execution from `PUBLIC` and `anon` before granting execution to `authenticated`.
 - The deadline worker explicitly revokes execution from `PUBLIC`, `anon` and `authenticated`, then grants it to `service_role`.
