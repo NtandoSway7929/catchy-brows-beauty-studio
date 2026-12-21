@@ -567,6 +567,9 @@ create policy public_read_current_service_prices
 
 grant select on public.service_categories, public.services, public.service_price_versions, public.service_addons, public.service_addon_price_versions to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
+-- Privileged application operations run only on trusted server-side paths.
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
 
 -- Public catalogue records start unpublished. Owner approval is required before publication.
 insert into public.service_categories (slug, name, sort_order, is_published) values
