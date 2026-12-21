@@ -9,6 +9,14 @@ create schema if not exists app_private;
 revoke all on schema app_private from public, anon;
 grant usage on schema app_private to authenticated;
 
+-- Migrations run as the postgres role in the managed project and CI.
+-- Future routines must receive no implicit API/PUBLIC EXECUTE privileges;
+-- each callable routine must be granted explicitly after security review.
+alter default privileges for role postgres in schema public
+  revoke execute on functions from public, anon, authenticated;
+alter default privileges for role postgres in schema app_private
+  revoke execute on functions from public, anon, authenticated;
+
 create type public.cbbs_appointment_status as enum
   ('requested','awaiting_review','confirmed','declined','rescheduling_requested','cancelled','completed');
 create type public.cbbs_training_enrolment_status as enum
@@ -578,8 +586,8 @@ create policy public_read_current_service_prices
 -- Remove any platform/default broad grants before exposing the catalogue.
 revoke all privileges on all tables in schema public from anon;
 revoke all privileges on all sequences in schema public from anon, authenticated;
-alter default privileges in schema public revoke all on tables from anon;
-alter default privileges in schema public revoke all on sequences from anon, authenticated;
+alter default privileges for role postgres in schema public revoke all on tables from anon;
+alter default privileges for role postgres in schema public revoke all on sequences from anon, authenticated;
 
 grant select on public.service_categories, public.services, public.service_price_versions, public.service_addons, public.service_addon_price_versions to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
