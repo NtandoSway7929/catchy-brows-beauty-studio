@@ -18,6 +18,11 @@ as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $$;
 
+-- Match the relevant Supabase API-role access to auth.uid(). This grants
+-- schema visibility and function execution only, not access to auth.users.
+grant usage on schema auth to anon, authenticated, service_role;
+grant execute on function auth.uid() to anon, authenticated, service_role;
+
 -- The production project already has this function and event trigger.
 -- A no-op stand-in allows the test to verify that the migration retains the
 -- event trigger and revokes direct API-role execution without needing the
