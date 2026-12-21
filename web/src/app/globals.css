@@ -538,7 +538,7 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 /* Service names appear as the hero photographs settle. */
 .hero-story-photo::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, transparent 25%, #57217b99 65%, #542078 100%);
+  background: linear-gradient(180deg, transparent 25%, #211a2a66 65%, #211a2a 100%);
   opacity: clamp(0, calc((var(--travel) - .25) * 1.34), 1);
 }
 .hero-story-photo-label {
@@ -794,11 +794,10 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 
 /* Visible colour transitions across the studio experience */
 .hero-story .hero {
-  background: linear-gradient(120deg, #e1c7f4 0%, #f6e8fc 43%, #d5b0ec 100%);
+  background: #fff;
 }
 .hero-story .hero::before {
-  background: radial-gradient(ellipse at 48% 42%, #ffffffa8 0%, transparent 58%),
-    linear-gradient(125deg, #e3c6f3 0%, #f5e6fb 48%, #d4aceb 100%);
+  background: radial-gradient(ellipse at 48% 42%, #ffffffa8 0%, transparent 58%);
   opacity: 1;
 }
 .brand-strip {
