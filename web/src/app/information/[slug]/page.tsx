@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { StudioPageHeading } from "../../studio-page-heading";
 
 const content: Record<string, { title: string; intro: string; sections: { title: string; body: string }[] }> = {
   privacy: {
@@ -69,8 +70,8 @@ export default async function Information({ params }: { params: Promise<{ slug: 
   const { slug } = await params;
   const page = content[slug];
   if (!page) notFound();
-  return <section className="section information-page">
-    <p className="eyebrow">Studio information</p><h1>{page.title}</h1><p className="page-intro">{page.intro}</p>
+  return <section className="section information-page studio-page">
+    <StudioPageHeading label="Studio information" title={page.title} intro={page.intro} />
     <div className="policy-layout">
       <nav className="policy-contents" aria-label="On this page">
         <h2>On this page</h2>
@@ -78,7 +79,6 @@ export default async function Information({ params }: { params: Promise<{ slug: 
       </nav>
       <div className="policy-sections">
         {page.sections.map((section, index) => <article key={section.title} id={`policy-${index + 1}`}>
-          <p className="policy-number">Section {String(index + 1).padStart(2, "0")}</p>
           <h2>{section.title}</h2>
           <ul>{section.body.split(/(?<=\.)\s+(?=[A-Z])/).map(sentence => <li key={sentence}>{sentence}</li>)}</ul>
         </article>)}

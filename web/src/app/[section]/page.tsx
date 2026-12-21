@@ -8,6 +8,7 @@ import { FAQBrowser, GalleryBrowser, RequestForm } from "../experience-ui";
 
 import { services } from "../services";
 import { TrainingGuide } from "../training-guide";
+import { StudioPageHeading } from "../studio-page-heading";
 
 
 
@@ -53,7 +54,7 @@ export default async function SectionPage({params}:{params:Promise<{section:stri
 
   const kind = section === "appointments" ? "appointment" : section === "training" ? "training" : section === "events" ? "event" : "contact";
 
-  return <section className="section content-page"><p className="eyebrow">{page.eyebrow}</p><h1>{page.title}</h1><p className="page-intro">{page.intro}</p>
+  return <section className="section content-page studio-page"><StudioPageHeading label={page.eyebrow} title={page.title} intro={page.intro} />
 
     {section === "services" && <div className="service-grid">{services.map(s => <article className="service-card" key={s.slug}>
 

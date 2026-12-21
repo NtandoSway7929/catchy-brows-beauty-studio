@@ -829,3 +829,69 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 @media (max-width: 700px) {
   .training-intro, .training-stages { grid-template-columns: 1fr; }
 }
+
+/* Shared styling for pages reached from the studio homepage */
+.studio-page {
+  width: min(calc(100% - 2 * var(--gutter)), var(--content-width));
+  margin-inline: auto;
+  padding: var(--section-space) 0;
+}
+.studio-page-heading {
+  padding: clamp(24px, 4.5vw, 68px);
+  margin-bottom: var(--section-space);
+  border-radius: 24px;
+  background: radial-gradient(ellipse at 48% 42%, #ffffffa8 0%, transparent 58%),
+    linear-gradient(125deg, #e3c6f3 0%, #f5e6fb 48%, #d4aceb 100%);
+}
+.studio-page .studio-page-heading h1 {
+  margin: 8px 0 14px;
+  color: var(--ink);
+  font-family: var(--font-editorial), Georgia, serif;
+  font-size: clamp(40px, 5.2vw, 80px);
+  font-weight: 500;
+  line-height: 1.02;
+  letter-spacing: -.04em;
+  text-wrap: balance;
+}
+.studio-page-heading .page-intro {
+  max-width: 68ch;
+  color: #403744;
+  font-size: clamp(16px, 1.4vw, 20px);
+  line-height: 1.55;
+}
+.studio-page .service-grid, .studio-page .gallery-grid { gap: var(--grid-space); }
+.studio-page .service-card { background: #f6f3f7; border-radius: 18px; }
+.studio-page .service-body { padding: var(--card-space); }
+.studio-page .detail-grid { gap: var(--grid-space); align-items: start; }
+.studio-page .detail-image, .studio-page .gallery-image { border-radius: 18px; overflow: hidden; }
+.studio-page .detail-panel, .studio-page .form-panel,
+.studio-page .empty-state, .studio-page .prose-sections article {
+  padding: var(--card-space);
+  border-radius: 18px;
+  background: #f6f3f7;
+}
+.studio-page .detail-panel h2, .studio-page .prose-sections h2,
+.studio-page .policy-sections h2, .studio-page .training-guide h2 {
+  margin-top: 0;
+  color: var(--ink);
+  font-family: var(--font-editorial), Georgia, serif;
+  font-weight: 500;
+  letter-spacing: -.04em;
+  line-height: 1.12;
+}
+.studio-page .detail-panel h2, .studio-page .prose-sections h2 { font-size: clamp(28px, 3vw, 42px); }
+.studio-page .prose-sections { display: grid; gap: var(--grid-space); max-width: none; }
+.studio-page .policy-contents, .studio-page .policy-sections article {
+  background: #f6f3f7;
+  border-radius: 18px;
+}
+.studio-page .policy-sections article { margin-bottom: var(--grid-space); }
+.studio-page .field-label input, .studio-page .field-label select,
+.studio-page .field-label textarea { border-radius: 10px; }
+.studio-page .form-panel { max-width: 900px; }
+.studio-page .filter-chip { border-radius: 999px; }
+.studio-page .training-guide { margin-top: 0; }
+@media (max-width: 700px) {
+  .studio-page-heading { border-radius: 18px; }
+  .studio-page .detail-grid { grid-template-columns: 1fr; }
+}
