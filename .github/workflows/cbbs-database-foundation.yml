@@ -62,3 +62,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_allocation_tests.sql
       - name: Verify seven-day deadline cancellation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_deadline_tests.sql
+      - name: Verify owner confirmation and training capacity
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_confirmation_tests.sql
