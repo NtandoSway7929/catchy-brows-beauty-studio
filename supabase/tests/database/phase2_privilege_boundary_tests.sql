@@ -227,10 +227,14 @@ $$;
 -- The managed ensure_rls event trigger must still run after the migration
 -- revokes direct EXECUTE from API roles. Event-trigger invocation is performed
 -- by PostgreSQL's trigger manager, not as an ordinary API function call.
-create table public.__cbbs_event_trigger_probe (id integer);
-if not (select relrowsecurity from pg_class where oid = 'public.__cbbs_event_trigger_probe'::regclass) then
-  raise exception 'ensure_rls did not enable RLS after direct API EXECUTE was revoked';
-end if;
-drop table public.__cbbs_event_trigger_probe;
+do $
+begin
+  create table public.__cbbs_event_trigger_probe (id integer);
+  if not (select relrowsecurity from pg_class where oid = 'public.__cbbs_event_trigger_probe'::regclass) then
+    raise exception 'ensure_rls did not enable RLS after direct API EXECUTE was revoked';
+  end if;
+  drop table public.__cbbs_event_trigger_probe;
+end;
+$;
 
 select 'CBBS schema and function privilege boundary tests passed' as result;
