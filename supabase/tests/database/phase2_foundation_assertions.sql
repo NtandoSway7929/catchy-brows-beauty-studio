@@ -62,7 +62,7 @@ begin
     where slug in ('microblading','microshading','combination')
       and (not requires_deposit or deposit_percentage <> 30)
   ) then
-    raise exception 'Semi-permanent eyebrow services must carry the approved 30% deposit setting';
+    raise exception 'Semi-permanent eyebrow services must carry the approved 30%% deposit setting';
   end if;
 
   if not exists (
