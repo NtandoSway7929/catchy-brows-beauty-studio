@@ -9,7 +9,7 @@ declare
     'appointment_items','training_programmes','training_sessions','training_enrolments',
     'event_enquiries','event_quotes','event_bookings','event_booking_items',
     'payment_obligations','payment_transactions','payment_allocations',
-    'calendar_allocations','audit_events','notification_outbox','notification_attempts'
+    'calendar_blocks','calendar_allocations','audit_events','notification_outbox','notification_attempts'
   ];
   missing text[];
   unprotected text[];
@@ -63,6 +63,15 @@ begin
       and (not requires_deposit or deposit_percentage <> 30)
   ) then
     raise exception 'Semi-permanent eyebrow services must carry the approved 30% deposit setting';
+  end if;
+
+  if not exists (
+    select 1 from pg_trigger
+    where tgrelid = 'public.audit_events'::regclass
+      and tgname = 'trg_audit_events_append_only'
+      and not tgisinternal
+  ) then
+    raise exception 'Audit append-only trigger is missing';
   end if;
 
   if has_function_privilege('anon', 'public.rls_auto_enable()', 'EXECUTE')
