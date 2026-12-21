@@ -4,6 +4,7 @@
 do $$
 declare
   v_function text;
+  v_object record;
   v_internal_functions text[] := array[
     'app_private.set_updated_at()',
     'app_private.prevent_audit_mutation()',
@@ -28,6 +29,45 @@ begin
   if has_schema_privilege('authenticated', 'app_private', 'USAGE') is not true then
     raise exception 'authenticated must have USAGE on app_private for RLS owner checks';
   end if;
+
+  if has_schema_privilege('anon', 'public', 'CREATE')
+     or has_schema_privilege('authenticated', 'public', 'CREATE') then
+    raise exception 'API roles must not be able to create objects in public';
+  end if;
+
+  -- Anonymous access is read-only across the entire application schema.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+  loop
+    if has_table_privilege('anon', v_object.oid, 'INSERT')
+       or has_table_privilege('anon', v_object.oid, 'UPDATE')
+       or has_table_privilege('anon', v_object.oid, 'DELETE')
+       or has_table_privilege('anon', v_object.oid, 'TRUNCATE')
+       or has_table_privilege('anon', v_object.oid, 'REFERENCES')
+       or has_table_privilege('anon', v_object.oid, 'TRIGGER') then
+      raise exception 'anon has unexpected write/DDL-related privilege on %', v_object.object_name;
+    end if;
+  end loop;
+
+  -- API roles must not consume or alter internal identity sequences directly.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'S'
+  loop
+    if has_sequence_privilege('anon', v_object.oid, 'USAGE')
+       or has_sequence_privilege('anon', v_object.oid, 'SELECT')
+       or has_sequence_privilege('anon', v_object.oid, 'UPDATE')
+       or has_sequence_privilege('authenticated', v_object.oid, 'USAGE')
+       or has_sequence_privilege('authenticated', v_object.oid, 'SELECT')
+       or has_sequence_privilege('authenticated', v_object.oid, 'UPDATE') then
+      raise exception 'API role has unexpected direct sequence privilege on %', v_object.object_name;
+    end if;
+  end loop;
 
   if has_function_privilege('anon', 'app_private.is_owner()', 'EXECUTE') then
     raise exception 'anon must not execute app_private.is_owner()';
