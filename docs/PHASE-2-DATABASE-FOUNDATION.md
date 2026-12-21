@@ -20,7 +20,7 @@ The initial forward-only migration establishes the relational foundation for:
 - a notification outbox and delivery-attempt history; and
 - a seven-day final-payment deadline cancellation worker for confirmed training enrolments and event bookings.
 
-The migration also restricts direct execution of the pre-existing `public.rls_auto_enable()` function to the PostgreSQL event-trigger path, while retaining the existing `ensure_rls` trigger. The migrations now include owner-only appointment confirmation and training enrolment confirmation RPCs, including calendar conflict checks, training seat locking, atomic seat allocation, payment deadline calculation and initial training fee obligations. They do not implement event quote acceptance, payment webhooks, deadline scheduling, notification dispatch, customer account policies, Storage buckets or the Next.js integration.
+The migration also restricts direct execution of the pre-existing `public.rls_auto_enable()` function to the PostgreSQL event-trigger path, while retaining the existing `ensure_rls` trigger. The migrations now include owner-only appointment confirmation and training enrolment confirmation RPCs, including calendar conflict checks, training seat locking, atomic seat allocation, payment deadline calculation and initial training fee obligations. A further migration adds owner-only decline operations for unconfirmed appointment and training requests, with audit events. They do not implement event quote acceptance, payment webhooks, deadline scheduling, notification dispatch, customer account policies, Storage buckets or the Next.js integration.
 
 ## Confirmed catalogue seed
 
@@ -81,6 +81,21 @@ The follow-up migration `20261221194500_cbbs_payment_allocation_integrity.sql` a
 
 The CI test suite exercises over-allocation, failed-payment allocation, allocation mutation/deletion and contradictory parent updates.
 
+## Owner confirmation and training capacity (Phase 2d)
+
+The owner-confirmation migration adds two authenticated owner-only RPCs:
+
+- Appointment confirmation requires a future requested start, configured end time and at least one active service item. It serializes confirmations by Johannesburg business date, checks active calendar blocks and overlapping reservations, then inserts the calendar allocation and confirms the appointment in one transaction.
+- Training enrolment confirmation locks the session row, requires a scheduled future session with configured start/end times and a fee, serializes same-day calendar confirmations, checks remaining seat capacity and calendar conflicts, then inserts the seat allocation, confirms the enrolment, stores the seven-day payment deadline and creates the training fee obligation atomically.
+- Repeated confirmation of an already-confirmed record is idempotent only when its active allocation still exists; missing allocations require owner review.
+- The RPCs do not calculate appointment duration or infer service compatibility because service durations and operating rules have not been approved.
+
+The SQL test suite has been added. Its latest successful result is still pending; earlier runs exposed test-harness syntax/identifier issues, not migration-application failures.
+
+## Owner decline operations (Phase 2e)
+
+A separate migration adds owner-only decline RPCs for appointment and training requests that have not yet been confirmed. They update the request state, record the owner's optional response and reviewer metadata, and append an audit event. Repeated decline calls are idempotent. These operations cannot cancel confirmed bookings; cancellation/refund rules remain separate and require approved business policy.
+
 ## Seven-day payment deadline cancellation (Phase 2c)
 
 The follow-up migration `20261221203000_cbbs_payment_deadline_cancellation.sql` adds:
@@ -98,11 +113,11 @@ The worker queues notifications; it does not send them. No cron schedule is inst
 
 ## Important implementation limitations to resolve before production use
 
-1. Training capacity is now enforced by an owner-only confirmation RPC that locks the session row, serializes same-day calendar confirmations, checks reserved seat units and writes the seat allocation and payment obligation in one transaction. Event capacity rules remain unresolved and are not implemented.
+1. Training capacity is enforced by an owner-only confirmation RPC that locks the session row, serializes same-day calendar confirmations, checks reserved seat units and writes the seat allocation and payment obligation in one transaction. Event capacity rules remain unresolved and are not implemented.
 2. Refunds, reversals and payment corrections need a separately designed ledger/workflow. Allocated payment rows are immutable and cannot yet be refunded or reversed.
 3. Event booking creation must verify that the accepted quote belongs to the same customer/enquiry and that its quoted amount/deposit are preserved. This remains unimplemented pending approved event scheduling and capacity rules.
 4. Appointment confirmation now requires a configured end time and at least one active service item, serializes same-day confirmations, checks owner calendar blocks and existing reservations, then writes a calendar allocation and confirmation state atomically. Service-duration calculation and any additional service-specific compatibility rules remain unimplemented because durations/operating rules have not been approved.
-5. Appointment and training confirmation transitions are now exposed through owner-only RPCs. Other transitions (decline, reschedule, cancellation, completion and event quote acceptance) still need dedicated owner-only operations; direct status edits must not be exposed in the admin UI.
+5. Appointment and training confirmation and decline transitions are now exposed through owner-only RPCs. Reschedule, confirmed-booking cancellation, completion and event quote acceptance still need dedicated owner-only operations; direct status edits must not be exposed in the admin UI.
 6. The audit log has a database append-only trigger; controlled archival and retrieval still need to be implemented before production.
 7. The deadline cancellation worker is implemented but not scheduled. Notification outbox dispatch still requires lease/claim semantics, retry/backoff and provider delivery evidence. Owner access is read-only in this foundation.
 8. Storage policies and appointment reference-image deletion are not part of this migration.
@@ -134,7 +149,7 @@ A follow-up source check confirmed 24 application-table definitions, matching co
 
 ## Verification status
 
-**Previously passed in CI:** GitHub Actions run #23 applied the initial three migrations successfully to a disposable PostgreSQL 17.12 database, ran the foundation assertions, completed the anonymous/non-owner/owner RLS access tests, passed the payment allocation integrity tests, including the rule that training and event obligations cannot be paid in cash, and passed the seven-day deadline cancellation tests for timely provider payments, timely EFT verification, late payments, partial balances, calendar release, notification idempotency and missing-obligation owner alerts. The fourth migration and owner-confirmation test suite have since been added; their CI run is pending verification. The assertion output confirmed 24 RLS-protected tables, 11 seeded service prices and one seeded add-on price. [View successful GitHub Actions run #23](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50712095189).
+**Previously passed in CI:** GitHub Actions run #23 applied the initial three migrations successfully to a disposable PostgreSQL 17.12 database, ran the foundation assertions, completed the anonymous/non-owner/owner RLS access tests, passed the payment allocation integrity tests, including the rule that training and event obligations cannot be paid in cash, and passed the seven-day deadline cancellation tests for timely provider payments, timely EFT verification, late payments, partial balances, calendar release, notification idempotency and missing-obligation owner alerts. The owner-confirmation and owner-decline migrations and test suites have since been added. The latest full CI run is pending/being repaired; do not treat these additions as verified until a run completes successfully. The assertion output confirmed 24 RLS-protected tables, 11 seeded service prices and one seeded add-on price. [View successful GitHub Actions run #23](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50712095189).
 
 The CI database uses a minimal compatibility harness for Supabase Auth (`auth.users` and `auth.uid()`) and a no-op stand-in for the existing `public.rls_auto_enable()` event-trigger function. Therefore, this verifies PostgreSQL syntax, schema creation, seed data, RLS policy behavior under simulated Supabase roles, payment allocation integrity, and the migration's handling of the event-trigger object. It does **not** verify compatibility with the actual managed Supabase Auth schema, the production event-trigger function's runtime behavior, Supabase-specific extensions/settings, or the connected project's grants and security-advisor results.
 
