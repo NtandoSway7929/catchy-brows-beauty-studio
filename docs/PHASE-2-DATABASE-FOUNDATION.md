@@ -20,7 +20,7 @@ The initial forward-only migration establishes the relational foundation for:
 - a notification outbox and delivery-attempt history; and
 - a seven-day final-payment deadline cancellation worker for confirmed training enrolments and event bookings.
 
-The migration also restricts direct execution of the pre-existing `public.rls_auto_enable()` function to the PostgreSQL event-trigger path, while retaining the existing `ensure_rls` trigger. The migration deliberately does not implement booking approval RPCs, capacity-locking transactions, payment webhooks, deadline cancellation jobs, notification dispatch, customer account policies, Storage buckets or the Next.js integration. Those require separate reviewed migrations and tests.
+The migration also restricts direct execution of the pre-existing `public.rls_auto_enable()` function to the PostgreSQL event-trigger path, while retaining the existing `ensure_rls` trigger. The migrations now include owner-only appointment confirmation and training enrolment confirmation RPCs, including calendar conflict checks, training seat locking, atomic seat allocation, payment deadline calculation and initial training fee obligations. They do not implement event quote acceptance, payment webhooks, deadline scheduling, notification dispatch, customer account policies, Storage buckets or the Next.js integration.
 
 ## Confirmed catalogue seed
 
@@ -66,7 +66,7 @@ The current architecture decision defines the cutoff precisely:
 - EFT is timely only when cleared funds are independently verified and recorded by the cutoff;
 - late payment does not automatically reinstate a cancelled booking.
 
-The migration includes payment obligations and a deadline timestamp field, but does not yet implement or schedule cancellation. That will be a separate transaction-safe workflow.
+The deadline worker is implemented and tested, but it is not scheduled. The training confirmation RPC now calculates and stores the deadline and creates a payment obligation. Event booking creation still needs a separately approved quote-acceptance flow that populates the deadline and obligation.
 
 ## Payment allocation integrity (Phase 2b)
 
@@ -98,16 +98,16 @@ The worker queues notifications; it does not send them. No cron schedule is inst
 
 ## Important implementation limitations to resolve before production use
 
-1. Capacity must be enforced in owner-confirmation database functions using row locks and atomic allocation writes; a capacity column alone does not prevent concurrent overbooking.
+1. Training capacity is now enforced by an owner-only confirmation RPC that locks the session row, serializes same-day calendar confirmations, checks reserved seat units and writes the seat allocation and payment obligation in one transaction. Event capacity rules remain unresolved and are not implemented.
 2. Refunds, reversals and payment corrections need a separately designed ledger/workflow. Allocated payment rows are immutable and cannot yet be refunded or reversed.
-3. Event booking creation must verify that the accepted quote belongs to the same customer/enquiry and that its quoted amount/deposit are preserved.
-4. Appointment confirmation must recheck the internal calendar and service compatibility/availability rules before inserting an allocation.
-5. State transitions must be constrained through owner-only server operations/RPCs; direct status edits should not be exposed in the admin UI.
+3. Event booking creation must verify that the accepted quote belongs to the same customer/enquiry and that its quoted amount/deposit are preserved. This remains unimplemented pending approved event scheduling and capacity rules.
+4. Appointment confirmation now requires a configured end time and at least one active service item, serializes same-day confirmations, checks owner calendar blocks and existing reservations, then writes a calendar allocation and confirmation state atomically. Service-duration calculation and any additional service-specific compatibility rules remain unimplemented because durations/operating rules have not been approved.
+5. Appointment and training confirmation transitions are now exposed through owner-only RPCs. Other transitions (decline, reschedule, cancellation, completion and event quote acceptance) still need dedicated owner-only operations; direct status edits must not be exposed in the admin UI.
 6. The audit log has a database append-only trigger; controlled archival and retrieval still need to be implemented before production.
 7. The deadline cancellation worker is implemented but not scheduled. Notification outbox dispatch still requires lease/claim semantics, retry/backoff and provider delivery evidence. Owner access is read-only in this foundation.
 8. Storage policies and appointment reference-image deletion are not part of this migration.
 9. The 30% eyebrow deposit is stored as a service-level setting; payment obligation creation must apply it only after the applicable booking terms are approved.
-10. Calendar block conflict detection must be enforced by the appointment/booking allocation transaction, not by a browser check.
+10. Appointment and training confirmation now check active calendar blocks and overlapping allocations inside their database transactions. Event scheduling conflict checks remain unimplemented.
 11. The owner bootstrap procedure must be documented and tested before enabling admin access.
 
 ## Migration and release controls
@@ -134,8 +134,8 @@ A follow-up source check confirmed 24 application-table definitions, matching co
 
 ## Verification status
 
-**Passed in CI:** GitHub Actions run #23 applied all three migrations successfully to a disposable PostgreSQL 17.12 database, ran the foundation assertions, completed the anonymous/non-owner/owner RLS access tests, passed the payment allocation integrity tests, including the rule that training and event obligations cannot be paid in cash, and passed the seven-day deadline cancellation tests for timely provider payments, timely EFT verification, late payments, partial balances, calendar release, notification idempotency and missing-obligation owner alerts. The assertion output confirmed 24 RLS-protected tables, 11 seeded service prices and one seeded add-on price. [View successful GitHub Actions run #23](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50712095189).
+**Previously passed in CI:** GitHub Actions run #23 applied the initial three migrations successfully to a disposable PostgreSQL 17.12 database, ran the foundation assertions, completed the anonymous/non-owner/owner RLS access tests, passed the payment allocation integrity tests, including the rule that training and event obligations cannot be paid in cash, and passed the seven-day deadline cancellation tests for timely provider payments, timely EFT verification, late payments, partial balances, calendar release, notification idempotency and missing-obligation owner alerts. The fourth migration and owner-confirmation test suite have since been added; their CI run is pending verification. The assertion output confirmed 24 RLS-protected tables, 11 seeded service prices and one seeded add-on price. [View successful GitHub Actions run #23](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50712095189).
 
 The CI database uses a minimal compatibility harness for Supabase Auth (`auth.users` and `auth.uid()`) and a no-op stand-in for the existing `public.rls_auto_enable()` event-trigger function. Therefore, this verifies PostgreSQL syntax, schema creation, seed data, RLS policy behavior under simulated Supabase roles, payment allocation integrity, and the migration's handling of the event-trigger object. It does **not** verify compatibility with the actual managed Supabase Auth schema, the production event-trigger function's runtime behavior, Supabase-specific extensions/settings, or the connected project's grants and security-advisor results.
 
-The migrations remain un-applied to the connected Supabase project. Before any hosted database change, perform a disposable Supabase-project validation, verify the real `ensure_rls` event trigger still functions after the privilege change, review grants/RLS/security-advisor findings, and implement/test owner confirmation, capacity enforcement, scheduling and outbox delivery. The cancellation worker itself has passed the disposable PostgreSQL tests but is not yet scheduled. No production website deployment or database migration has occurred.
+The migrations remain un-applied to the connected Supabase project. Before any hosted database change, perform a disposable Supabase-project validation, verify the real `ensure_rls` event trigger still functions after the privilege change, review grants/RLS/security-advisor findings, implement event quote acceptance, finish remaining owner state transitions, and configure/test scheduling and outbox delivery. The cancellation worker itself has passed the disposable PostgreSQL tests but is not yet scheduled. No production website deployment or database migration has occurred.
