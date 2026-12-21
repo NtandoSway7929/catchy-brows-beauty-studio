@@ -14,7 +14,7 @@ The initial forward-only migration establishes the relational foundation for:
 - owner-reviewed appointment requests and line-item price snapshots;
 - training programmes, sessions, enrolment requests and capacity fields;
 - event enquiries, quotations and confirmed event bookings;
-- payment obligations, transactions and allocations;
+- payment obligations, transactions and allocations, with transactional allocation limits and immutable ledger rows;
 - calendar blocks and allocations;
 - append-only audit events; and
 - a notification outbox and delivery-attempt history.
@@ -67,6 +67,18 @@ The current architecture decision defines the cutoff precisely:
 
 The migration includes payment obligations and a deadline timestamp field, but does not yet implement or schedule cancellation. That will be a separate transaction-safe workflow.
 
+## Payment allocation integrity (Phase 2b)
+
+The follow-up migration `20261221194500_cbbs_payment_allocation_integrity.sql` adds database-level safeguards:
+
+- An allocation can reference only a successful payment and an obligation in the same currency.
+- Parent payment and obligation rows are locked before aggregate checks, serialising competing allocations against the same parent.
+- Allocations cannot exceed either the source payment amount or the obligation amount.
+- Allocation rows are immutable. Payment amounts/status/currency and obligation amounts/currency cannot be changed in ways that contradict existing allocations.
+- Refunds or corrections after allocation are deliberately blocked until a separate reversal ledger and refund workflow are designed. This is a safety restriction, not a complete refund implementation.
+
+The CI test suite exercises over-allocation, failed-payment allocation, allocation mutation/deletion and contradictory parent updates.
+
 ## Important implementation limitations to resolve before production use
 
 1. Capacity must be enforced in owner-confirmation database functions using row locks and atomic allocation writes; a capacity column alone does not prevent concurrent overbooking.
@@ -105,8 +117,8 @@ A follow-up source check confirms 24 application-table definitions, matching cov
 
 ## Verification status
 
-**Passed in CI:** GitHub Actions run #2 applied the migration successfully to a disposable PostgreSQL 17.12 database, ran the foundation assertions, and completed the anonymous/non-owner/owner RLS access tests. The assertion output confirmed 24 RLS-protected tables, 11 seeded service prices and one seeded add-on price. The run is recorded as successful: [GitHub Actions run #2](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50711377230).
+**Passed in CI:** GitHub Actions run #8 applied both migrations successfully to a disposable PostgreSQL 17.12 database, ran the foundation assertions, completed the anonymous/non-owner/owner RLS access tests, and passed the payment allocation integrity tests. The assertion output confirmed 24 RLS-protected tables, 11 seeded service prices and one seeded add-on price. The payment tests confirmed that over-allocation, allocation of failed payments, allocation mutation/deletion, and contradictory parent-record updates are rejected. [View successful GitHub Actions run #8](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50711579654).
 
-The CI database uses a minimal compatibility harness for Supabase Auth (`auth.users` and `auth.uid()`) and a no-op stand-in for the existing `public.rls_auto_enable()` event-trigger function. Therefore, this verifies PostgreSQL syntax, schema creation, seed data, RLS policy behavior under simulated Supabase roles, and the migration's handling of the event-trigger object. It does **not** verify compatibility with the actual managed Supabase Auth schema, the production event-trigger function's runtime behavior, Supabase-specific extensions/settings, or the connected project's grants and security-advisor results.
+The CI database uses a minimal compatibility harness for Supabase Auth (`auth.users` and `auth.uid()`) and a no-op stand-in for the existing `public.rls_auto_enable()` event-trigger function. Therefore, this verifies PostgreSQL syntax, schema creation, seed data, RLS policy behavior under simulated Supabase roles, payment allocation integrity, and the migration's handling of the event-trigger object. It does **not** verify compatibility with the actual managed Supabase Auth schema, the production event-trigger function's runtime behavior, Supabase-specific extensions/settings, or the connected project's grants and security-advisor results.
 
-The migration remains un-applied to the connected Supabase project. Before any hosted database change, perform a disposable Supabase-project validation, verify the real `ensure_rls` event trigger still functions after the privilege change, review grants/RLS/security-advisor findings, and complete the separate booking/payment/cancellation/notification workflows. No production website deployment or database migration has occurred.
+The migrations remain un-applied to the connected Supabase project. Before any hosted database change, perform a disposable Supabase-project validation, verify the real `ensure_rls` event trigger still functions after the privilege change, review grants/RLS/security-advisor findings, and complete the booking confirmation, capacity protection, seven-day cancellation and notification workflows. No production website deployment or database migration has occurred.
