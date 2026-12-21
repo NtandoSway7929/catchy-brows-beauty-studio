@@ -39,7 +39,7 @@ as $$
   select exists (
     select 1
     from public.user_roles ur
-    where ur.user_id = auth.uid()
+    where ur.user_id = (select auth.uid())
       and ur.role = 'owner'
   );
 $$;
@@ -502,7 +502,7 @@ begin
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format(
-      'create policy %I on public.%I for all to authenticated using (app_private.is_owner()) with check (app_private.is_owner())',
+      'create policy %I on public.%I for all to authenticated using ((select app_private.is_owner())) with check ((select app_private.is_owner()))',
       'owner_all_' || t, t
     );
   end loop;
@@ -510,7 +510,7 @@ end $$;
 
 create policy owner_read_user_roles
   on public.user_roles for select to authenticated
-  using (app_private.is_owner());
+  using ((select app_private.is_owner()));
 
 create policy owner_read_audit_events
   on public.audit_events for select to authenticated
