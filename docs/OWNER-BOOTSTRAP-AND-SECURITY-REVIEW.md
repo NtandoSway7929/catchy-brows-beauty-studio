@@ -116,13 +116,13 @@ Do not reuse the first-owner bootstrap block. Owner changes require a separately
 
 ## 5. Disposable PostgreSQL CI verification
 
-The latest GitHub Actions run, [run #79](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50715004016), completed successfully on 21 December 2026 using disposable PostgreSQL 17.
+The latest GitHub Actions run, [run #82](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50715323392), completed successfully on 21 December 2026 using disposable PostgreSQL 17.
 
-All workflow steps passed, including migration application, foundation assertions, schema and function privilege-boundary checks, public/owner RLS access, the non-owner self-elevation rejection test, payment allocation integrity, seven-day deadline cancellation, owner confirmation/training capacity, owner decline and owner completion.
+All workflow steps passed, including migration application, foundation assertions, schema and function privilege-boundary checks, public/owner RLS access, the non-owner self-elevation rejection test, payment allocation integrity, seven-day deadline cancellation, owner confirmation/training capacity, owner decline, owner completion and post-test container cleanup.
 
 The privilege-boundary suite verifies that anonymous users cannot access the private application schema, execute owner RPCs, write to application tables or create objects in the public schema. It also verifies that neither API role can directly use, read or update application identity sequences; API roles cannot execute internal trigger/helper functions; authenticated users retain the intended owner predicate and owner RPC execution; and the payment-deadline worker is executable by `service_role` but not by `anon` or `authenticated`.
 
-A further catalog-level regression assertion has since been added to require every `SECURITY DEFINER` function in `public` and `app_private` to pin its `search_path` to `pg_catalog`. That latest test change is committed separately and awaits its own CI result; it is not included in run #79.
+A catalog-level regression assertion now requires every `SECURITY DEFINER` function in `public` and `app_private` to pin its `search_path` to `pg_catalog`. This assertion passed in run #82.
 
 The CI auth schema is a deliberately limited stub. Its grants permit the simulated API roles to call `auth.uid()`; they do not grant access to `auth.users`. The event trigger remains a no-op stand-in. This result validates the migration/test behavior in the disposable harness only and does not establish managed Supabase event-trigger compatibility or effective hosted-project privileges.
 
