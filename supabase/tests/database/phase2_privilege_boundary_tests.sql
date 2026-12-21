@@ -23,6 +23,23 @@ declare
     'public.cbbs_owner_complete_booking(text,uuid)'
   ];
 begin
+  -- Verify default function ACLs for the migration owner, not just the
+  -- functions that happen to exist in this migration today.
+  execute 'create function public.__cbbs_default_acl_probe() returns integer language sql as ''select 1''';
+  execute 'create function app_private.__cbbs_default_acl_probe() returns integer language sql as ''select 1''';
+
+  if has_function_privilege('anon', 'public.__cbbs_default_acl_probe()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.__cbbs_default_acl_probe()', 'EXECUTE') then
+    raise exception 'Future public functions must not inherit API/PUBLIC EXECUTE';
+  end if;
+  if has_function_privilege('anon', 'app_private.__cbbs_default_acl_probe()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'app_private.__cbbs_default_acl_probe()', 'EXECUTE') then
+    raise exception 'Future app_private functions must not inherit API/PUBLIC EXECUTE';
+  end if;
+
+  drop function public.__cbbs_default_acl_probe();
+  drop function app_private.__cbbs_default_acl_probe();
+
   if has_schema_privilege('anon', 'app_private', 'USAGE') then
     raise exception 'anon must not have USAGE on app_private';
   end if;
