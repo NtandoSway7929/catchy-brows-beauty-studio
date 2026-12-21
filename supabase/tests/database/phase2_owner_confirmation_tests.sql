@@ -1,7 +1,8 @@
 -- Owner-only appointment confirmation and training capacity tests.
 -- Run as postgres after all migrations; request.jwt.claim.sub is the simulated Supabase identity.
 
-do $$
+do $
+<<test_block>>
 declare
   owner_id uuid := '40000000-0000-4000-8000-000000000004';
   customer_id uuid;
@@ -111,7 +112,7 @@ begin
 
   if (select status from public.appointments where id = appointment_id) <> 'confirmed'
      or not exists (select 1 from public.calendar_allocations ca
-                    where ca.appointment_id = appointment_id and ca.status = 'reserved') then
+                    where ca.appointment_id = test_block.appointment_id and ca.status = 'reserved') then
     raise exception 'Appointment confirmation did not reserve the calendar';
   end if;
 
