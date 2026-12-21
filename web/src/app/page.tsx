@@ -105,7 +105,7 @@ export default function Home() {
       </div>
     </section>
     <section className="section home-section rewards-feature" id="visits-rewards">
-      <div className="rewards-heading"><p className="eyebrow">Customer area</p><h2>Visits & rewards</h2><p>Plan your next visit and explore future rewards.</p></div>
+      <div className="rewards-heading"><h2>Visits & rewards</h2><p>Plan your next visit and explore future rewards.</p></div>
       <div className="rewards-grid">
         <article><h3>Plan your next visit</h3><p>Choose your services and request a preferred time.</p><Link className="button" href="/appointments">Request an appointment</Link></article>
         <article><h3>Loyalty programme</h3><p>Rewards are planned. Explore how the programme is intended to work.</p><Link className="outline-button" href="/information/loyalty">Explore loyalty</Link></article>

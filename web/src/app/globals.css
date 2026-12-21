@@ -777,3 +777,17 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 @media (prefers-reduced-motion: reduce) {
   .service-card:hover .service-image img { transform: none; }
 }
+
+/* Purple accents */
+.brand-strip { background: linear-gradient(110deg, #542078, #75409a 52%, #65318b); }
+.rewards-feature { background: linear-gradient(125deg, #392344 5%, #542878 58%, #713c91 100%); }
+.rewards-grid article { background: #ffffff1c; }
+.button { background: linear-gradient(115deg, #65318b, #7b3fb3); border-color: #65318b; }
+.button:hover { background: linear-gradient(115deg, #542078, #69329c); }
+.site-footer { background: linear-gradient(115deg, #302b32, #392344); }
+.hero-story .hero::before {
+  background: radial-gradient(ellipse at center, #fff 12%, #ffffffdc 35%, transparent 65%),
+    radial-gradient(ellipse at 45% 32%, #e1cef3 0%, transparent 46%),
+    radial-gradient(ellipse at 60% 20%, #f1d9ef 0%, transparent 38%),
+    radial-gradient(ellipse at 72% 48%, #e4e1f8 0%, transparent 34%);
+}
