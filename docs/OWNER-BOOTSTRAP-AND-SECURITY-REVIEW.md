@@ -22,7 +22,7 @@ Advisor remediation reference: https://supabase.com/docs/guides/database/databas
 
 - RLS is enabled on all 24 application tables.
 - Operational tables use owner-only policies; the owner predicate reads the database-controlled `user_roles` table and checks `auth.uid()`.
-- The `user_roles` table has a read-only owner policy and no authenticated insert/update/delete policy. An authenticated user therefore cannot grant themselves the owner role through the Data API. A regression test now attempts owner self-elevation as a non-owner and asserts that it is rejected; this test change is awaiting a fresh CI run.
+- The `user_roles` table has a read-only owner policy and no authenticated insert/update/delete policy. An authenticated user therefore cannot grant themselves the owner role through the Data API. A regression test attempts owner self-elevation as a non-owner and asserts that it is rejected. The test harness grants the simulated API roles `USAGE` on the `auth` schema and `EXECUTE` on the `auth.uid()` stub only; it does not grant access to `auth.users`.
 - Public catalogue policies expose only published categories, active services under published categories, active add-ons and currently valid prices.
 - Privileged booking RPCs check `app_private.is_owner()`, use a fixed `search_path`, and explicitly revoke execution from `PUBLIC` and `anon` before granting execution to `authenticated`.
 - The deadline worker explicitly revokes execution from `PUBLIC`, `anon` and `authenticated`, then grants it to `service_role`.
@@ -114,7 +114,15 @@ Do not create a second owner merely to test access. Use a separate non-owner Aut
 
 Do not reuse the first-owner bootstrap block. Owner changes require a separately reviewed, audited administrative procedure with explicit business authorization, identity verification, MFA confirmation, and a recovery plan. The current schema does not provide a self-service owner-management workflow.
 
-## 5. Verification boundary
+## 5. Disposable PostgreSQL CI verification
+
+The latest GitHub Actions run, [run #70](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714607402), completed successfully on 21 December 2026 using disposable PostgreSQL 17.
+
+All workflow steps passed, including migration application, foundation assertions, public/owner RLS access, the non-owner self-elevation rejection test, payment allocation integrity, seven-day deadline cancellation, owner confirmation/training capacity, owner decline and owner completion.
+
+The CI auth schema is a deliberately limited stub. Its grants permit the simulated API roles to call `auth.uid()`; they do not grant access to `auth.users`. The event trigger remains a no-op stand-in. This result validates the migration/test behavior in the disposable harness only and does not establish managed Supabase event-trigger compatibility or effective hosted-project privileges.
+
+## 6. Verification boundary
 
 This review inspected migration source, the GitHub Actions test harness, the live project's metadata, public table inventory, migration inventory and Security Advisor. It did not apply migrations, change grants, create Auth users, assign owner roles, alter event triggers, or modify the hosted database.
 
