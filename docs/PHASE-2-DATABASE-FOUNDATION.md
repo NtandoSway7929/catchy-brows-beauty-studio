@@ -74,7 +74,7 @@ The migration includes payment obligations and a deadline timestamp field, but d
 3. Event booking creation must verify that the accepted quote belongs to the same customer/enquiry and that its quoted amount/deposit are preserved.
 4. Appointment confirmation must recheck the internal calendar and service compatibility/availability rules before inserting an allocation.
 5. State transitions must be constrained through owner-only server operations/RPCs; direct status edits should not be exposed in the admin UI.
-6. The audit log needs append-only enforcement and controlled archival before production.
+6. The audit log has a database append-only trigger; controlled archival and retrieval still need to be implemented before production.
 7. Notification outbox dispatch requires lease/claim semantics, retry/backoff and provider delivery evidence. Owner access is read-only in this foundation.
 8. Storage policies and appointment reference-image deletion are not part of this migration.
 9. The 30% eyebrow deposit is stored as a service-level setting; payment obligation creation must apply it only after the applicable booking terms are approved.
