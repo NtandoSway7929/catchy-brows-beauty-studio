@@ -182,8 +182,10 @@ begin
 
   if exists (
     select 1 from public.calendar_allocations ca
+    left join public.training_enrolments other_te
+      on other_te.id = ca.training_enrolment_id
     where ca.status = 'reserved'
-      and ca.training_enrolment_id is null
+      and (ca.training_enrolment_id is null or other_te.session_id <> v_session.id)
       and tstzrange(ca.starts_at, ca.ends_at, '[)') &&
           tstzrange(v_session.starts_at, v_session.ends_at, '[)')
   ) then
