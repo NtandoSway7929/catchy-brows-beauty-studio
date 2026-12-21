@@ -46,6 +46,10 @@ $$;
 revoke all on function app_private.is_owner() from public, anon;
 grant execute on function app_private.is_owner() to authenticated;
 
+-- The existing event-trigger function is owned by the platform and is invoked by
+-- PostgreSQL's ensure_rls event trigger. Remove direct execution by API roles.
+revoke all on function public.rls_auto_enable() from public, anon, authenticated;
+
 create or replace function app_private.set_updated_at()
 returns trigger
 language plpgsql
@@ -104,6 +108,30 @@ create table public.service_price_versions (
 );
 create index service_price_current_idx
   on public.service_price_versions(service_id, valid_from desc, valid_until);
+
+create table public.service_addons (
+  id uuid primary key default gen_random_uuid(),
+  slug text not null unique,
+  name text not null,
+  description text,
+  is_active boolean not null default true,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table public.service_addon_price_versions (
+  id uuid primary key default gen_random_uuid(),
+  addon_id uuid not null references public.service_addons(id) on delete restrict,
+  minimum_amount numeric(12,2) not null check (minimum_amount >= 0),
+  maximum_amount numeric(12,2) not null check (maximum_amount >= minimum_amount),
+  currency char(3) not null default 'ZAR' check (currency = 'ZAR'),
+  valid_from date not null default (timezone('Africa/Johannesburg', now())::date),
+  valid_until date,
+  source_note text,
+  created_at timestamptz not null default now(),
+  constraint addon_price_validity check (valid_until is null or valid_until >= valid_from),
+  constraint addon_price_version_start_unique unique (addon_id, valid_from)
+);
 
 create table public.customers (
   id uuid primary key default gen_random_uuid(),
@@ -419,7 +447,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'service_categories','services','customers','appointments',
+    'service_categories','services','service_addons','customers','appointments',
     'training_programmes','training_sessions','training_enrolments',
     'event_enquiries','event_bookings','payment_transactions'
   ] loop
@@ -436,6 +464,7 @@ declare t text;
 begin
   foreach t in array array[
     'user_roles','service_categories','services','service_price_versions',
+    'service_addons','service_addon_price_versions',
     'customers','appointments','appointment_items','training_programmes',
     'training_sessions','training_enrolments','event_enquiries','event_quotes',
     'event_bookings','event_booking_items','payment_obligations',
@@ -464,6 +493,21 @@ create policy public_read_active_services
     )
   );
 
+create policy public_read_active_service_addons
+  on public.service_addons for select to anon, authenticated
+  using (is_active = true);
+
+create policy public_read_current_addon_prices
+  on public.service_addon_price_versions for select to anon, authenticated
+  using (
+    valid_from <= timezone('Africa/Johannesburg', now())::date
+    and (valid_until is null or valid_until >= timezone('Africa/Johannesburg', now())::date)
+    and exists (
+      select 1 from public.service_addons a
+      where a.id = addon_id and a.is_active
+    )
+  );
+
 create policy public_read_current_service_prices
   on public.service_price_versions for select to anon, authenticated
   using (
@@ -476,7 +520,7 @@ create policy public_read_current_service_prices
     )
   );
 
-grant select on public.service_categories, public.services, public.service_price_versions to anon, authenticated;
+grant select on public.service_categories, public.services, public.service_price_versions, public.service_addons, public.service_addon_price_versions to anon, authenticated;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 
 -- Public catalogue records start unpublished. Owner approval is required before publication.
@@ -485,6 +529,14 @@ insert into public.service_categories (slug, name, sort_order, is_published) val
   ('semi-permanent-eyebrows', 'Semi-permanent eyebrows', 2, false),
   ('professional-makeup', 'Professional makeup', 3, false),
   ('eyelashes', 'Eyelashes', 4, false);
+
+insert into public.service_addons (slug, name, description)
+values ('house-call-matsulu', 'House call around Matsulu', 'Approved local house-call fee; other locations require an owner quotation.');
+
+insert into public.service_addon_price_versions
+  (addon_id, minimum_amount, maximum_amount, source_note)
+select id, 150, 150, 'Approved CBBS flyer dated 11 December 2024'
+from public.service_addons where slug = 'house-call-matsulu';
 
 insert into public.services
   (category_id, slug, name, requires_deposit, deposit_percentage)
