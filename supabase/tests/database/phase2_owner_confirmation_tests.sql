@@ -77,7 +77,7 @@ begin
 
   -- Non-owner must be rejected even though the function is SECURITY DEFINER.
   set local role authenticated;
-  set local request.jwt.claim.sub = '20000000-0000-4000-8000-000000000002';
+  perform set_config('request.jwt.claim.sub', '20000000-0000-4000-8000-000000000002', true);
   begin
     perform public.cbbs_owner_confirm_appointment(appointment_id);
     raise exception 'Non-owner unexpectedly confirmed appointment';
@@ -87,7 +87,7 @@ begin
   reset role;
 
   set local role authenticated;
-  set local request.jwt.claim.sub = owner_id::text;
+  perform set_config('request.jwt.claim.sub', owner_id::text, true);
   confirmed_id := public.cbbs_owner_confirm_appointment(appointment_id);
   if confirmed_id <> appointment_id then raise exception 'Appointment confirmation returned wrong id'; end if;
 
@@ -110,8 +110,8 @@ begin
   reset role;
 
   if (select status from public.appointments where id = appointment_id) <> 'confirmed'
-     or not exists (select 1 from public.calendar_allocations
-                    where appointment_id = appointment_id and status = 'reserved') then
+     or not exists (select 1 from public.calendar_allocations ca
+                    where ca.appointment_id = appointment_id and ca.status = 'reserved') then
     raise exception 'Appointment confirmation did not reserve the calendar';
   end if;
 
