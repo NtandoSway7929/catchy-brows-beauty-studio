@@ -370,6 +370,21 @@ create table public.payment_allocations (
 );
 create index payment_allocations_obligation_idx on public.payment_allocations(payment_obligation_id);
 
+create table public.calendar_blocks (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  reason text,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  is_active boolean not null default true,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint calendar_block_time_order check (ends_at > starts_at)
+);
+create index calendar_blocks_active_time_idx on public.calendar_blocks(starts_at, ends_at)
+  where is_active;
+
 create table public.calendar_allocations (
   id uuid primary key default gen_random_uuid(),
   appointment_id uuid references public.appointments(id) on delete restrict,
@@ -396,6 +411,17 @@ create unique index calendar_allocation_training_unique on public.calendar_alloc
 create unique index calendar_allocation_event_unique on public.calendar_allocations(event_booking_id)
   where event_booking_id is not null and status = 'reserved';
 
+create or replace function app_private.prevent_audit_mutation()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $
+begin
+  raise exception 'audit_events is append-only';
+end;
+$;
+revoke all on function app_private.prevent_audit_mutation() from public, anon, authenticated;
+
 create table public.audit_events (
   id bigint generated always as identity primary key,
   actor_user_id uuid references auth.users(id) on delete set null,
@@ -408,6 +434,10 @@ create table public.audit_events (
 );
 create index audit_events_entity_idx on public.audit_events(entity_type, entity_id, occurred_at desc);
 create index audit_events_occurred_idx on public.audit_events(occurred_at desc);
+
+create trigger trg_audit_events_append_only
+  before update or delete on public.audit_events
+  for each row execute function app_private.prevent_audit_mutation();
 
 create table public.notification_outbox (
   id uuid primary key default gen_random_uuid(),
@@ -447,7 +477,7 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'service_categories','services','service_addons','customers','appointments',
+    'service_categories','services','service_addons','customers','appointments','calendar_blocks',
     'training_programmes','training_sessions','training_enrolments',
     'event_enquiries','event_bookings','payment_transactions'
   ] loop
@@ -463,13 +493,12 @@ do $$
 declare t text;
 begin
   foreach t in array array[
-    'user_roles','service_categories','services','service_price_versions',
+    'service_categories','services','service_price_versions',
     'service_addons','service_addon_price_versions',
     'customers','appointments','appointment_items','training_programmes',
     'training_sessions','training_enrolments','event_enquiries','event_quotes',
     'event_bookings','event_booking_items','payment_obligations',
-    'payment_transactions','payment_allocations','calendar_allocations',
-    'audit_events','notification_outbox','notification_attempts'
+    'payment_transactions','payment_allocations','calendar_blocks','calendar_allocations'
   ] loop
     execute format('alter table public.%I enable row level security', t);
     execute format(
@@ -478,6 +507,22 @@ begin
     );
   end loop;
 end $$;
+
+create policy owner_read_user_roles
+  on public.user_roles for select to authenticated
+  using (app_private.is_owner());
+
+create policy owner_read_audit_events
+  on public.audit_events for select to authenticated
+  using (app_private.is_owner());
+
+create policy owner_read_notification_outbox
+  on public.notification_outbox for select to authenticated
+  using (app_private.is_owner());
+
+create policy owner_read_notification_attempts
+  on public.notification_attempts for select to authenticated
+  using (app_private.is_owner());
 
 create policy public_read_published_categories
   on public.service_categories for select to anon, authenticated
