@@ -29,6 +29,10 @@ begin
   if has_schema_privilege('authenticated', 'app_private', 'USAGE') is not true then
     raise exception 'authenticated must have USAGE on app_private for RLS owner checks';
   end if;
+  if has_schema_privilege('anon', 'app_private', 'CREATE')
+     or has_schema_privilege('authenticated', 'app_private', 'CREATE') then
+    raise exception 'API roles must not be able to create objects in app_private';
+  end if;
 
   if has_schema_privilege('anon', 'public', 'CREATE')
      or has_schema_privilege('authenticated', 'public', 'CREATE') then
@@ -90,6 +94,23 @@ begin
   if has_function_privilege('authenticated', 'app_private.is_owner()', 'EXECUTE') is not true then
     raise exception 'authenticated must execute app_private.is_owner() for RLS';
   end if;
+
+  -- No SECURITY DEFINER routine may inherit broad API execution through
+  -- PostgreSQL's default PUBLIC EXECUTE grant. This catches future functions
+  -- even when their names are not added to the explicit internal-function list.
+  for v_object in
+    select p.oid, format('%I.%I(%s)', n.nspname, p.proname,
+      pg_get_function_identity_arguments(p.oid)) as function_name
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app_private')
+      and p.prosecdef
+  loop
+    if has_function_privilege('anon', v_object.oid, 'EXECUTE') then
+      raise exception 'SECURITY DEFINER function % is executable by anon (including inherited PUBLIC grants)',
+        v_object.function_name;
+    end if;
+  end loop;
 
   foreach v_function in array v_internal_functions loop
     if has_function_privilege('anon', v_function, 'EXECUTE')
