@@ -1,3 +1,4 @@
+-- CI rerun after fixing the dollar-quote delimiter and PL/pgSQL variable qualification.
 -- Owner-only appointment confirmation and training capacity tests.
 -- Run as postgres after all migrations; request.jwt.claim.sub is the simulated Supabase identity.
 
