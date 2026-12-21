@@ -84,6 +84,22 @@ begin
     end if;
   end loop;
 
+  -- Anonymous users may read only the deliberately public service catalogue.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+      and c.relname not in (
+        'service_categories','services','service_price_versions',
+        'service_addons','service_addon_price_versions'
+      )
+  loop
+    if has_table_privilege('anon', v_object.oid, 'SELECT') then
+      raise exception 'anon has unexpected SELECT privilege on non-public table/view %', v_object.object_name;
+    end if;
+  end loop;
+
   -- API roles must not consume or alter internal identity sequences directly.
   for v_object in
     select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
