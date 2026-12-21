@@ -60,3 +60,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_rls_access_tests.sql
       - name: Verify payment allocation integrity
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_allocation_tests.sql
+      - name: Verify seven-day deadline cancellation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_deadline_tests.sql
