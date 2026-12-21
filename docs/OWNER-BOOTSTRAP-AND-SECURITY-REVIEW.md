@@ -116,15 +116,16 @@ Do not reuse the first-owner bootstrap block. Owner changes require a separately
 
 ## 5. Disposable PostgreSQL CI verification
 
-The latest GitHub Actions run, [run #76](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714766866), completed successfully on 21 December 2026 using disposable PostgreSQL 17.
+The latest GitHub Actions run, [run #79](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50715004016), completed successfully on 21 December 2026 using disposable PostgreSQL 17.
 
 All workflow steps passed, including migration application, foundation assertions, schema and function privilege-boundary checks, public/owner RLS access, the non-owner self-elevation rejection test, payment allocation integrity, seven-day deadline cancellation, owner confirmation/training capacity, owner decline and owner completion.
 
-The privilege-boundary suite specifically verifies that anonymous users cannot access the private application schema or execute owner RPCs, authenticated users can execute only the intended owner predicate and owner RPCs, API roles cannot execute internal trigger/helper functions, and the payment-deadline worker is executable by `service_role` but not by `anon` or `authenticated`.
+The privilege-boundary suite verifies that anonymous users cannot access the private application schema, execute owner RPCs, write to application tables or create objects in the public schema. It also verifies that neither API role can directly use, read or update application identity sequences; API roles cannot execute internal trigger/helper functions; authenticated users retain the intended owner predicate and owner RPC execution; and the payment-deadline worker is executable by `service_role` but not by `anon` or `authenticated`.
 
 The CI auth schema is a deliberately limited stub. Its grants permit the simulated API roles to call `auth.uid()`; they do not grant access to `auth.users`. The event trigger remains a no-op stand-in. This result validates the migration/test behavior in the disposable harness only and does not establish managed Supabase event-trigger compatibility or effective hosted-project privileges.
 
-Earlier full-suite results: [run #70](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714607402) and [run #61](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50713896702).
+Earlier full-suite results: [run #76](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714766866), [run #70](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714607402) and [run #61](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50713896702).
+
 ## 6. Verification boundary
 
 This review inspected migration source, the GitHub Actions test harness, the live project's metadata, public table inventory, migration inventory and Security Advisor. It did not apply migrations, change grants, create Auth users, assign owner roles, alter event triggers, or modify the hosted database.
