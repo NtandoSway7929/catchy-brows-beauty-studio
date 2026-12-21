@@ -94,6 +94,15 @@ The migration includes payment obligations and a deadline timestamp field, but d
 - Verify rollback/recovery using a disposable database; production migrations remain forward-only.
 - The repository's current local working tree has not been inspected, so preserve any local changes before fetching or switching to this branch.
 
+## Post-draft static corrections
+
+A source-level review identified and corrected two defects before any database execution:
+
+- The audit append-only trigger function now uses valid PostgreSQL dollar-quote delimiters.
+- Explicit RLS activation now covers the four protected tables that use dedicated read-only owner policies: `user_roles`, `audit_events`, `notification_outbox` and `notification_attempts`.
+
+A follow-up source check confirms 24 application-table definitions, matching coverage in the RLS assertion list, and balanced dollar-quote delimiters. This is a structural source check only; it is not a PostgreSQL parser or execution test.
+
 ## Verification status
 
 The migration has been authored and reviewed statically against the inspected project and requirements. Its filename still needs to be regenerated through the Supabase CLI migration command before the branch is treated as canonical migration history. It has **not** been executed. No SQL parser, PostgreSQL migration test, RLS test or application build has passed yet. Do not mark this migration verified until the test environment executes it successfully.
