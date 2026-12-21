@@ -15,11 +15,11 @@ The initial forward-only migration establishes the relational foundation for:
 - training programmes, sessions, enrolment requests and capacity fields;
 - event enquiries, quotations and confirmed event bookings;
 - payment obligations, transactions and allocations;
-- calendar allocations;
-- audit events; and
+- calendar blocks and allocations;
+- append-only audit events; and
 - a notification outbox and delivery-attempt history.
 
-The migration deliberately does not implement booking approval RPCs, capacity-locking transactions, payment webhooks, deadline cancellation jobs, notification dispatch, customer account policies, Storage buckets or the Next.js integration. Those require separate reviewed migrations and tests.
+The migration also restricts direct execution of the pre-existing `public.rls_auto_enable()` function to the PostgreSQL event-trigger path, while retaining the existing `ensure_rls` trigger. The migration deliberately does not implement booking approval RPCs, capacity-locking transactions, payment webhooks, deadline cancellation jobs, notification dispatch, customer account policies, Storage buckets or the Next.js integration. Those require separate reviewed migrations and tests.
 
 ## Confirmed catalogue seed
 
@@ -75,10 +75,11 @@ The migration includes payment obligations and a deadline timestamp field, but d
 4. Appointment confirmation must recheck the internal calendar and service compatibility/availability rules before inserting an allocation.
 5. State transitions must be constrained through owner-only server operations/RPCs; direct status edits should not be exposed in the admin UI.
 6. The audit log needs append-only enforcement and controlled archival before production.
-7. Notification outbox dispatch requires lease/claim semantics, retry/backoff and provider delivery evidence.
+7. Notification outbox dispatch requires lease/claim semantics, retry/backoff and provider delivery evidence. Owner access is read-only in this foundation.
 8. Storage policies and appointment reference-image deletion are not part of this migration.
 9. The 30% eyebrow deposit is stored as a service-level setting; payment obligation creation must apply it only after the applicable booking terms are approved.
-10. The owner bootstrap procedure must be documented and tested before enabling admin access.
+10. Calendar block conflict detection must be enforced by the appointment/booking allocation transaction, not by a browser check.
+11. The owner bootstrap procedure must be documented and tested before enabling admin access.
 
 ## Migration and release controls
 
