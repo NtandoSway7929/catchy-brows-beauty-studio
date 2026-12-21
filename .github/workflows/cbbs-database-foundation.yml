@@ -1,0 +1,56 @@
+name: CBBS database foundation test
+
+on:
+  push:
+    branches:
+      - feat/phase-2-database-foundation
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/database/**"
+      - ".github/workflows/cbbs-database-foundation.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/migrations/**"
+      - "supabase/tests/database/**"
+      - ".github/workflows/cbbs-database-foundation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  postgres-17-migration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: cbbs_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d cbbs_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGDATABASE: cbbs_test
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Prepare Supabase-compatible test prerequisites
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_test_bootstrap.sql
+      - name: Apply migration to disposable PostgreSQL
+        run: psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261221180000_cbbs_database_foundation.sql
+      - name: Run database foundation assertions
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_foundation_assertions.sql
+      - name: Verify public and owner access policies
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_rls_access_tests.sql
