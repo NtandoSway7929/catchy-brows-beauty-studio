@@ -1,0 +1,121 @@
+# CBBS — Owner Bootstrap and Database Security Review
+
+**Status:** Runbook and source review only. No hosted database changes have been made.
+**Project:** `bvqelwkeoqfzdacaoerp` (CBBS dedicated Supabase project, eu-west-1).
+**Branch:** `feat/phase-2-database-foundation`
+
+## 1. Hosted-project baseline (read-only inspection)
+
+On 21 December 2026, the connected CBBS Supabase project was reachable and reported PostgreSQL 17.12. The following read-only checks returned:
+
+- Public schema tables: **0**
+- Recorded applied migrations: **0**
+- Security Advisor: one warning for `public.rls_auto_enable()`, a `SECURITY DEFINER` function executable by `anon` and `authenticated`.
+
+The warning is present on the hosted project before the proposed CBBS foundation is installed. The foundation migration includes an explicit `REVOKE` for `PUBLIC`, `anon` and `authenticated` on this function. That proposed change has not been applied or verified against the managed project's event-trigger behavior.
+
+Advisor remediation reference: https://supabase.com/docs/guides/database/database-linter?lint=0028_anon_security_definer_function_executable
+
+## 2. Source-level security review
+
+### Controls present in the migration source
+
+- RLS is enabled on all 24 application tables.
+- Operational tables use owner-only policies; the owner predicate reads the database-controlled `user_roles` table and checks `auth.uid()`.
+- The `user_roles` table has a read-only owner policy and no authenticated insert/update/delete policy. An authenticated user therefore cannot grant themselves the owner role through the Data API.
+- Public catalogue policies expose only published categories, active services under published categories, active add-ons and currently valid prices.
+- Privileged booking RPCs check `app_private.is_owner()`, use a fixed `search_path`, and explicitly revoke execution from `PUBLIC` and `anon` before granting execution to `authenticated`.
+- The deadline worker explicitly revokes execution from `PUBLIC`, `anon` and `authenticated`, then grants it to `service_role`.
+- The owner predicate is in the non-public `app_private` schema. Its execution is granted to authenticated users for RLS evaluation; its body only returns whether the caller's database role row is owner.
+- Audit events are protected against update and delete by a trigger.
+
+### Important release checks still required
+
+1. Confirm the real managed `ensure_rls` event trigger and its function owner/privileges after the `rls_auto_enable()` revoke. The disposable CI harness uses a no-op stand-in and cannot establish this.
+2. Run the Security Advisor after applying migrations in an approved disposable Supabase environment. Confirm no unexpected `SECURITY DEFINER` function is exposed to `anon` or `authenticated`.
+3. Review effective table, sequence, schema and function privileges in managed Supabase. RLS is row-level filtering; grants determine whether a role can reach an object at all.
+4. Verify that no views, RPCs, Storage policies or future tables are introduced without their own explicit security review.
+5. Keep service-role and database-owner credentials exclusively on trusted server-side/admin paths. Never expose them in browser code or `NEXT_PUBLIC_*` variables.
+6. Enrol and enforce MFA for the owner account before enabling administrative access. Do not rely on a client-side hidden route as an authorization boundary.
+
+## 3. Controlled first-owner bootstrap
+
+The first owner must be provisioned out-of-band by an authorized database administrator after the owner has created and verified their Supabase Auth identity. There is intentionally no public RPC or self-service policy that can assign the owner role.
+
+### Preconditions
+
+- Confirm the correct CBBS Supabase project reference before opening the SQL editor.
+- Create the intended owner identity through the Supabase Auth administration interface.
+- Independently verify the identity and email with the business owner.
+- Complete MFA enrolment and securely store recovery methods before granting administrative access.
+- Retrieve the exact Auth user UUID from the trusted Auth administration interface. Do not identify the user by an unverified email supplied in a request.
+- Ensure the foundation migration has been applied and `public.user_roles` exists in the intended non-production environment.
+- Execute this once using a trusted database-administrator session (for example, the Supabase SQL editor with the appropriate administrative role). Never run it from the website or a customer-facing API.
+
+### One-time SQL template
+
+Replace the placeholder with the exact, independently verified Auth user UUID. The block deliberately refuses to run if any owner already exists or if the Auth identity is missing.
+
+```sql
+begin;
+
+do $owner_bootstrap$
+declare
+  v_owner_user_id uuid := '<VERIFIED_AUTH_USER_UUID>'::uuid;
+begin
+  if not exists (
+    select 1 from auth.users where id = v_owner_user_id
+  ) then
+    raise exception 'Bootstrap stopped: the verified Auth user does not exist';
+  end if;
+
+  if exists (
+    select 1 from public.user_roles where role = 'owner'
+  ) then
+    raise exception 'Bootstrap stopped: an owner role already exists; use the separately reviewed owner-change procedure';
+  end if;
+
+  insert into public.user_roles (user_id, role, created_by)
+  values (v_owner_user_id, 'owner', null);
+end;
+$owner_bootstrap$;
+
+commit;
+```
+
+Do not replace the placeholder with an email address. Do not add an `ON CONFLICT DO UPDATE` clause: it could silently elevate an existing account.
+
+### Post-bootstrap verification
+
+Run using the trusted administrative session:
+
+```sql
+select
+  ur.user_id,
+  u.email,
+  ur.role,
+  ur.created_at,
+  ur.created_by
+from public.user_roles ur
+join auth.users u on u.id = ur.user_id
+where ur.role = 'owner';
+```
+
+Then sign in as the intended owner and verify:
+
+- the authenticated session belongs to the expected Auth user;
+- MFA is enrolled and the administrative access policy requires the intended assurance level;
+- the owner-only dashboard/server endpoints reject anon and non-owner sessions;
+- a second, non-owner test account cannot read operational data or invoke owner RPCs.
+
+Do not create a second owner merely to test access. Use a separate non-owner Auth account.
+
+## 4. Adding or removing owners later
+
+Do not reuse the first-owner bootstrap block. Owner changes require a separately reviewed, audited administrative procedure with explicit business authorization, identity verification, MFA confirmation, and a recovery plan. The current schema does not provide a self-service owner-management workflow.
+
+## 5. Verification boundary
+
+This review inspected migration source, the GitHub Actions test harness, the live project's metadata, public table inventory, migration inventory and Security Advisor. It did not apply migrations, change grants, create Auth users, assign owner roles, alter event triggers, or modify the hosted database.
+
+The SQL bootstrap template is documentation only and has not been executed. Disposable PostgreSQL CI is not equivalent to managed Supabase validation.
