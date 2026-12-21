@@ -1,7 +1,7 @@
 -- Owner-only appointment confirmation and training capacity tests.
 -- Run as postgres after all migrations; request.jwt.claim.sub is the simulated Supabase identity.
 
-do $
+do $$
 <<test_block>>
 declare
   owner_id uuid := '40000000-0000-4000-8000-000000000004';
