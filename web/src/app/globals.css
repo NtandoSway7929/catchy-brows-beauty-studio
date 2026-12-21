@@ -436,7 +436,9 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 }
 .hero::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
-  background: radial-gradient(ellipse at center, #ffffff 0%, transparent 65%);
+  background: radial-gradient(ellipse at 45% 32%, #eadcf7 0%, transparent 43%),
+    radial-gradient(ellipse at 60% 20%, #f9e1ee 0%, transparent 37%),
+    radial-gradient(ellipse at 72% 48%, #e4eff8 0%, transparent 32%);
   opacity: .8;
 }
 .hero-copy { width: min(100%, 720px); z-index: 2; }
@@ -536,7 +538,7 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 /* Service names appear as the hero photographs settle. */
 .hero-story-photo::after {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, transparent 25%, #211a2a66 65%, #211a2a 100%);
+  background: linear-gradient(180deg, transparent 25%, #57217b99 65%, #542078 100%);
   opacity: clamp(0, calc((var(--travel) - .25) * 1.34), 1);
 }
 .hero-story-photo-label {
@@ -582,6 +584,12 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 .mobile-menu summary { border-radius: 999px; }
 .hero-story .hero h1 { color: #302b32; }
 .hero-story .hero-description { color: #403744; }
+.hero-story .hero::before {
+  background: radial-gradient(ellipse at center, #fff 12%, #ffffffdb 34%, transparent 65%),
+    radial-gradient(ellipse at 45% 32%, #eadcf7 0%, transparent 43%),
+    radial-gradient(ellipse at 60% 20%, #f9e1ee 0%, transparent 37%),
+    radial-gradient(ellipse at 72% 48%, #e4eff8 0%, transparent 32%);
+}
 .service-grid, .home-services { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 3vw, 40px); }
 .service-card, .home-services .service-card { border: 0; border-radius: 18px; overflow: hidden; background: #f6f3f7; }
 .service-card .service-image, .home-services .service-image { aspect-ratio: 1.8; }
@@ -786,10 +794,11 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 
 /* Visible colour transitions across the studio experience */
 .hero-story .hero {
-  background: #fff;
+  background: linear-gradient(120deg, #e1c7f4 0%, #f6e8fc 43%, #d5b0ec 100%);
 }
 .hero-story .hero::before {
-  background: radial-gradient(ellipse at 48% 42%, #ffffffa8 0%, transparent 58%);
+  background: radial-gradient(ellipse at 48% 42%, #ffffffa8 0%, transparent 58%),
+    linear-gradient(125deg, #e3c6f3 0%, #f5e6fb 48%, #d4aceb 100%);
   opacity: 1;
 }
 .brand-strip {
@@ -983,58 +992,3 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 }
 .information-page .policy-contents a,
 .information-page .text-link { color: var(--purple-dark); }
-
-
-/* Neutralise purple section surfaces while retaining the image treatments. */
-.brand-strip {
-  background: #f6f3f7;
-  color: var(--ink);
-}
-.brand-strip a { color: var(--purple-dark); }
-.brand-strip a:hover, .brand-strip a:focus-visible {
-  background: #ebe6ee;
-}
-.rewards-feature,
-.home-section.rewards-feature {
-  background: #f6f3f7;
-  color: var(--ink);
-}
-.rewards-feature .rewards-heading h2 { color: var(--ink); }
-.rewards-feature .rewards-heading > p:last-child { color: var(--muted); }
-.rewards-feature .rewards-grid article {
-  background: #fff;
-  color: var(--ink);
-  border: 1px solid var(--line);
-}
-.rewards-feature .rewards-grid h3 { color: var(--ink); }
-.rewards-feature .rewards-grid p { color: var(--muted); }
-.rewards-feature .rewards-grid .outline-button {
-  color: var(--purple-dark);
-  border-color: var(--purple);
-  background: #fff;
-}
-.rewards-feature .rewards-grid .outline-button:hover {
-  color: #fff;
-  background: var(--purple-dark);
-  border-color: var(--purple-dark);
-}
-.site-footer {
-  background: #f6f3f7;
-  color: var(--ink);
-}
-.site-footer .footer-name,
-.site-footer .footer-name em,
-.site-footer .footer-slogan,
-.site-footer .footer-grid h2,
-.site-footer .footer-grid a,
-.site-footer .footer-grid p,
-.site-footer .footer-grid p span,
-.site-footer .footer-bottom,
-.site-footer .footer-bottom a {
-  color: var(--ink) !important;
-}
-.site-footer a:hover { color: var(--purple-dark) !important; }
-.studio-page-heading { background: #f6f3f7; }
-.studio-about-panel { background: #f6f3f7; }
-.training-stages li,
-.training-payment { background: #f6f3f7; }
