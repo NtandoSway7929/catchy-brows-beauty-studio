@@ -123,7 +123,7 @@ begin
     returning id into failure_session;
 
     insert into public.training_enrolments(session_id,customer_id,status,payment_deadline_at)
-    values(failure_session,failure_customer,'confirmed',now()-interval '1 hour')
+    values(failure_session,failure_customer,'confirmed',now()+interval '1 day')
     returning id into failure_enrolment;
 
     insert into public.payment_obligations(training_enrolment_id,obligation_type,description,required_amount)
