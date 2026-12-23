@@ -56,9 +56,6 @@ begin
   end if;
 
   -- The write trigger must still reject an active block overlapping a reservation.
-  insert into public.customers(full_name,email)
-  values('Calendar Block Conflict Customer','calendar-block-conflict@example.invalid')
-  returning id into strict v_updated;
   reset role;
   -- The overlap rule itself is exercised by the dedicated two-session calendar-block concurrency test.
 end;
