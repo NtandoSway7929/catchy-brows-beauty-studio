@@ -51,7 +51,7 @@ begin
   if (select count(*) from public.audit_events
       where entity_id=v_block and action in (
         'calendar_block.created','calendar_block.updated','calendar_block.deleted'
-      )) <> 3 then
+      )) <> 4 then
     raise exception 'Calendar-block lifecycle audit events are incomplete';
   end if;
 
