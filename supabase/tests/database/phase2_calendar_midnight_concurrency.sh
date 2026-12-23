@@ -28,9 +28,9 @@ with c as (
     ((current_date + 16)::timestamp + time '01:00') at time zone 'Africa/Johannesburg' as b_end
 ), appt as (
   insert into public.appointments (id,customer_id,status,requested_start_at,requested_end_at)
-  select '${appointment_a}'::uuid, c.id, 'requested', t.a_start, t.a_end from c cross join times t where c.n=1
+  select '${appointment_a}'::uuid, c.id, 'requested'::public.cbbs_appointment_status, t.a_start, t.a_end from c cross join times t where c.n=1
   union all
-  select '${appointment_b}'::uuid, c.id, 'requested', t.b_start, t.b_end from c cross join times t where c.n=2
+  select '${appointment_b}'::uuid, c.id, 'requested'::public.cbbs_appointment_status, t.b_start, t.b_end from c cross join times t where c.n=2
   returning id
 )
 insert into public.appointment_items
