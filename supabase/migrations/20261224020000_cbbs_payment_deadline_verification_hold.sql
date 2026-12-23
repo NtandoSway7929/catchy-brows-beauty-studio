@@ -100,11 +100,7 @@ $$;
 revoke all on function app_private.cbbs_hold_unresolved_checkout_attempts(uuid, uuid, timestamptz)
   from public, anon, authenticated;
 
--- CBBS Phase 2c: seven-day payment deadline cancellation worker.
--- The worker is service-role/cron only. It queues notifications but does not send them.
--- No schedule is installed by this migration.
-
-begin;
+-- Replacement deadline worker; no schedule is installed.
 
 create or replace function app_private.cbbs_final_payment_deadline(p_scheduled_date date)
 returns timestamptz
@@ -435,7 +431,5 @@ $$;
 
 revoke all on function public.process_expired_payment_deadlines(integer) from public, anon, authenticated;
 grant execute on function public.process_expired_payment_deadlines(integer) to service_role;
-
-commit;
 
 commit;
