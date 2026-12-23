@@ -34,8 +34,7 @@ begin
   end loop;
 end;
 $$;
-revoke all on function app_private.lock_calendar_interval(timestamptz,timestamptz) from public, anon;
-grant execute on function app_private.lock_calendar_interval(timestamptz,timestamptz) to authenticated;
+revoke all on function app_private.lock_calendar_interval(timestamptz,timestamptz) from public, anon, authenticated;
 
 create or replace function public.cbbs_owner_confirm_appointment(p_appointment_id uuid)
 returns uuid
