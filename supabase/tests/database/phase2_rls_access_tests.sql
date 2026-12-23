@@ -6,8 +6,9 @@ insert into auth.users (id, email) values
   ('10000000-0000-4000-8000-000000000001', 'owner@example.invalid'),
   ('20000000-0000-4000-8000-000000000002', 'customer@example.invalid');
 
-insert into public.user_roles (user_id, role)
-values ('10000000-0000-4000-8000-000000000001', 'owner');
+insert into public.user_roles (user_id, role) values
+  ('10000000-0000-4000-8000-000000000001', 'owner'),
+  ('20000000-0000-4000-8000-000000000002', 'customer');
 
 -- Anonymous visitors can read only published catalogue categories.
 set role anon;
@@ -61,18 +62,24 @@ set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 set role authenticated;
 do $$
 declare
-  visible_count integer;
   current_uid uuid;
 begin
   current_uid := auth.uid();
   if not app_private.is_owner() then
     raise exception 'owner role did not resolve; auth.uid=% current_user=%', current_uid, current_user;
   end if;
-  select count(*) into visible_count from public.user_roles;
-  if visible_count <> 1 then
-    raise exception
-      'owner cannot read expected owner role record; visible_count=% auth.uid=% current_user=%',
-      visible_count, current_uid, current_user;
+  if not exists (
+    select 1 from public.user_roles
+    where user_id = current_uid and role = 'owner'
+  ) then
+    raise exception 'owner cannot read their own owner-role record';
+  end if;
+  if not exists (
+    select 1 from public.user_roles
+    where user_id = '20000000-0000-4000-8000-000000000002'
+      and role = 'customer'
+  ) then
+    raise exception 'owner cannot read another user role record';
   end if;
 end;
 $$;
