@@ -68,6 +68,8 @@ begin
       signature_verified_at = now(),
       provider_confirmed_at = now(),
       verified_provider_completed_at = now(),
+      verified_provider_amount = 125.00,
+      verified_provider_currency = 'ZAR',
       payment_transaction_id = payment_id
   where id = event_id;
 
