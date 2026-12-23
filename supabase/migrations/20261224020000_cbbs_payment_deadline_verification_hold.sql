@@ -341,7 +341,7 @@ begin
     -- A checkout started by the deadline but not yet conclusively resolved
     -- must be held for verification, not treated as unpaid.
     if app_private.cbbs_hold_unresolved_checkout_attempts(
-      v_item.id, null, v_item.payment_deadline_at
+      null, v_item.id, v_item.payment_deadline_at
     ) then
       continue;
     end if;
