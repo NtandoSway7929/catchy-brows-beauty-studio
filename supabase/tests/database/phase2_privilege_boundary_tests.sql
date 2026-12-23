@@ -13,6 +13,7 @@ declare
     'app_private.protect_allocated_payment_transaction()',
     'app_private.protect_allocated_payment_obligation()',
     'app_private.cbbs_final_payment_deadline(date)',
+    'app_private.lock_calendar_interval(timestamp with time zone,timestamp with time zone)',
     'public.rls_auto_enable()'
   ];
   v_owner_rpcs text[] := array[
