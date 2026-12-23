@@ -7,9 +7,9 @@ owner_id="50000000-0000-4000-8000-000000000005"
 appointment_a="50000000-0000-4000-8000-000000000051"
 appointment_b="50000000-0000-4000-8000-000000000052"
 
-"\${psql_cmd[@]}" <<SQL
-insert into auth.users (id,email) values ('\${owner_id}','calendar-race-owner@example.invalid') on conflict (id) do nothing;
-insert into public.user_roles (user_id,role) values ('\${owner_id}','owner') on conflict (user_id) do update set role='owner';
+"${psql_cmd[@]}" <<SQL
+insert into auth.users (id,email) values ('${owner_id}','calendar-race-owner@example.invalid') on conflict (id) do nothing;
+insert into public.user_roles (user_id,role) values ('${owner_id}','owner') on conflict (user_id) do update set role='owner';
 insert into public.customers (full_name,email)
 values ('Calendar race A','calendar-race-a@example.invalid'),('Calendar race B','calendar-race-b@example.invalid');
 with c as (
@@ -28,9 +28,9 @@ with c as (
     ((current_date + 16)::timestamp + time '01:00') at time zone 'Africa/Johannesburg' as b_end
 ), appt as (
   insert into public.appointments (id,customer_id,status,requested_start_at,requested_end_at)
-  select '\${appointment_a}', c.id, 'requested', t.a_start, t.a_end from c cross join times t where c.n=1
+  select '${appointment_a}', c.id, 'requested', t.a_start, t.a_end from c cross join times t where c.n=1
   union all
-  select '\${appointment_b}', c.id, 'requested', t.b_start, t.b_end from c cross join times t where c.n=2
+  select '${appointment_b}', c.id, 'requested', t.b_start, t.b_end from c cross join times t where c.n=2
   returning id
 )
 insert into public.appointment_items
@@ -38,11 +38,11 @@ insert into public.appointment_items
 select a.id, s.id, 'CI Calendar Midnight Race', 'R100', 100, 100 from appt a cross join svc s;
 SQL
 
-("\${psql_cmd[@]}" -c "begin; select set_config('request.jwt.claim.sub','\${owner_id}',true); select public.cbbs_owner_confirm_appointment('\${appointment_a}'); select pg_sleep(3); commit;" >/tmp/cbbs-calendar-midnight-a.log 2>&1) &
+("${psql_cmd[@]}" -c "begin; select set_config('request.jwt.claim.sub','${owner_id}',true); select public.cbbs_owner_confirm_appointment('${appointment_a}'); select pg_sleep(3); commit;" >/tmp/cbbs-calendar-midnight-a.log 2>&1) &
 first_pid=$!
 sleep 0.5
 set +e
-"\${psql_cmd[@]}" -c "select set_config('request.jwt.claim.sub','\${owner_id}',false); select public.cbbs_owner_confirm_appointment('\${appointment_b}')" >/tmp/cbbs-calendar-midnight-b.log 2>&1
+"${psql_cmd[@]}" -c "select set_config('request.jwt.claim.sub','${owner_id}',false); select public.cbbs_owner_confirm_appointment('${appointment_b}')" >/tmp/cbbs-calendar-midnight-b.log 2>&1
 second_status=$?
 set -e
 wait "$first_pid"
@@ -57,10 +57,10 @@ if ! grep -q "Requested time is no longer available" /tmp/cbbs-calendar-midnight
   cat /tmp/cbbs-calendar-midnight-b.log
   exit 1
 fi
-("\${psql_cmd[@]}" -Atqc "select status::text from public.appointments where id='\${appointment_a}'" | grep -qx confirmed) || {
+("${psql_cmd[@]}" -Atqc "select status::text from public.appointments where id='${appointment_a}'" | grep -qx confirmed) || {
   echo "First appointment was not confirmed"; cat /tmp/cbbs-calendar-midnight-a.log; exit 1;
 }
-("\${psql_cmd[@]}" -Atqc "select status::text from public.appointments where id='\${appointment_b}'" | grep -qx requested) || {
+("${psql_cmd[@]}" -Atqc "select status::text from public.appointments where id='${appointment_b}'" | grep -qx requested) || {
   echo "Rejected second appointment changed state"; exit 1;
 }
 echo "CBBS cross-midnight two-session calendar locking test passed"
