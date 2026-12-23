@@ -26,9 +26,9 @@ begin
   v_last_date := ((p_ends_at - interval '1 microsecond') at time zone 'Africa/Johannesburg')::date;
 
   for v_date in
-    select d::date
-    from generate_series(v_first_date::timestamp, v_last_date::timestamp, interval '1 day') as d
-    order by d
+    select day::date
+    from generate_series(v_first_date::timestamp, v_last_date::timestamp, interval '1 day') as dates(day)
+    order by day
   loop
     perform pg_advisory_xact_lock(hashtext('cbbs-calendar:' || v_date::text));
   end loop;
