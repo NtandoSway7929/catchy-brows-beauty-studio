@@ -206,7 +206,7 @@ begin
     raise exception using errcode='P0002', message='Training session not found';
   end if;
 
-  select coalesce(sum(seats_requested),0)::integer,
+  select coalesce(sum(seats_requested) filter (where status='confirmed'),0)::integer,
          coalesce(bool_or(status='confirmed'),false)
   into v_confirmed_seats,v_has_confirmed
   from public.training_enrolments where session_id=p_session_id;
