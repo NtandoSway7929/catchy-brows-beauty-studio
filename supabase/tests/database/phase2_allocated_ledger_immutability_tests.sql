@@ -17,7 +17,7 @@ declare
   payment_id uuid;
   unallocated_obligation_id uuid;
   unallocated_payment_id uuid;
-  actor_id uuid := '30000000-0000-4000-8000-000000000003';
+  actor_id uuid := 'fe000000-0000-4000-8000-000000000001';
   sql_statement text;
   violation_message text;
   rejected boolean;
