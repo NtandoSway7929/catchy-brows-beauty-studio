@@ -59,8 +59,8 @@ begin
   )
   returning id into session_id;
 
-  insert into public.training_enrolments (session_id, customer_id)
-  values (session_id, customer_id)
+  insert into public.training_enrolments (session_id, customer_id, status)
+  values (session_id, customer_id, 'confirmed')
   returning id into enrolment_id;
 
   insert into public.payment_obligations
