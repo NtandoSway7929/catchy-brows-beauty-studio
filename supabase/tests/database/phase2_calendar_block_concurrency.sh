@@ -25,12 +25,14 @@ with c as (
 ), times as (
   select
     ((current_date + 18)::timestamp + time '23:30') at time zone 'Africa/Johannesburg' as a_start,
-    ((current_date + 19)::timestamp + time '00:30') at time zone 'Africa/Johannesburg' as a_end
+    ((current_date + 19)::timestamp + time '00:30') at time zone 'Africa/Johannesburg' as a_end,
+    ((current_date + 20)::timestamp + time '23:30') at time zone 'Africa/Johannesburg' as b_start,
+    ((current_date + 21)::timestamp + time '00:30') at time zone 'Africa/Johannesburg' as b_end
 ), appt as (
   insert into public.appointments (id,customer_id,status,requested_start_at,requested_end_at)
   select '${appointment_block_first}'::uuid,c.id,'requested'::public.cbbs_appointment_status,t.a_start,t.a_end from c cross join times t where c.n=1
   union all
-  select '${appointment_booking_first}'::uuid,c.id,'requested'::public.cbbs_appointment_status,t.a_start,t.a_end from c cross join times t where c.n=2
+  select '${appointment_booking_first}'::uuid,c.id,'requested'::public.cbbs_appointment_status,t.b_start,t.b_end from c cross join times t where c.n=2
   returning id
 )
 insert into public.appointment_items
@@ -58,7 +60,7 @@ fi
 second_pid=$!
 sleep 0.5
 set +e
-"${psql_cmd[@]}" -c "select set_config('request.jwt.claim.sub','${owner_id}',false); insert into public.calendar_blocks (id,title,starts_at,ends_at) values ('${block_second_id}','CI block loses',((current_date + 18)::timestamp + time '23:45') at time zone 'Africa/Johannesburg',((current_date + 19)::timestamp + time '00:15') at time zone 'Africa/Johannesburg')" >/tmp/cbbs-calendar-block-after-booking.log 2>&1
+"${psql_cmd[@]}" -c "select set_config('request.jwt.claim.sub','${owner_id}',false); insert into public.calendar_blocks (id,title,starts_at,ends_at) values ('${block_second_id}','CI block loses',((current_date + 20)::timestamp + time '23:45') at time zone 'Africa/Johannesburg',((current_date + 21)::timestamp + time '00:15') at time zone 'Africa/Johannesburg')" >/tmp/cbbs-calendar-block-after-booking.log 2>&1
 block_after_booking_status=$?
 set -e
 wait "$second_pid"
