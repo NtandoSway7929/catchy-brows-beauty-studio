@@ -87,3 +87,5 @@ jobs:
         run: bash supabase/tests/database/phase2_calendar_midnight_concurrency.sh
       - name: Verify calendar-block write serialization
         run: bash supabase/tests/database/phase2_calendar_block_concurrency.sh
+      - name: Verify event payment allocation and deadline concurrency
+        run: bash supabase/tests/database/phase2_event_payment_deadline_concurrency.sh
