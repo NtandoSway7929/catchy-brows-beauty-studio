@@ -66,6 +66,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_training_management_rpc_tests.sql
       - name: Verify public and owner access policies
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_rls_access_tests.sql
+      - name: Verify notification outbox leases and retries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_notification_outbox_lease_tests.sql
       - name: Verify payment allocation integrity
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_allocation_tests.sql
       - name: Verify provider event inbox idempotency and verification gates
