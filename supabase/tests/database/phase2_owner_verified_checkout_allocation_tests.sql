@@ -87,31 +87,34 @@ begin
 
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
   v_allocation := public.cbbs_owner_allocate_verified_checkout(v_training_attempt,250);
-  if not exists(select 1 from public.payment_allocations where id=v_allocation and payment_obligation_id=v_training_obligation and allocated_amount=250) then
-    raise exception 'Training checkout allocation was not recorded';
-  end if;
-  if not exists(select 1 from public.payment_checkout_attempts where id=v_training_attempt and status='succeeded' and resolved_at is not null and verification_required_at is null) then
-    raise exception 'Training checkout attempt was not resolved';
-  end if;
-
   v_allocation := public.cbbs_owner_allocate_verified_checkout(v_event_attempt,400);
-  if not exists(select 1 from public.payment_allocations where id=v_allocation and payment_obligation_id=v_event_obligation and allocated_amount=400) then
-    raise exception 'Event checkout allocation was not recorded';
-  end if;
 
   begin
     perform public.cbbs_owner_allocate_verified_checkout(v_late_attempt,250);
     raise exception 'Late provider payment was incorrectly accepted as timely';
   exception when check_violation then null;
   end;
+  reset role;
 
+  -- Verify persisted outcomes as the migration/test administrator. Browser
+  -- roles intentionally have no direct access to checkout-attempt records.
+  if not exists(select 1 from public.payment_allocations where payment_obligation_id=v_training_obligation and allocated_amount=250)
+     or not exists(select 1 from public.payment_allocations where payment_obligation_id=v_event_obligation and allocated_amount=400) then
+    raise exception 'Training or event checkout allocation was not recorded';
+  end if;
+  if not exists(select 1 from public.payment_checkout_attempts where id=v_training_attempt and status='succeeded' and resolved_at is not null and verification_required_at is null)
+     or not exists(select 1 from public.payment_checkout_attempts where id=v_event_attempt and status='succeeded' and resolved_at is not null and verification_required_at is null) then
+    raise exception 'Training or event checkout attempt was not resolved';
+  end if;
+  if (select status from public.payment_checkout_attempts where id=v_late_attempt) <> 'verification_required' then
+    raise exception 'Late provider payment attempt should remain unresolved for explicit owner handling';
+  end if;
   if (select count(*) from public.audit_events
       where action='payment.checkout_verified_and_allocated'
         and entity_type='payment_checkout_attempt'
         and entity_id in (v_training_attempt,v_event_attempt)) <> 2 then
     raise exception 'Owner checkout allocation audit records are missing';
   end if;
-  reset role;
 end;
 $$;
 select 'CBBS owner verified checkout allocation tests passed' as result;
