@@ -85,6 +85,12 @@ begin
   exception when sqlstate '42501' then null;
   end;
 
+  begin
+    perform public.cbbs_owner_resolve_late_checkout(v_late_attempt);
+    raise exception 'Non-owner unexpectedly resolved a late checkout';
+  exception when sqlstate '42501' then null;
+  end;
+
   perform set_config('request.jwt.claim.sub',v_owner::text,true);
   v_allocation := public.cbbs_owner_allocate_verified_checkout(v_training_attempt,250);
   v_allocation := public.cbbs_owner_allocate_verified_checkout(v_event_attempt,400);
@@ -94,6 +100,7 @@ begin
     raise exception 'Late provider payment was incorrectly accepted as timely';
   exception when check_violation then null;
   end;
+  perform public.cbbs_owner_resolve_late_checkout(v_late_attempt);
   reset role;
 
   -- Verify persisted outcomes as the migration/test administrator. Browser
@@ -106,8 +113,17 @@ begin
      or not exists(select 1 from public.payment_checkout_attempts where id=v_event_attempt and status='succeeded' and resolved_at is not null and verification_required_at is null) then
     raise exception 'Training or event checkout attempt was not resolved';
   end if;
-  if (select status from public.payment_checkout_attempts where id=v_late_attempt) <> 'verification_required' then
-    raise exception 'Late provider payment attempt should remain unresolved for explicit owner handling';
+  if (select status from public.payment_checkout_attempts where id=v_late_attempt) <> 'succeeded'
+     or (select resolved_at from public.payment_checkout_attempts where id=v_late_attempt) is null
+     or (select verification_required_at from public.payment_checkout_attempts where id=v_late_attempt) is not null then
+    raise exception 'Late successful provider attempt was not closed by the owner resolution path';
+  end if;
+  if exists(select 1 from public.payment_allocations where payment_transaction_id=v_late_payment) then
+    raise exception 'Late provider payment must never be allocated to satisfy the original deadline';
+  end if;
+  if (select count(*) from public.audit_events where action='payment.checkout_late_success_resolved' and entity_id=v_late_attempt) <> 1
+     or (select count(*) from public.notification_outbox where idempotency_key='late-checkout-owner-review:' || v_late_attempt::text) <> 1 then
+    raise exception 'Late checkout resolution audit or owner alert is missing';
   end if;
   if (select count(*) from public.audit_events
       where action='payment.checkout_verified_and_allocated'
