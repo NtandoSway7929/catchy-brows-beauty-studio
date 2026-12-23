@@ -60,12 +60,19 @@ reset role;
 set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
 set role authenticated;
 do $$
+declare
+  visible_count integer;
+  current_uid uuid;
 begin
+  current_uid := auth.uid();
   if not app_private.is_owner() then
-    raise exception 'owner role did not resolve';
+    raise exception 'owner role did not resolve; auth.uid=% current_user=%', current_uid, current_user;
   end if;
-  if (select count(*) from public.user_roles) <> 1 then
-    raise exception 'owner cannot read owner role record';
+  select count(*) into visible_count from public.user_roles;
+  if visible_count <> 1 then
+    raise exception
+      'owner cannot read expected owner role record; visible_count=% auth.uid=% current_user=%',
+      visible_count, current_uid, current_user;
   end if;
 end;
 $$;
