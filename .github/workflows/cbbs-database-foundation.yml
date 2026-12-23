@@ -66,8 +66,6 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_allocated_ledger_immutability_tests.sql
       - name: Verify cancelled parent allocation rejection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_cancelled_parent_allocation_tests.sql
-      - name: Verify payment allocation and deadline concurrency
-        run: bash supabase/tests/database/phase2_payment_deadline_concurrency.sh
       - name: Verify seven-day deadline cancellation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_deadline_tests.sql
       - name: Verify owner confirmation and training capacity
@@ -76,3 +74,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_decline_tests.sql
       - name: Verify owner completion transitions
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_completion_tests.sql
+      - name: Verify payment allocation and deadline concurrency
+        run: bash supabase/tests/database/phase2_payment_deadline_concurrency.sh
