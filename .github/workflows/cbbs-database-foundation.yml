@@ -70,6 +70,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_allocation_tests.sql
       - name: Verify provider event inbox idempotency and verification gates
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_provider_event_inbox_tests.sql
+      - name: Verify provider payment reconciliation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_provider_reconciliation_tests.sql
       - name: Verify allocated ledger evidence immutability
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_allocated_ledger_immutability_tests.sql
       - name: Verify cancelled parent allocation rejection
