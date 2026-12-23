@@ -1,0 +1,72 @@
+-- Execute after the foundation migration and assertion script as postgres.
+insert into public.service_categories (slug, name, is_published)
+values ('ci-public-category', 'CI public category', true);
+
+insert into auth.users (id, email) values
+  ('10000000-0000-4000-8000-000000000001', 'owner@example.invalid'),
+  ('20000000-0000-4000-8000-000000000002', 'customer@example.invalid');
+
+insert into public.user_roles (user_id, role)
+values ('10000000-0000-4000-8000-000000000001', 'owner');
+
+-- Anonymous visitors can read only published catalogue categories.
+set role anon;
+do $$
+declare visible_count integer;
+begin
+  select count(*) into visible_count from public.service_categories;
+  if visible_count <> 1 then
+    raise exception 'anon should see exactly one published category; saw %', visible_count;
+  end if;
+end;
+$$;
+reset role;
+
+-- An authenticated user without the owner role must not read business records.
+set request.jwt.claim.sub = '20000000-0000-4000-8000-000000000002';
+set role authenticated;
+do $$
+begin
+  if app_private.is_owner() then
+    raise exception 'non-owner unexpectedly resolves as owner';
+  end if;
+  if exists (select 1 from public.user_roles) then
+    raise exception 'non-owner can read user_roles';
+  end if;
+  if exists (select 1 from public.customers) then
+    raise exception 'non-owner can read customers';
+  end if;
+
+  -- Authenticated users must not be able to grant themselves the owner role.
+  begin
+    insert into public.user_roles (user_id, role)
+    values (auth.uid(), 'owner');
+    raise exception 'non-owner unexpectedly inserted an owner role';
+  exception
+    when insufficient_privilege then null;
+  end;
+
+  if exists (
+    select 1 from public.user_roles
+    where user_id = auth.uid() and role = 'owner'
+  ) then
+    raise exception 'non-owner self-elevation persisted';
+  end if;
+end;
+$$;
+reset role;
+
+-- The verified owner can pass the owner predicate and read protected records.
+set request.jwt.claim.sub = '10000000-0000-4000-8000-000000000001';
+set role authenticated;
+do $$
+begin
+  if not app_private.is_owner() then
+    raise exception 'owner role did not resolve';
+  end if;
+  if (select count(*) from public.user_roles) <> 1 then
+    raise exception 'owner cannot read owner role record';
+  end if;
+end;
+$$;
+reset role;
