@@ -28,7 +28,8 @@ declare
     'public.cbbs_owner_create_training_programme(text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)',
     'public.cbbs_owner_update_training_programme(uuid,text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)',
     'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
-    'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'
+    'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
+    'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -222,7 +223,8 @@ begin
          'public.cbbs_owner_create_training_programme(text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)'::regprocedure,
          'public.cbbs_owner_update_training_programme(uuid,text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)'::regprocedure,
          'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
-         'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure
+         'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
+         'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
