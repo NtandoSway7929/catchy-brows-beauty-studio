@@ -97,6 +97,71 @@ begin
     raise exception 'Missing payment transaction was not queued for retry';
   end if;
 
+  -- A verified provider failure must close its linked checkout hold without allocation.
+  declare
+    failure_customer uuid;
+    failure_programme uuid;
+    failure_session uuid;
+    failure_enrolment uuid;
+    failure_obligation uuid;
+    failure_payment uuid;
+    failure_attempt uuid;
+    failure_event uuid;
+  begin
+    insert into public.customers(full_name,email)
+    values('CI Provider Failure Customer','ci-provider-failure@example.invalid')
+    returning id into failure_customer;
+
+    insert into public.training_programmes(slug,name)
+    values('ci-provider-failure-recon','CI provider failure reconciliation')
+    returning id into failure_programme;
+
+    insert into public.training_sessions(programme_id,scheduled_date,starts_at,ends_at,capacity)
+    values(failure_programme,current_date+35,
+      ((current_date+35)::timestamp at time zone 'Africa/Johannesburg'),
+      (((current_date+35)::timestamp+interval '4 hours') at time zone 'Africa/Johannesburg'),5)
+    returning id into failure_session;
+
+    insert into public.training_enrolments(session_id,customer_id,status,payment_deadline_at)
+    values(failure_session,failure_customer,'confirmed',now()-interval '1 hour')
+    returning id into failure_enrolment;
+
+    insert into public.payment_obligations(training_enrolment_id,obligation_type,description,required_amount)
+    values(failure_enrolment,'training','Provider failure test',90)
+    returning id into failure_obligation;
+
+    insert into public.payment_transactions(method,provider_name,provider_transaction_reference,amount,currency,status)
+    values('yoco','yoco','CI-YOCO-VERIFIED-FAIL-001',90,'ZAR','pending')
+    returning id into failure_payment;
+
+    insert into public.payment_checkout_attempts(
+      payment_obligation_id,payment_transaction_id,provider_name,attempt_reference,
+      amount,currency,status,initiated_at,verification_required_at
+    ) values (
+      failure_obligation,failure_payment,'yoco','CI-YOCO-VERIFIED-FAIL-ATTEMPT',
+      90,'ZAR','verification_required',now()-interval '2 hours',now()-interval '1 hour'
+    ) returning id into failure_attempt;
+
+    insert into public.payment_provider_events(
+      provider_name,provider_event_key,provider_transaction_reference,event_type,
+      payload_sha256,verification_status,signature_verified_at,provider_confirmed_at,
+      verified_provider_amount,verified_provider_currency,verified_provider_status
+    ) values (
+      'yoco','ci-yoco-verified-failure-001','CI-YOCO-VERIFIED-FAIL-001',
+      'payment.failed',repeat('e',64),'verified',now(),now(),
+      90,'ZAR','failed'
+    ) returning id into failure_event;
+
+    result := public.reconcile_verified_payment_provider_event(failure_event);
+    if result <> 'processed'
+       or (select status from public.payment_transactions where id=failure_payment) <> 'failed'
+       or (select status from public.payment_checkout_attempts where id=failure_attempt) <> 'failed'
+       or (select resolved_at from public.payment_checkout_attempts where id=failure_attempt) is null
+       or (select verification_required_at from public.payment_checkout_attempts where id=failure_attempt) is not null then
+      raise exception 'Verified provider failure did not safely close its checkout attempt';
+    end if;
+  end;
+
   if has_function_privilege('anon',
        'public.reconcile_verified_payment_provider_event(uuid)', 'execute')
      or has_function_privilege('authenticated',
