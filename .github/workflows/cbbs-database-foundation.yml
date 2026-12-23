@@ -58,6 +58,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_foundation_assertions.sql
       - name: Verify schema and function privilege boundaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_privilege_boundary_tests.sql
+      - name: Verify owner direct-DML boundaries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_direct_dml_boundary_tests.sql
       - name: Verify public and owner access policies
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_rls_access_tests.sql
       - name: Verify payment allocation integrity
