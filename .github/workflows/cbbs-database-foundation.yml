@@ -82,6 +82,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_deadline_tests.sql
       - name: Verify payment deadline verification holds
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_deadline_verification_hold_tests.sql
+      - name: Verify owner allocation of verified checkout payments
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_verified_checkout_allocation_tests.sql
       - name: Verify owner confirmation and training capacity
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_confirmation_tests.sql
       - name: Verify owner decline operations
