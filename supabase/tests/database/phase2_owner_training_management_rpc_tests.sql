@@ -48,12 +48,15 @@ begin
   v_session := public.cbbs_owner_create_training_session(
     v_programme,'March practical',current_date+45,v_start,v_end,3,null,'scheduled'
   );
+  reset role;
   insert into public.training_enrolments(session_id,customer_id,seats_requested,status,confirmed_at)
   values(v_session,v_customer,2,'confirmed',clock_timestamp())
   returning id into v_enrolment;
   insert into public.calendar_allocations(training_enrolment_id,starts_at,ends_at,units)
   values(v_enrolment,v_start,v_end,2);
 
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
   begin
     perform public.cbbs_owner_update_training_session(
       v_session,'March practical',current_date+45,v_start,v_end,1,null,'scheduled'
