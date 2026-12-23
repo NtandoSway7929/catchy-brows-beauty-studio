@@ -95,6 +95,8 @@ wait_for_activity "cbbs-event-allocation-wins" "state = 'active' and query ilike
 PGAPPNAME=cbbs-event-worker-after-allocation psql -X -v ON_ERROR_STOP=1 -Atqc \
   "select public.process_expired_payment_deadlines(100)" >/tmp/cbbs-event-worker-after-allocation.log
 
+wait "$allocation_pid"
+
 psql -X -v ON_ERROR_STOP=1 -Atqc "
   select status::text = 'confirmed'
     and exists (
@@ -112,7 +114,6 @@ psql -X -v ON_ERROR_STOP=1 -Atqc "
   exit 1
 }
 
-wait "$allocation_pid"
 
 # Ordering 2: the deadline worker locks and cancels the event booking first.
 # The allocation session must visibly wait on that row, then be rejected after
