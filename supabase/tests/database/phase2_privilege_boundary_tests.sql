@@ -21,7 +21,10 @@ declare
     'public.cbbs_owner_confirm_training_enrolment(uuid)',
     'public.cbbs_owner_decline_appointment(uuid,text)',
     'public.cbbs_owner_decline_training_enrolment(uuid,text)',
-    'public.cbbs_owner_complete_booking(text,uuid)'
+    'public.cbbs_owner_complete_booking(text,uuid)',
+    'public.cbbs_owner_create_calendar_block(text,text,timestamp with time zone,timestamp with time zone)',
+    'public.cbbs_owner_update_calendar_block(uuid,text,text,timestamp with time zone,timestamp with time zone,boolean)',
+    'public.cbbs_owner_delete_calendar_block(uuid)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -208,7 +211,10 @@ begin
          'public.cbbs_owner_confirm_training_enrolment(uuid)'::regprocedure,
          'public.cbbs_owner_decline_appointment(uuid,text)'::regprocedure,
          'public.cbbs_owner_decline_training_enrolment(uuid,text)'::regprocedure,
-         'public.cbbs_owner_complete_booking(text,uuid)'::regprocedure
+         'public.cbbs_owner_complete_booking(text,uuid)'::regprocedure,
+         'public.cbbs_owner_create_calendar_block(text,text,timestamp with time zone,timestamp with time zone)'::regprocedure,
+         'public.cbbs_owner_update_calendar_block(uuid,text,text,timestamp with time zone,timestamp with time zone,boolean)'::regprocedure,
+         'public.cbbs_owner_delete_calendar_block(uuid)'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
