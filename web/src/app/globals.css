@@ -992,3 +992,8 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 }
 .information-page .policy-contents a,
 .information-page .text-link { color: var(--purple-dark); }
+
+
+/* Hero background: neutralise the purple wash without changing hero photography. */
+.hero-story .hero { background: #fff; }
+.hero-story .hero::before { background: none; }
