@@ -1,0 +1,45 @@
+1:"$Sreact.fragment"
+2:"/catchy-brows-beauty-studio/_next/static/chunks/2_348l2g51mna.js"
+3:"/catchy-brows-beauty-studio/_next/static/chunks/395ak7klom3-v.js"
+4:I[16256,["$2","$3"],"Header"]
+5:I[39756,["$2","$3"],"default"]
+6:I[37457,["$2","$3"],"default"]
+7:"/catchy-brows-beauty-studio/_next/static/chunks/1z4ppjjigiqtq.js"
+8:I[22016,["$2","$3","$7"],""]
+9:I[16256,["$2","$3"],"EnquiryDialog"]
+14:"ViewportBoundary"
+15:I[97367,["$2","$3"],"$14"]
+16:"MetadataBoundary"
+17:I[97367,["$2","$3"],"$16"]
+18:"$Sreact.suspense"
+:HL["/catchy-brows-beauty-studio/_next/static/chunks/264t5yu5_0smx.css","style"]
+b:X
+e:X
+e:C
+f:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","section",null,{"className":"section content-page studio-page","children":[["$","header",null,{"className":"studio-page-heading","children":[["$","p",null,{"className":"eyebrow","children":"Beauty for your occasion"}],["$","h1",null,{"children":"Event beauty"}],["$","p",null,{"className":"page-intro","children":"Plan beauty services for a celebration or group. Share your date, location and requirements for an owner-prepared quote."}]]}],false,false,false,false,"$L10",false,false,false]}],["$L11"],"$L12"]}],"p":"$@13","v":null,"s":"$b"}}]]
+c:[["children",{"s":{"n":"section","t":"d","k":"events","s":["account","fonts","information","services"]},"h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}]}]]}],"p":"$@d","v":"$e","s":"$b"},"c":"$Qf"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/catchy-brows-beauty-studio/_next/static/chunks/264t5yu5_0smx.css","precedence":"next"}],["$","script","script-0",{"src":"/catchy-brows-beauty-studio/_next/static/chunks/2_348l2g51mna.js","async":true}],["$","script","script-1",{"src":"/catchy-brows-beauty-studio/_next/static/chunks/395ak7klom3-v.js","async":true}]],["$","html",null,{"lang":"en-ZA","className":"E3Zdca_variable Enia1G_variable","children":["$","body",null,{"children":[["$","a",null,{"className":"skip-link","href":"#main","children":"Skip to content"}],["$","$L4",null,{}],["$","main",null,{"id":"main","children":["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}],["$","footer",null,{"className":"site-footer","children":[["$","div",null,{"className":"footer-grid","children":[["$","div",null,{"children":[["$","p",null,{"className":"footer-name","children":["Catchy Brows ",["$","em",null,{"children":"Beauty Studio"}]]}],["$","p",null,{"children":"Matsulu, Mpumalanga"}],["$","p",null,{"className":"footer-slogan","children":"The earliest bird catches the best eyebrows."}]]}],["$","div",null,{"children":[["$","h2",null,{"children":"Studio"}],["$","$L8",null,{"href":"/about","children":"About"}],["$","$L8",null,{"href":"/services","children":"Services"}],["$","$L8",null,{"href":"/gallery","children":"Gallery"}],["$","$L8",null,{"href":"/training","children":"Training"}],["$","$L8",null,{"href":"/events","children":"Events"}],["$","$L8",null,{"href":"/contact","children":"Contact"}]]}],["$","div",null,{"children":[["$","h2",null,{"children":"Information"}],["$","$L8",null,{"href":"/information/privacy","children":"Privacy Policy"}],["$","$L8",null,{"href":"/information/terms","children":"Terms & Conditions"}],["$","$L8",null,{"href":"/information/cancellations","children":"Cancellation & Refund Policy"}],["$","$L8",null,{"href":"/faq","children":"FAQs"}],["$","$L8",null,{"href":"/hygiene","children":"Hygiene & customer care"}]]}],["$","div",null,{"children":[["$","h2",null,{"children":"Accounts & rewards"}],["$","$L8",null,{"href":"/account","children":"My account"}],["$","$L8",null,{"href":"/information/loyalty","children":"Loyalty programme"}],["$","$L8",null,{"href":"/information/promotions","children":"Promotions"}],["$","h2",null,{"className":"social-title","children":"Social media"}],["$","p",null,{"children":["Instagram ",["$","span",null,{"children":"Coming soon"}]]}],["$","p",null,{"children":["Facebook ",["$","span",null,{"children":"Coming soon"}]]}],["$","p",null,{"children":["TikTok ",["$","span",null,{"children":"Coming soon"}]]}]]}]]}],["$","div",null,{"className":"footer-bottom","children":[["$","span",null,{"children":"© Catchy Brows Beauty Studio"}],["$","span",null,{"children":["Website by ",["$","a",null,{"href":"https://swayphics.co.za","children":"Swayphics"}]]}],["$","$L8",null,{"href":"/#home","children":"Back to top"}]]}]]}],["$","$L9",null,{"whatsapp":"","email":""}]]}]}]]}],"p":"$@a","v":null,"s":"$b"},"c":"$Qc"},"h":{"r":["$","$1","h",{"children":[null,["$","$L15",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L17",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$18",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Event beauty | Catchy Brows Beauty Studio"}],["$","meta","1",{"name":"description","content":"Plan beauty services for a celebration or group. Share your date, location and requirements for an owner-prepared quote."}],["$","meta","2",{"property":"og:title","content":"Catchy Brows Beauty Studio"}],["$","meta","3",{"property":"og:description","content":"Beauty services in Matsulu, Mpumalanga."}],"$L19","$L1a","$L1b","$L1c","$L1d","$L1e","$L1f","$L20","$L21"]}]}],null]}],"$L22"]}],"p":"$@23","v":null,"s":"$b"}},"u":"$@24","b":"kToOIybTa0TFcy0FMe6te"}
+25:I[7590,["$2","$3","$7"],"RequestForm"]
+26:I[97367,["$2","$3"],"OutletBoundary"]
+28:I[27201,["$2","$3"],"IconMark"]
+10:["$","div",null,{"children":["$","$L25",null,{"kind":"event","whatsapp":"","email":""}]}]
+11:["$","script","script-0",{"src":"/catchy-brows-beauty-studio/_next/static/chunks/1z4ppjjigiqtq.js","async":true}]
+12:["$","$L26",null,{"children":["$","$18",null,{"name":"Next.MetadataOutlet","children":"$@27"}]}]
+19:["$","meta","4",{"property":"og:image","content":"https://ntandosway7929.github.io/catchy-brows-beauty-studio/catchy-brows-beauty-studio/beauty/20694109.jpg"}]
+1a:["$","meta","5",{"property":"og:image:alt","content":"Editorial nail photography"}]
+1b:["$","meta","6",{"name":"twitter:card","content":"summary_large_image"}]
+1c:["$","meta","7",{"name":"twitter:title","content":"Catchy Brows Beauty Studio"}]
+1d:["$","meta","8",{"name":"twitter:description","content":"Beauty services in Matsulu, Mpumalanga."}]
+1e:["$","meta","9",{"name":"twitter:image","content":"https://ntandosway7929.github.io/catchy-brows-beauty-studio/catchy-brows-beauty-studio/beauty/20694109.jpg"}]
+1f:["$","meta","10",{"name":"twitter:image:alt","content":"Editorial nail photography"}]
+20:["$","link","11",{"rel":"icon","href":"/catchy-brows-beauty-studio/favicon.ico?favicon.3q6pnn7cc4fte.ico","sizes":"256x256","type":"image/x-icon"}]
+21:["$","$L28","12",{}]
+22:["$","meta",null,{"name":"next-size-adjust","content":""}]
+b:300
+27:null
+24:true
+b:C
+d:"$undefined"
+a:"$undefined"
+23:"$undefined"
+13:"$undefined"

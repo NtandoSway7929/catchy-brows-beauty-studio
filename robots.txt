@@ -1,0 +1,4 @@
+User-Agent: *
+Allow: /
+
+Sitemap: https://ntandosway7929.github.io/catchy-brows-beauty-studio/sitemap.xml
