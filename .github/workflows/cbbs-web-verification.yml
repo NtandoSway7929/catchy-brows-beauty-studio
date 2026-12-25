@@ -1,6 +1,12 @@
 name: CBBS website verification
 
 on:
+  push:
+    branches:
+      - reconcile/phase-2-on-current-main-20261223
+    paths:
+      - "web/**"
+      - ".github/workflows/cbbs-web-verification.yml"
   pull_request:
     branches:
       - main
