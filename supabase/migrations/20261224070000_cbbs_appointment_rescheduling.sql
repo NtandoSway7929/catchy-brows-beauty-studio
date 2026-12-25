@@ -10,7 +10,7 @@ create table public.appointment_reschedule_requests (
   proposed_end_at timestamptz not null,
   customer_message text,
   status text not null default 'pending'
-    check (status in ('pending','approved','declined','withdrawn')),
+    check (status in ('pending','approved','declined')),
   owner_response text,
   reviewed_by uuid references auth.users(id) on delete set null,
   reviewed_at timestamptz,
@@ -56,8 +56,8 @@ begin
   end if;
   if p_proposed_start_at is null or p_proposed_end_at is null
      or p_proposed_end_at <= p_proposed_start_at
-     or p_proposed_start_at <= clock_timestamp() then
-    raise exception using errcode = '22023', message = 'A valid future proposed appointment interval is required';
+     or p_proposed_start_at < clock_timestamp() + interval '1 day' then
+    raise exception using errcode = '22023', message = 'A valid proposed appointment interval at least one day ahead is required';
   end if;
   if length(coalesce(p_customer_message,'')) > 1000 then
     raise exception using errcode = '22023', message = 'Customer message must not exceed 1000 characters';
@@ -131,7 +131,7 @@ begin
   if not app_private.is_owner() then
     raise exception using errcode = '42501', message = 'Owner access required';
   end if;
-  if p_decision not in ('approved','declined') then
+  if p_decision is null or p_decision not in ('approved','declined') then
     raise exception using errcode = '22023', message = 'Decision must be approved or declined';
   end if;
   if length(coalesce(p_owner_response,'')) > 1000 then
@@ -158,6 +158,9 @@ begin
   end if;
 
   if p_decision = 'approved' then
+    if v_request.proposed_start_at <= clock_timestamp() then
+      raise exception using errcode = '22023', message = 'Proposed appointment time has passed; decline the request and ask the customer to submit a new time';
+    end if;
     select * into v_allocation
     from public.calendar_allocations
     where appointment_id = v_appointment.id and status = 'reserved'
