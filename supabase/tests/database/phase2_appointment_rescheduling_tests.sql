@@ -11,7 +11,6 @@ declare
   category_id uuid;
   appointment_id uuid;
   request_id uuid;
-  other_appointment_id uuid;
   start_at timestamptz := (current_date + 15)::timestamp at time zone 'Africa/Johannesburg' + interval '10 hours';
   end_at timestamptz;
   proposed_start timestamptz;
@@ -46,9 +45,9 @@ begin
   );
   reset role;
 
-  if (select requested_start_at from public.appointments where id=appointment_id) <> start_at
-     or not exists(select 1 from public.calendar_allocations
-       where appointment_id=appointment_id and status='reserved' and starts_at=start_at and ends_at=end_at) then
+  if (select a.requested_start_at from public.appointments a where a.id=appointment_id) <> start_at
+     or not exists(select 1 from public.calendar_allocations ca
+       where ca.appointment_id=appointment_id and ca.status='reserved' and ca.starts_at=start_at and ca.ends_at=end_at) then
     raise exception 'Customer request changed the original appointment reservation';
   end if;
 
@@ -70,10 +69,10 @@ begin
   perform public.cbbs_owner_review_appointment_reschedule(request_id,'approved','Approved');
   reset role;
 
-  if (select requested_start_at from public.appointments where id=appointment_id) <> proposed_start
-     or not exists(select 1 from public.calendar_allocations
-       where appointment_id=appointment_id and status='reserved'
-         and starts_at=proposed_start and ends_at=proposed_start + interval '1 hour') then
+  if (select a.requested_start_at from public.appointments a where a.id=appointment_id) <> proposed_start
+     or not exists(select 1 from public.calendar_allocations ca
+       where ca.appointment_id=appointment_id and ca.status='reserved'
+         and ca.starts_at=proposed_start and ca.ends_at=proposed_start + interval '1 hour') then
     raise exception 'Owner approval did not atomically move appointment and reservation';
   end if;
   if (select status from public.appointment_reschedule_requests where id=request_id) <> 'approved' then
