@@ -1,0 +1,276 @@
+-- Effective schema and function privilege regression checks.
+-- Run as postgres after all CBBS migrations have been applied.
+
+do $$
+declare
+  v_function text;
+  v_object record;
+  v_internal_functions text[] := array[
+    'app_private.set_updated_at()',
+    'app_private.prevent_audit_mutation()',
+    'app_private.enforce_payment_allocation_limits()',
+    'app_private.prevent_payment_allocation_mutation()',
+    'app_private.protect_allocated_payment_transaction()',
+    'app_private.protect_allocated_payment_obligation()',
+    'app_private.cbbs_final_payment_deadline(date)',
+    'app_private.lock_calendar_interval(timestamp with time zone,timestamp with time zone)',
+    'public.rls_auto_enable()'
+  ];
+  v_owner_rpcs text[] := array[
+    'public.cbbs_owner_confirm_appointment(uuid)',
+    'public.cbbs_owner_confirm_training_enrolment(uuid)',
+    'public.cbbs_owner_decline_appointment(uuid,text)',
+    'public.cbbs_owner_decline_training_enrolment(uuid,text)',
+    'public.cbbs_owner_complete_booking(text,uuid)',
+    'public.cbbs_owner_create_calendar_block(text,text,timestamp with time zone,timestamp with time zone)',
+    'public.cbbs_owner_update_calendar_block(uuid,text,text,timestamp with time zone,timestamp with time zone,boolean)',
+    'public.cbbs_owner_delete_calendar_block(uuid)',
+    'public.cbbs_owner_create_training_programme(text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)',
+    'public.cbbs_owner_update_training_programme(uuid,text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)',
+    'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
+    'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
+    'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)',
+    'public.cbbs_owner_resolve_late_checkout(uuid)',
+    'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)',
+    'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'
+  ];
+begin
+  -- Verify default function ACLs for the migration owner, not just the
+  -- functions that happen to exist in this migration today.
+  execute 'create function public.__cbbs_default_acl_probe() returns integer language sql as ''select 1''';
+  execute 'create function app_private.__cbbs_default_acl_probe() returns integer language sql as ''select 1''';
+
+  if has_function_privilege('anon', 'public.__cbbs_default_acl_probe()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.__cbbs_default_acl_probe()', 'EXECUTE') then
+    raise exception 'Future public functions must not inherit API/PUBLIC EXECUTE';
+  end if;
+  if has_function_privilege('anon', 'app_private.__cbbs_default_acl_probe()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'app_private.__cbbs_default_acl_probe()', 'EXECUTE') then
+    raise exception 'Future app_private functions must not inherit API/PUBLIC EXECUTE';
+  end if;
+
+  drop function public.__cbbs_default_acl_probe();
+  drop function app_private.__cbbs_default_acl_probe();
+
+  if has_schema_privilege('anon', 'app_private', 'USAGE') then
+    raise exception 'anon must not have USAGE on app_private';
+  end if;
+  if has_schema_privilege('authenticated', 'app_private', 'USAGE') is not true then
+    raise exception 'authenticated must have USAGE on app_private for RLS owner checks';
+  end if;
+  if has_schema_privilege('anon', 'app_private', 'CREATE')
+     or has_schema_privilege('authenticated', 'app_private', 'CREATE') then
+    raise exception 'API roles must not be able to create objects in app_private';
+  end if;
+
+  if has_schema_privilege('anon', 'public', 'CREATE')
+     or has_schema_privilege('authenticated', 'public', 'CREATE') then
+    raise exception 'API roles must not be able to create objects in public';
+  end if;
+
+  -- Every exposed base table must enable RLS, including tables added by
+  -- future migrations. The current allowlist alone would miss a new table.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p')
+  loop
+    if not (select relrowsecurity from pg_class where oid = v_object.oid) then
+      raise exception 'Public table % does not have row-level security enabled', v_object.object_name;
+    end if;
+  end loop;
+
+  -- PostgreSQL views execute with the view owner's permissions by default.
+  -- Any exposed public view must opt into invoker permissions so base-table
+  -- RLS remains effective for the calling API role.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name,
+      c.reloptions
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'v'
+  loop
+    if not coalesce(v_object.reloptions @> array['security_invoker=true'], false) then
+      raise exception 'Public view % must use security_invoker=true', v_object.object_name;
+    end if;
+  end loop;
+
+  -- Anonymous access is read-only across the entire application schema.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+  loop
+    if has_table_privilege('anon', v_object.oid, 'INSERT')
+       or has_table_privilege('anon', v_object.oid, 'UPDATE')
+       or has_table_privilege('anon', v_object.oid, 'DELETE')
+       or has_table_privilege('anon', v_object.oid, 'TRUNCATE')
+       or has_table_privilege('anon', v_object.oid, 'REFERENCES')
+       or has_table_privilege('anon', v_object.oid, 'TRIGGER') then
+      raise exception 'anon has unexpected write/DDL-related privilege on %', v_object.object_name;
+    end if;
+  end loop;
+
+  -- Anonymous users may read only the deliberately public service catalogue.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind in ('r', 'p', 'v', 'm', 'f')
+      and c.relname not in (
+        'service_categories','services','service_price_versions',
+        'service_addons','service_addon_price_versions'
+      )
+  loop
+    if has_table_privilege('anon', v_object.oid, 'SELECT') then
+      raise exception 'anon has unexpected SELECT privilege on non-public table/view %', v_object.object_name;
+    end if;
+  end loop;
+
+  -- API roles must not consume or alter internal identity sequences directly.
+  for v_object in
+    select c.oid, format('%I.%I', n.nspname, c.relname) as object_name
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = 'public' and c.relkind = 'S'
+  loop
+    if has_sequence_privilege('anon', v_object.oid, 'USAGE')
+       or has_sequence_privilege('anon', v_object.oid, 'SELECT')
+       or has_sequence_privilege('anon', v_object.oid, 'UPDATE')
+       or has_sequence_privilege('authenticated', v_object.oid, 'USAGE')
+       or has_sequence_privilege('authenticated', v_object.oid, 'SELECT')
+       or has_sequence_privilege('authenticated', v_object.oid, 'UPDATE') then
+      raise exception 'API role has unexpected direct sequence privilege on %', v_object.object_name;
+    end if;
+  end loop;
+
+  if has_function_privilege('anon', 'app_private.is_owner()', 'EXECUTE') then
+    raise exception 'anon must not execute app_private.is_owner()';
+  end if;
+
+  -- SECURITY DEFINER routines must pin name resolution to pg_catalog.
+  for v_object in
+    select p.oid, format('%I.%I(%s)', n.nspname, p.proname,
+      pg_get_function_identity_arguments(p.oid)) as function_name,
+      p.proconfig
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app_private')
+      and p.prosecdef
+  loop
+    if not coalesce(v_object.proconfig @> array['search_path=pg_catalog'], false) then
+      raise exception 'SECURITY DEFINER function % does not pin search_path to pg_catalog', v_object.function_name;
+    end if;
+  end loop;
+  if has_function_privilege('authenticated', 'app_private.is_owner()', 'EXECUTE') is not true then
+    raise exception 'authenticated must execute app_private.is_owner() for RLS';
+  end if;
+
+  -- No SECURITY DEFINER routine may inherit broad API execution through
+  -- PostgreSQL's default PUBLIC EXECUTE grant. This catches future functions
+  -- even when their names are not added to the explicit internal-function list.
+  for v_object in
+    select p.oid, format('%I.%I(%s)', n.nspname, p.proname,
+      pg_get_function_identity_arguments(p.oid)) as function_name
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app_private')
+      and p.prosecdef
+  loop
+    if has_function_privilege('anon', v_object.oid, 'EXECUTE') then
+      raise exception 'SECURITY DEFINER function % is executable by anon (including inherited PUBLIC grants)',
+        v_object.function_name;
+    end if;
+  end loop;
+
+  foreach v_function in array v_internal_functions loop
+    if has_function_privilege('anon', v_function, 'EXECUTE')
+       or has_function_privilege('authenticated', v_function, 'EXECUTE') then
+      raise exception 'API role unexpectedly has EXECUTE on internal function %', v_function;
+    end if;
+  end loop;
+
+  foreach v_function in array v_owner_rpcs loop
+    if has_function_privilege('anon', v_function, 'EXECUTE') then
+      raise exception 'anon unexpectedly has EXECUTE on owner RPC %', v_function;
+    end if;
+    if has_function_privilege('authenticated', v_function, 'EXECUTE') is not true then
+      raise exception 'authenticated is missing EXECUTE on owner RPC %', v_function;
+    end if;
+  end loop;
+
+  -- Authenticated execution of SECURITY DEFINER functions is an explicit
+  -- allowlist: the owner predicate (needed by RLS) and the owner RPCs above.
+  -- New privileged functions must be deliberately reviewed and added here.
+  for v_object in
+    select p.oid, format('%I.%I(%s)', n.nspname, p.proname,
+      pg_get_function_identity_arguments(p.oid)) as function_name
+    from pg_proc p
+    join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'app_private')
+      and p.prosecdef
+  loop
+    if has_function_privilege('authenticated', v_object.oid, 'EXECUTE')
+       and v_object.oid <> 'app_private.is_owner()'::regprocedure
+       and v_object.oid <> all (array[
+         'public.cbbs_owner_confirm_appointment(uuid)'::regprocedure,
+         'public.cbbs_owner_confirm_training_enrolment(uuid)'::regprocedure,
+         'public.cbbs_owner_decline_appointment(uuid,text)'::regprocedure,
+         'public.cbbs_owner_decline_training_enrolment(uuid,text)'::regprocedure,
+         'public.cbbs_owner_complete_booking(text,uuid)'::regprocedure,
+         'public.cbbs_owner_create_calendar_block(text,text,timestamp with time zone,timestamp with time zone)'::regprocedure,
+         'public.cbbs_owner_update_calendar_block(uuid,text,text,timestamp with time zone,timestamp with time zone,boolean)'::regprocedure,
+         'public.cbbs_owner_delete_calendar_block(uuid)'::regprocedure,
+         'public.cbbs_owner_create_training_programme(text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)'::regprocedure,
+         'public.cbbs_owner_update_training_programme(uuid,text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)'::regprocedure,
+         'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
+         'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
+         'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)'::regprocedure,
+         'public.cbbs_owner_resolve_late_checkout(uuid)'::regprocedure,
+         'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)'::regprocedure,
+         'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'::regprocedure,
+         'public.cbbs_owner_link_verified_customer_account(uuid,uuid)'::regprocedure,
+         'public.cbbs_customer_list_appointments()'::regprocedure
+       ]) then
+      raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
+        v_object.function_name;
+    end if;
+  end loop;
+
+  if has_function_privilege('anon', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE') then
+    raise exception 'Notification worker functions must not be executable by API roles';
+  end if;
+  if has_function_privilege('service_role', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE') is not true
+     or has_function_privilege('service_role', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE') is not true then
+    raise exception 'service_role is missing notification worker function execution';
+  end if;
+
+  if has_function_privilege('anon', 'public.process_expired_payment_deadlines(integer)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.process_expired_payment_deadlines(integer)', 'EXECUTE') then
+    raise exception 'API role unexpectedly has EXECUTE on payment deadline worker';
+  end if;
+  if has_function_privilege('service_role', 'public.process_expired_payment_deadlines(integer)', 'EXECUTE') is not true then
+    raise exception 'service_role is missing EXECUTE on payment deadline worker';
+  end if;
+end;
+$$;
+
+-- The managed ensure_rls event trigger must still run after the migration
+-- revokes direct EXECUTE from API roles. Event-trigger invocation is performed
+-- by PostgreSQL's trigger manager, not as an ordinary API function call.
+do $cbbs_probe$
+begin
+  create table public.__cbbs_event_trigger_probe (id integer);
+  if not (select relrowsecurity from pg_class where oid = 'public.__cbbs_event_trigger_probe'::regclass) then
+    raise exception 'ensure_rls did not enable RLS after direct API EXECUTE was revoked';
+  end if;
+  drop table public.__cbbs_event_trigger_probe;
+end;
+$cbbs_probe$;
+
+select 'CBBS schema and function privilege boundary tests passed' as result;
