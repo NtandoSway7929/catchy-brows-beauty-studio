@@ -77,6 +77,9 @@ export function CustomerAccount() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
+  const [rescheduleStart, setRescheduleStart] = useState<Record<string, string>>({});
+  const [rescheduleMessage, setRescheduleMessage] = useState<Record<string, string>>({});
+  const [rescheduleBusy, setRescheduleBusy] = useState<string | null>(null);
 
   const refreshAppointments = useCallback(async (active: Session) => {
     const rows = await loadAppointments(active);
@@ -119,6 +122,38 @@ export function CustomerAccount() {
     finally { setBusy(false); }
   }
 
+  async function requestReschedule(item: Appointment) {
+    if (!session) return;
+    const startValue = rescheduleStart[item.appointment_id];
+    if (!startValue) { setError("Choose a proposed date and time first."); return; }
+    const proposedStart = new Date(startValue);
+    const existingStart = new Date(item.requested_start_at);
+    const existingEnd = new Date(item.requested_end_at);
+    const duration = existingEnd.getTime() - existingStart.getTime();
+    if (!Number.isFinite(proposedStart.getTime()) || duration <= 0) { setError("The proposed appointment time is invalid."); return; }
+    const proposedEnd = new Date(proposedStart.getTime() + duration);
+    setRescheduleBusy(item.appointment_id); setError(""); setMessage("");
+    try {
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_customer_request_appointment_reschedule`, {
+        method: "POST",
+        headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_appointment_id: item.appointment_id,
+          p_proposed_start_at: proposedStart.toISOString(),
+          p_proposed_end_at: proposedEnd.toISOString(),
+          p_customer_message: rescheduleMessage[item.appointment_id] || null,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.message || data.details || "The studio could not receive this reschedule request.");
+      await refreshAppointments(session);
+      setMessage("Your reschedule request has been sent. Your current appointment remains in place until the studio approves the change.");
+      setRescheduleStart(old => ({ ...old, [item.appointment_id]: "" }));
+      setRescheduleMessage(old => ({ ...old, [item.appointment_id]: "" }));
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not submit the reschedule request."); }
+    finally { setRescheduleBusy(null); }
+  }
+
   async function signOut() {
     setBusy(true); setError(""); setMessage("");
     try {
@@ -138,6 +173,13 @@ export function CustomerAccount() {
       {appointments.length ? <div className="account-appointments">{appointments.map(item => <article className="account-appointment" key={item.appointment_id}>
         <div><span className="account-status">{item.appointment_status.replaceAll("_", " ")}</span><h4>{formatDate(item.requested_start_at)}</h4><p>Ends {formatDate(item.requested_end_at)} · {item.location_type.replaceAll("_", " ")}</p></div>
         {item.reschedule_status && <div className="account-reschedule"><strong>Reschedule request: {item.reschedule_status}</strong>{item.proposed_start_at && <p>Requested time: {formatDate(item.proposed_start_at)}</p>}{item.owner_response && <p>Studio response: {item.owner_response}</p>}</div>}
+        {item.appointment_status === "confirmed" && item.reschedule_status !== "pending" && <div className="account-reschedule-form">
+          <strong>Request a different time</strong>
+          <label className="field-label">Proposed new start<input type="datetime-local" value={rescheduleStart[item.appointment_id] || ""} onChange={e => setRescheduleStart(old => ({ ...old, [item.appointment_id]: e.target.value }))} /></label>
+          <label className="field-label">Message to the studio (optional)<textarea rows={2} maxLength={1000} value={rescheduleMessage[item.appointment_id] || ""} onChange={e => setRescheduleMessage(old => ({ ...old, [item.appointment_id]: e.target.value }))} /></label>
+          <button className="outline-button" type="button" disabled={rescheduleBusy === item.appointment_id || !rescheduleStart[item.appointment_id]} onClick={() => requestReschedule(item)}>{rescheduleBusy === item.appointment_id ? "Sending…" : "Send reschedule request"}</button>
+          <p className="account-muted">Requests must be made at least 24 hours before the proposed time. The existing booking stays confirmed unless the studio approves your request. Appointment length is preserved.</p>
+        </div>}
       </article>)}</div> : <p className="account-muted">No appointments are currently linked to this account. If you already have a studio booking, contact CBBS and ask the owner to link your verified account to your customer record.</p>}
       <p className="account-muted">Appointment changes are reviewed by the studio. Your original booking remains in place until the studio approves a reschedule.</p>
     </section> : <section className="account-panel">
