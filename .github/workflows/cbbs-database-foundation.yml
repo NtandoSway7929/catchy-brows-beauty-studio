@@ -72,6 +72,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_appointment_rescheduling_tests.sql
       - name: Verify verified customer account linking and scoped appointment reads
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_customer_self_service_tests.sql
+      - name: Verify owner-only appointment reschedule review queue
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_reschedule_queue_tests.sql
       - name: Verify payment allocation integrity
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_allocation_tests.sql
       - name: Verify provider event inbox idempotency and verification gates
