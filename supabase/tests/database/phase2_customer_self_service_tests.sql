@@ -51,8 +51,8 @@ begin
   -- A signed-in customer can read only their own appointment rows through the RPC.
   perform set_config('request.jwt.claim.sub',customer_auth_id::text,true);
   set local role authenticated;
-  select count(*), min(appointment_id) into listed_count, listed_id
-  from public.cbbs_customer_list_appointments();
+  select count(*), (array_agg(rows.appointment_id))[1] into listed_count, listed_id
+  from public.cbbs_customer_list_appointments() as rows;
   if listed_count <> 1 or listed_id <> appointment_id then
     raise exception 'Customer appointment RPC returned another customer record or omitted the linked appointment';
   end if;
