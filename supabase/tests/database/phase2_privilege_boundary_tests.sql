@@ -230,7 +230,9 @@ begin
          'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)'::regprocedure,
          'public.cbbs_owner_resolve_late_checkout(uuid)'::regprocedure,
          'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)'::regprocedure,
-         'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'::regprocedure
+         'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'::regprocedure,
+         'public.cbbs_owner_link_verified_customer_account(uuid,uuid)'::regprocedure,
+         'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
