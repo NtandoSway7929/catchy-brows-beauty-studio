@@ -166,7 +166,7 @@ export function CustomerAccount() {
   if (!ready) return <div className="account-panel" aria-live="polite">Loading your account…</div>;
 
   return <div className="account-shell">
-    {!configured() && <div className="account-notice" role="status"><strong>Account setup is not complete.</strong><p>The studio's Supabase project URL and public key must be added to the GitHub Pages build configuration before customers can register or sign in. No private database key belongs in this website.</p></div>}
+    {!configured() && <div className="account-notice" role="status"><strong>Account setup is not complete.</strong><p>The studio&apos;s Supabase project URL and public key must be added to the GitHub Pages build configuration before customers can register or sign in. No private database key belongs in this website.</p></div>}
     {session ? <section className="account-panel">
       <div className="account-panel-heading"><div><p className="eyebrow">Customer account</p><h2>Welcome back</h2><p>{session.user?.email || email}</p></div><button className="outline-button" onClick={signOut} disabled={busy}>Sign out</button></div>
       <h3>Your appointments</h3>
