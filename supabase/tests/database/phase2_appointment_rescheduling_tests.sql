@@ -9,7 +9,7 @@ declare
   customer_id uuid;
   service_id uuid;
   category_id uuid;
-  appointment_id uuid;
+  v_appointment_id uuid;
   request_id uuid;
   start_at timestamptz := (current_date + 15)::timestamp at time zone 'Africa/Johannesburg' + interval '10 hours';
   end_at timestamptz;
@@ -30,24 +30,24 @@ begin
   values(category_id,'ci-reschedule-service','CI Reschedule Service') returning id into service_id;
 
   insert into public.appointments(customer_id,status,requested_start_at,requested_end_at)
-  values(customer_id,'requested',start_at,end_at) returning id into appointment_id;
+  values(customer_id,'requested',start_at,end_at) returning id into v_appointment_id;
   insert into public.appointment_items(appointment_id,service_id,service_name_snapshot,price_label_snapshot,minimum_amount_snapshot,maximum_amount_snapshot)
-  values(appointment_id,service_id,'CI Reschedule Service','R100',100,100);
+  values(v_appointment_id,service_id,'CI Reschedule Service','R100',100,100);
 
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
-  perform public.cbbs_owner_confirm_appointment(appointment_id);
+  perform public.cbbs_owner_confirm_appointment(v_appointment_id);
 
   -- The customer submits a request; the existing reservation must not move.
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',customer_auth_id::text,true);
   request_id := public.cbbs_customer_request_appointment_reschedule(
-    appointment_id, proposed_start, proposed_start + interval '1 hour','Please move my appointment.'
+    v_appointment_id, proposed_start, proposed_start + interval '1 hour','Please move my appointment.'
   );
   reset role;
 
-  if (select a.requested_start_at from public.appointments a where a.id=appointment_id) <> start_at
+  if (select a.requested_start_at from public.appointments a where a.id=v_appointment_id) <> start_at
      or not exists(select 1 from public.calendar_allocations ca
-       where ca.appointment_id=appointment_id and ca.status='reserved' and ca.starts_at=start_at and ca.ends_at=end_at) then
+       where ca.appointment_id=v_appointment_id and ca.status='reserved' and ca.starts_at=start_at and ca.ends_at=end_at) then
     raise exception 'Customer request changed the original appointment reservation';
   end if;
 
@@ -56,7 +56,7 @@ begin
   perform set_config('request.jwt.claim.sub',customer_auth_id::text,true);
   begin
     perform public.cbbs_customer_request_appointment_reschedule(
-      appointment_id, proposed_start + interval '4 hours', proposed_start + interval '5 hours',null
+      v_appointment_id, proposed_start + interval '4 hours', proposed_start + interval '5 hours',null
     );
     raise exception 'Duplicate pending request unexpectedly succeeded';
   exception when unique_violation then null;
