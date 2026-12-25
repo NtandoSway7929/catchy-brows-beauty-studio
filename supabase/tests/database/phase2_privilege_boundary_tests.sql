@@ -32,7 +32,8 @@ declare
     'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)',
     'public.cbbs_owner_resolve_late_checkout(uuid)',
     'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)',
-    'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'
+    'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
+    'public.cbbs_owner_list_appointment_reschedule_requests()'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -230,7 +231,8 @@ begin
          'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)'::regprocedure,
          'public.cbbs_owner_resolve_late_checkout(uuid)'::regprocedure,
          'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)'::regprocedure,
-         'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'::regprocedure,
+         'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
+    'public.cbbs_owner_list_appointment_reschedule_requests()'::regprocedure,
          'public.cbbs_owner_link_verified_customer_account(uuid,uuid)'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
