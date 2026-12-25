@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feat/phase-2-database-foundation
+      - reconcile/phase-2-on-current-main-20261223
     paths:
       - "supabase/migrations/**"
       - "supabase/tests/database/**"
