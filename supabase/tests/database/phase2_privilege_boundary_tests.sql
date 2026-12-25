@@ -30,7 +30,9 @@ declare
     'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
     'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
     'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)',
-    'public.cbbs_owner_resolve_late_checkout(uuid)'
+    'public.cbbs_owner_resolve_late_checkout(uuid)',
+    'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)',
+    'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -226,7 +228,9 @@ begin
          'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
          'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
          'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)'::regprocedure,
-         'public.cbbs_owner_resolve_late_checkout(uuid)'::regprocedure
+         'public.cbbs_owner_resolve_late_checkout(uuid)'::regprocedure,
+         'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)'::regprocedure,
+         'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
