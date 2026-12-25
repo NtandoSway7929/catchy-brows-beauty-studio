@@ -69,9 +69,9 @@ begin
   perform public.cbbs_owner_review_appointment_reschedule(request_id,'approved','Approved');
   reset role;
 
-  if (select a.requested_start_at from public.appointments a where a.id=appointment_id) <> proposed_start
+  if (select a.requested_start_at from public.appointments a where a.id=v_appointment_id) <> proposed_start
      or not exists(select 1 from public.calendar_allocations ca
-       where ca.appointment_id=appointment_id and ca.status='reserved'
+       where ca.appointment_id=v_appointment_id and ca.status='reserved'
          and ca.starts_at=proposed_start and ca.ends_at=proposed_start + interval '1 hour') then
     raise exception 'Owner approval did not atomically move appointment and reservation';
   end if;
