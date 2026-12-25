@@ -1,0 +1,40 @@
+name: CBBS website verification
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - ".github/workflows/cbbs-web-verification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-site:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Check formatting and code quality
+        run: npm run lint
+      - name: Build GitHub Pages static export
+        env:
+          GITHUB_PAGES: "1"
+          NEXT_PUBLIC_SITE_URL: https://ntandosway7929.github.io/catchy-brows-beauty-studio/
+        run: |
+          npm run build
+          node scripts/pages-export.mjs
