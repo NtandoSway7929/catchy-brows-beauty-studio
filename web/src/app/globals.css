@@ -992,3 +992,34 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 }
 .information-page .policy-contents a,
 .information-page .text-link { color: var(--purple-dark); }
+
+
+/* Customer account access */
+.account-shell { display: grid; gap: 18px; max-width: 900px; }
+.account-panel { padding: clamp(22px, 4vw, 42px); border: 1px solid var(--line); border-radius: 18px; background: #fff; }
+.account-panel h2 { margin: 8px 0 10px; color: var(--ink); font-size: clamp(30px, 3.6vw, 48px); line-height: 1.1; letter-spacing: -.045em; }
+.account-panel h3 { margin: 30px 0 14px; color: var(--ink); font-size: 22px; }
+.account-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+.account-muted, .account-footnote { color: var(--muted); line-height: 1.6; }
+.account-form { display: grid; gap: 16px; max-width: 520px; margin-top: 24px; }
+.account-form .field-label { display: grid; gap: 7px; color: var(--ink); font-size: 14px; font-weight: 650; }
+.account-form input { width: 100%; min-height: 48px; padding: 10px 13px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.account-form input:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+.account-form .button { justify-self: start; }
+.account-switch { margin-top: 20px; color: var(--muted); font-size: 14px; }
+.account-text-button { padding: 0; border: 0; background: transparent; color: var(--purple-dark); font-weight: 750; text-decoration: underline; text-underline-offset: 3px; }
+.account-notice, .account-message, .account-error { padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; background: #f7f6f8; color: var(--ink); }
+.account-notice p { margin-top: 5px; color: var(--muted); }
+.account-error { border-color: #b42318; background: #fff5f4; color: #8f1d16; }
+.account-message { border-color: #8c9a83; background: #f5f8f2; }
+.account-footnote { font-size: 13px; }
+.account-appointments { display: grid; gap: 12px; }
+.account-appointment { display: grid; gap: 12px; padding: 18px; border: 1px solid var(--line); border-radius: 10px; }
+.account-appointment h4 { margin-top: 8px; color: var(--ink); font-size: 19px; }
+.account-appointment p { margin-top: 5px; color: var(--muted); font-size: 14px; }
+.account-status { display: inline-block; color: var(--purple-dark); font-size: 12px; font-weight: 750; text-transform: capitalize; }
+.account-reschedule { padding-top: 12px; border-top: 1px solid var(--line); font-size: 14px; }
+@media (max-width: 600px) {
+  .account-panel-heading { flex-direction: column; }
+  .account-form .button { width: 100%; }
+}
