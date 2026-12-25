@@ -107,7 +107,7 @@ export function CustomerAccount() {
     try {
       if (!configured()) throw new Error("Customer account access is not configured yet. Please contact the studio.");
       if (mode === "signup") {
-        await authRequest("signup", { email: email.trim(), password });
+        await authRequest("signup", { email: email.trim(), password, options: { emailRedirectTo: window.location.href } });
         setMessage("Registration received. Check your email and confirm your address before signing in. The studio must then link your verified account to your existing customer record.");
         setMode("signin"); setPassword("");
       } else {
