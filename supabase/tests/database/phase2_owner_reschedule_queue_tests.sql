@@ -6,7 +6,7 @@ declare
   customer_auth_id uuid := '44000000-0000-4000-8000-000000000002';
   customer_id uuid;
   appointment_id uuid;
-  request_id uuid;
+  v_request_id uuid;
   listed_count integer;
   listed_customer text;
 begin
@@ -30,7 +30,7 @@ begin
   ) values (
     appointment_id,customer_id,clock_timestamp()+interval '11 days',
     clock_timestamp()+interval '11 days 1 hour','Please change my appointment.','pending'
-  ) returning id into request_id;
+  ) returning id into v_request_id;
 
   -- An owner receives the pending request and its associated customer/booking context.
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
@@ -38,7 +38,7 @@ begin
   select count(*), max(rows.customer_name)
     into listed_count, listed_customer
   from public.cbbs_owner_list_appointment_reschedule_requests() rows
-  where rows.request_id = request_id;
+  where rows.request_id = v_request_id;
   if listed_count <> 1 or listed_customer <> 'Queue Customer' then
     raise exception 'Owner queue omitted the pending request or its customer context';
   end if;
