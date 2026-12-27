@@ -1,0 +1,458 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useState } from "react";
+
+type Session = {
+  access_token: string;
+  refresh_token: string;
+  expires_at?: number;
+  user?: { id: string; email?: string };
+};
+
+type Customer = {
+  customer_id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  customer_status: string;
+  customer_created_at: string;
+  appointment_count: number;
+  latest_appointment_at: string | null;
+  account_linked: boolean;
+};
+
+type ServiceItem = {
+  service_name: string;
+  price_label: string;
+  minimum_amount: number;
+  maximum_amount: number;
+  agreed_amount: number | null;
+  quantity: number;
+};
+
+type AppointmentHistory = {
+  appointment_id: string;
+  appointment_status: string;
+  requested_start_at: string;
+  requested_end_at: string | null;
+  location_type: string;
+  address: string | null;
+  customer_message: string | null;
+  owner_response: string | null;
+  created_at: string;
+  confirmed_at: string | null;
+  completed_at: string | null;
+  service_items: ServiceItem[];
+};
+
+const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
+const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+const storageKey = "cbbs.owner.session.v1";
+const configured = Boolean(supabaseUrl && anonKey);
+
+function readSession(): Session | null {
+  try {
+    const value = localStorage.getItem(storageKey);
+    return value ? JSON.parse(value) as Session : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(session: Session | null) {
+  if (session) localStorage.setItem(storageKey, JSON.stringify(session));
+  else localStorage.removeItem(storageKey);
+}
+
+async function authRequest(path: string, body?: unknown) {
+  const response = await fetch(`${supabaseUrl}/auth/v1/${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", apikey: anonKey },
+    body: JSON.stringify(body ?? {}),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.msg || data.message || data.error_description || data.error || "Authentication request failed.");
+  }
+  return data;
+}
+
+async function currentSession(): Promise<Session | null> {
+  const saved = readSession();
+  if (!saved) return null;
+  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
+  if (!saved.refresh_token) {
+    saveSession(null);
+    return null;
+  }
+  try {
+    const refreshed = await authRequest("token?grant_type=refresh_token", {
+      refresh_token: saved.refresh_token,
+    });
+    const next = {
+      ...refreshed,
+      expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600),
+    } as Session;
+    saveSession(next);
+    return next;
+  } catch {
+    saveSession(null);
+    return null;
+  }
+}
+
+async function assertOwner(session: Session) {
+  const query = new URLSearchParams({
+    select: "user_id",
+    user_id: `eq.${session.user?.id || ""}`,
+    role: "eq.owner",
+  });
+  const response = await fetch(`${supabaseUrl}/rest/v1/user_roles?${query.toString()}`, {
+    headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}` },
+  });
+  if (!response.ok) throw new Error("Could not verify studio access. Please sign in again.");
+  const roles = await response.json().catch(() => []);
+  if (!Array.isArray(roles) || roles.length !== 1) {
+    throw new Error("This account does not have studio owner access.");
+  }
+}
+
+async function searchCustomers(session: Session, query: string): Promise<Customer[]> {
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_search_customers`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_search: query || null, p_limit: 50 }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || data.details || "Could not load the customer directory.");
+  }
+  return Array.isArray(data) ? data as Customer[] : [];
+}
+
+async function loadAppointmentHistory(session: Session, customerId: string): Promise<AppointmentHistory[]> {
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_appointment_history`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_customer_id: customerId, p_limit: 100 }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || data.details || "Could not load this customer's appointment history.");
+  }
+  return Array.isArray(data) ? data as AppointmentHistory[] : [];
+}
+
+function formatDate(value: string | null, includeTime = true) {
+  if (!value) return "Not recorded";
+  return new Intl.DateTimeFormat("en-ZA", {
+    dateStyle: "medium",
+    ...(includeTime ? { timeStyle: "short" as const } : {}),
+    timeZone: "Africa/Johannesburg",
+  }).format(new Date(value));
+}
+
+function formatStatus(value: string) {
+  return value.replaceAll("_", " ");
+}
+
+function formatServicePrice(item: ServiceItem) {
+  if (item.agreed_amount !== null) {
+    return `R${Number(item.agreed_amount).toFixed(2)}`;
+  }
+  const minimum = Number(item.minimum_amount);
+  const maximum = Number(item.maximum_amount);
+  return minimum === maximum
+    ? `R${minimum.toFixed(2)}`
+    : `R${minimum.toFixed(2)}–R${maximum.toFixed(2)}`;
+}
+
+export function CustomerDirectory() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [session, setSession] = useState<Session | null>(null);
+  const [customers, setCustomers] = useState<Customer[]>([]);
+  const [history, setHistory] = useState<AppointmentHistory[]>([]);
+  const [selected, setSelected] = useState<Customer | null>(null);
+  const [query, setQuery] = useState("");
+  const [appliedQuery, setAppliedQuery] = useState("");
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [historyBusy, setHistoryBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  const refresh = useCallback(async (active: Session, search = "") => {
+    await assertOwner(active);
+    const rows = await searchCustomers(active, search);
+    setCustomers(rows);
+    setAppliedQuery(search);
+    setHistory([]);
+    setSelected(current => {
+      if (!current) return null;
+      return rows.find(row => row.customer_id === current.customer_id) ?? null;
+    });
+  }, []);
+
+  const openCustomer = useCallback(async (active: Session, customer: Customer) => {
+    setSelected(customer);
+    setHistory([]);
+    setHistoryBusy(true);
+    setError("");
+    try {
+      const rows = await loadAppointmentHistory(active, customer.customer_id);
+      setHistory(rows);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not load appointment history.");
+    } finally {
+      setHistoryBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (!configured) {
+        setReady(true);
+        return;
+      }
+      const saved = await currentSession();
+      if (!active) return;
+      if (saved) {
+        try {
+          await assertOwner(saved);
+          const rows = await searchCustomers(saved, "");
+          if (active) {
+            setCustomers(rows);
+            setSession(saved);
+          }
+        } catch (reason) {
+          saveSession(null);
+          if (active) setError(reason instanceof Error ? reason.message : "Studio access could not be verified.");
+        }
+      }
+      if (active) setReady(true);
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      if (!configured) throw new Error("Studio access is not configured. Contact the site administrator.");
+      const result = await authRequest("token?grant_type=password", {
+        email: email.trim(),
+        password,
+      });
+      if (!result.access_token || !result.refresh_token) {
+        throw new Error("Sign-in did not return a valid session.");
+      }
+      const next = {
+        ...result,
+        expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600),
+      } as Session;
+      await refresh(next, "");
+      saveSession(next);
+      setSession(next);
+      setPassword("");
+      setMessage("Studio access verified.");
+    } catch (reason) {
+      saveSession(null);
+      setSession(null);
+      setCustomers([]);
+      setError(reason instanceof Error ? reason.message : "Could not sign in.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitSearch(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session) return;
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await refresh(session, query.trim());
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Customer search failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    try {
+      if (session) {
+        await fetch(`${supabaseUrl}/auth/v1/logout`, {
+          method: "POST",
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${session.access_token}`,
+          },
+        });
+      }
+    } finally {
+      saveSession(null);
+      setSession(null);
+      setCustomers([]);
+      setHistory([]);
+      setSelected(null);
+      setBusy(false);
+      setMessage("You have signed out.");
+    }
+  }
+
+  if (!ready) return <div className="account-panel" aria-live="polite">Checking studio access…</div>;
+
+  return <div className="account-shell customer-directory-shell">
+    {!configured && <div className="account-notice" role="status">
+      <strong>Studio access is not configured.</strong>
+      <p>The GitHub Pages build needs the CBBS Supabase URL and public anon key. A service-role key must never be placed in this website.</p>
+    </div>}
+
+    {!session ? <section className="account-panel">
+      <div className="account-panel-heading">
+        <div>
+          <p className="eyebrow">Owner workspace</p>
+          <h2>Customer directory</h2>
+          <p>Sign in with the studio owner account to view customer records and booking history.</p>
+        </div>
+      </div>
+      <form className="account-form" onSubmit={signIn}>
+        <label className="field-label">Owner email
+          <input type="email" autoComplete="username" required value={email} onChange={event => setEmail(event.target.value)} />
+        </label>
+        <label className="field-label">Password
+          <input type="password" autoComplete="current-password" required value={password} onChange={event => setPassword(event.target.value)} />
+        </label>
+        <button className="button" type="submit" disabled={busy || !configured}>
+          {busy ? "Verifying…" : "Sign in"}
+        </button>
+      </form>
+    </section> : <>
+      <section className="account-panel">
+        <div className="account-panel-heading">
+          <div>
+            <p className="eyebrow">Owner workspace</p>
+            <h2>Customer directory</h2>
+            <p>{session.user?.email}</p>
+          </div>
+          <button className="outline-button" type="button" onClick={signOut} disabled={busy}>Sign out</button>
+        </div>
+        <form className="customer-search-form" onSubmit={submitSearch}>
+          <label className="field-label" htmlFor="cbbs-customer-search">Search by customer name, email or phone</label>
+          <div className="customer-search-controls">
+            <input
+              id="cbbs-customer-search"
+              type="search"
+              maxLength={120}
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+              placeholder="Enter a name, email or phone number"
+            />
+            <button className="button" type="submit" disabled={busy}>
+              {busy ? "Searching…" : "Search"}
+            </button>
+            <button className="outline-button" type="button" disabled={busy && !appliedQuery} onClick={() => { setQuery(""); void refresh(session, "").catch(reason => setError(reason instanceof Error ? reason.message : "Could not reload customers.")); }}>
+              Clear
+            </button>
+          </div>
+        </form>
+        <p className="account-muted">{customers.length} customer record{customers.length === 1 ? "" : "s"} shown{appliedQuery ? ` for “${appliedQuery}”` : ""}. A maximum of 50 records are returned per search.</p>
+        {customers.length ? <div className="customer-directory-list">
+          {customers.map(customer => <button
+            type="button"
+            className={`customer-directory-record${selected?.customer_id === customer.customer_id ? " is-selected" : ""}`}
+            key={customer.customer_id}
+            aria-pressed={selected?.customer_id === customer.customer_id}
+            onClick={() => void openCustomer(session, customer)}
+          >
+            <span className="customer-directory-record-main">
+              <strong>{customer.full_name}</strong>
+              <span>{customer.email || customer.phone || "No contact details"}</span>
+              <span className="customer-directory-meta">
+                {customer.customer_status} · {customer.appointment_count} appointment{customer.appointment_count === 1 ? "" : "s"}
+              </span>
+            </span>
+            <span className="customer-directory-record-side">
+              <span>{customer.account_linked ? "Account linked" : "Guest record"}</span>
+              <span>View history</span>
+            </span>
+          </button>)}
+        </div> : <div className="empty-state">
+          <h3>No customer records found</h3>
+          <p>Try a different name, email or phone number. New guest appointment requests appear here after the database has received them.</p>
+        </div>}
+      </section>
+
+      {selected && <section className="account-panel">
+        <div className="account-panel-heading">
+          <div>
+            <p className="eyebrow">Customer record</p>
+            <h2>{selected.full_name}</h2>
+            <p>{selected.email || "No email recorded"}{selected.phone ? ` · ${selected.phone}` : ""}</p>
+          </div>
+          <span className="account-status">{selected.account_linked ? "Account linked" : "Guest record"}</span>
+        </div>
+        <div className="customer-profile-facts">
+          <div><span>Customer status</span><strong>{formatStatus(selected.customer_status)}</strong></div>
+          <div><span>Customer since</span><strong>{formatDate(selected.customer_created_at, false)}</strong></div>
+          <div><span>Total appointments</span><strong>{selected.appointment_count}</strong></div>
+          <div><span>Latest requested date</span><strong>{formatDate(selected.latest_appointment_at)}</strong></div>
+        </div>
+        <div className="customer-history-heading">
+          <h3>Appointment history</h3>
+          <span>{historyBusy ? "Loading…" : `${history.length} shown`}</span>
+        </div>
+        {historyBusy ? <p className="account-muted" aria-live="polite">Loading customer appointment history…</p>
+          : history.length ? <div className="account-appointments">
+            {history.map(appointment => <article className="account-appointment" key={appointment.appointment_id}>
+              <div className="customer-history-summary">
+                <div>
+                  <span className="account-status">{formatStatus(appointment.appointment_status)}</span>
+                  <h4>{formatDate(appointment.requested_start_at)}</h4>
+                  <p>Requested window ends: {formatDate(appointment.requested_end_at)}</p>
+                </div>
+                <span className="customer-history-created">Received {formatDate(appointment.created_at)}</span>
+              </div>
+              <div className="account-reschedule">
+                <strong>Location</strong>
+                <p>{formatStatus(appointment.location_type)}{appointment.address ? ` · ${appointment.address}` : ""}</p>
+                {appointment.service_items.length > 0 && <>
+                  <strong>Services requested</strong>
+                  <ul>{appointment.service_items.map((item, index) => <li key={`${item.service_name}-${index}`}>
+                    {item.quantity > 1 ? `${item.quantity} × ` : ""}{item.service_name} · {item.price_label} ({formatServicePrice(item)})
+                  </li>)}</ul>
+                </>}
+                {appointment.customer_message && <><strong>Customer message</strong><p>{appointment.customer_message}</p></>}
+                {appointment.owner_response && <><strong>Studio response</strong><p>{appointment.owner_response}</p></>}
+                {appointment.confirmed_at && <p>Confirmed {formatDate(appointment.confirmed_at)}</p>}
+                {appointment.completed_at && <p>Completed {formatDate(appointment.completed_at)}</p>}
+              </div>
+            </article>)}
+          </div> : <div className="empty-state">
+            <h3>No appointment history</h3>
+            <p>This customer record does not have any appointment requests yet.</p>
+          </div>}
+      </section>}
+    </>}
+
+    {error && <p className="account-error" role="alert">{error}</p>}
+    {message && <p className="account-message" role="status">{message}</p>}
+  </div>;
+}
