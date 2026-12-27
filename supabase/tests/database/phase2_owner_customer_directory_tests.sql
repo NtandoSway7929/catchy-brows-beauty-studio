@@ -43,10 +43,10 @@ begin
   ) returning id into v_appointment_one;
 
   insert into public.appointments(
-    customer_id,status,requested_start_at,requested_end_at,location_type,customer_message
+    customer_id,status,requested_start_at,requested_end_at,location_type,address,customer_message
   ) values (
     v_customer_one,'confirmed',clock_timestamp()+interval '10 days',
-    clock_timestamp()+interval '10 days 1 hour','house_call','Second test visit'
+    clock_timestamp()+interval '10 days 1 hour','house_call','1 Test Road, Matsulu','Second test visit'
   ) returning id into v_appointment_two;
 
   insert into public.appointments(
