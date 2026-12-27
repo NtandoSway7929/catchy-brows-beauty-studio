@@ -220,7 +220,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         requestFields.Message || "",
         location === "House call around Matsulu" ? "Location request: House call around Matsulu." : "",
         location === "Outside Matsulu" ? "Location request: Outside Matsulu; owner quotation required." : "",
-      ].filter(Boolean).join("\\n");
+      ].filter(Boolean).join(String.fromCharCode(10));
 
       const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-appointment-intake`, {
         method: "POST",
