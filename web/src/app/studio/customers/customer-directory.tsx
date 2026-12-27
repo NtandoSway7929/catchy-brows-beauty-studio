@@ -21,6 +21,16 @@ type Customer = {
   account_linked: boolean;
 };
 
+type CustomerProfileUpdate = {
+  customer_id: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  customer_status: string;
+  account_linked: boolean;
+  updated_at: string;
+};
+
 type ServiceItem = {
   service_name: string;
   price_label: string;
@@ -151,6 +161,28 @@ async function loadAppointmentHistory(session: Session, customerId: string): Pro
   return Array.isArray(data) ? data as AppointmentHistory[] : [];
 }
 
+async function updateCustomerProfile(
+  session: Session, customerId: string,
+  profile: { full_name: string; email: string; phone: string; status: string },
+): Promise<CustomerProfileUpdate> {
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_update_customer_profile`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      p_customer_id: customerId, p_full_name: profile.full_name,
+      p_email: profile.email || null, p_phone: profile.phone || null, p_status: profile.status,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.details || "Could not save this customer profile.");
+  if (!Array.isArray(data) || !data[0]) throw new Error("The database did not return the updated customer profile.");
+  return data[0] as CustomerProfileUpdate;
+}
+
 function formatDate(value: string | null, includeTime = true) {
   if (!value) return "Not recorded";
   return new Intl.DateTimeFormat("en-ZA", {
@@ -187,6 +219,11 @@ export function CustomerDirectory() {
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profileEmail, setProfileEmail] = useState("");
+  const [profilePhone, setProfilePhone] = useState("");
+  const [profileStatus, setProfileStatus] = useState("active");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
@@ -213,6 +250,14 @@ export function CustomerDirectory() {
       setHistoryBusy(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!selected) return;
+    setProfileName(selected.full_name);
+    setProfileEmail(selected.email || "");
+    setProfilePhone(selected.phone || "");
+    setProfileStatus(selected.customer_status);
+  }, [selected]);
 
   useEffect(() => {
     let active = true;
@@ -288,6 +333,34 @@ export function CustomerDirectory() {
       setError(reason instanceof Error ? reason.message : "Customer search failed.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function submitCustomerProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !selected) return;
+    setProfileBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const saved = await updateCustomerProfile(session, selected.customer_id, {
+        full_name: profileName.trim(), email: profileEmail.trim(),
+        phone: profilePhone.trim(), status: profileStatus,
+      });
+      const updated: Customer = {
+        ...selected, full_name: saved.full_name, email: saved.email,
+        phone: saved.phone, customer_status: saved.customer_status,
+        account_linked: saved.account_linked,
+      };
+      setSelected(updated);
+      setCustomers(current => current.map(customer =>
+        customer.customer_id === updated.customer_id ? updated : customer
+      ));
+      setMessage("Customer profile saved. The change has been recorded in the studio audit trail.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save this customer profile.");
+    } finally {
+      setProfileBusy(false);
     }
   }
 
@@ -412,6 +485,43 @@ export function CustomerDirectory() {
           <div><span>Total appointments</span><strong>{selected.appointment_count}</strong></div>
           <div><span>Latest requested date</span><strong>{formatDate(selected.latest_appointment_at)}</strong></div>
         </div>
+        <div className="customer-history-heading">
+          <h3>Contact details and status</h3>
+          <span>Owner-managed</span>
+        </div>
+        <form className="customer-profile-form" onSubmit={submitCustomerProfile}>
+          <label className="field-label" htmlFor="cbbs-profile-name">Customer name
+            <input id="cbbs-profile-name" type="text" minLength={2} maxLength={160}
+              autoComplete="name" required value={profileName}
+              onChange={event => setProfileName(event.target.value)} />
+          </label>
+          <label className="field-label" htmlFor="cbbs-profile-email">Email address
+            <input id="cbbs-profile-email" type="email" maxLength={254} autoComplete="email"
+              value={profileEmail} disabled={selected.account_linked}
+              onChange={event => setProfileEmail(event.target.value)} />
+          </label>
+          <label className="field-label" htmlFor="cbbs-profile-phone">Phone number
+            <input id="cbbs-profile-phone" type="tel" maxLength={24} autoComplete="tel"
+              pattern="[+0-9(). -]{7,24}" value={profilePhone}
+              onChange={event => setProfilePhone(event.target.value)} />
+          </label>
+          <label className="field-label" htmlFor="cbbs-profile-status">Customer status
+            <select id="cbbs-profile-status" value={profileStatus}
+              onChange={event => setProfileStatus(event.target.value)}>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+              <option value="archived">Archived</option>
+            </select>
+          </label>
+          {selected.account_linked && <p className="account-muted customer-profile-note">
+            This customer has a linked account. Its email is read-only here so the verified sign-in address is not broken. A separate verified email-change process is required.
+          </p>}
+          <div className="customer-profile-actions">
+            <button className="button" type="submit" disabled={profileBusy}>
+              {profileBusy ? "Saving…" : "Save customer profile"}
+            </button>
+          </div>
+        </form>
         <div className="customer-history-heading">
           <h3>Appointment history</h3>
           <span>{historyBusy ? "Loading…" : `${history.length} shown`}</span>
