@@ -54,25 +54,99 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
   const [message, setMessage] = useState("");
   const [location, setLocation] = useState("Studio");
   const [body, setBody] = useState("");
+  const [requestFields, setRequestFields] = useState<Record<string, string>>({});
+  const [submissionBusy, setSubmissionBusy] = useState(false);
+  const [submissionError, setSubmissionError] = useState("");
+  const [submissionReference, setSubmissionReference] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState("");
   const field = (key: string, label: string, type = "text", required = true) => <label className="field-label">{label}<input name={key} type={type} required={required} min={type === "number" ? 1 : undefined} /></label>;
-  const toggle = (value: string) => { setSelected(old => old.includes(value) ? old.filter(item => item !== value) : [...old,value]); setReview(false); };
+  const appointmentChoices = services.flatMap(s => s.prices.map(([name, price, slug]) => ({
+    label: `${s.name}: ${name} (${price})`,
+    slug,
+  })));
+  const resetSubmission = () => { setSubmissionError(""); setSubmissionReference(""); setIdempotencyKey(""); };
+  const toggle = (value: string) => {
+    setSelected(old => old.includes(value) ? old.filter(item => item !== value) : [...old,value]);
+    setReview(false); resetSubmission();
+  };
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if ((kind === "appointment" || kind === "event") && !selected.length) { setMessage("Select at least one service."); return; }
     const data = new FormData(e.currentTarget);
-    const entries = Array.from(data.entries()).filter(([, value]) => typeof value === "string" && value.trim()).map(([key, value]) => `${key}: ${value}`);
+    const values = Object.fromEntries(Array.from(data.entries())
+      .filter(([, value]) => typeof value === "string")
+      .map(([key, value]) => [key, String(value)]));
+    const entries = Object.entries(values).filter(([, value]) => value.trim()).map(([key, value]) => `${key}: ${value}`);
+    setRequestFields(values);
     setBody([`Catchy Brows Beauty Studio: ${kind} enquiry`, ...entries, selected.length ? `Services: ${selected.join(", ")}` : "", kind === "appointment" ? `Location: ${location}` : ""].filter(Boolean).join("\n"));
-    setMessage(""); setReview(true);
+    setMessage(""); setSubmissionError(""); setSubmissionReference(""); setIdempotencyKey(""); setReview(true);
   };
+
+  async function submitAppointmentRequest() {
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+    if (!supabaseUrl || !anonKey) {
+      setSubmissionError("Online appointment submission is not configured yet. Use the WhatsApp or email option below instead.");
+      return;
+    }
+
+    const serviceSlugs = selected.map(label => appointmentChoices.find(choice => choice.label === label)?.slug)
+      .filter((slug): slug is string => Boolean(slug));
+    if (serviceSlugs.length !== selected.length) {
+      setSubmissionError("One of the selected services could not be matched to the studio catalogue. Review your selection and try again.");
+      return;
+    }
+
+    setSubmissionBusy(true); setSubmissionError("");
+    try {
+      const localStart = `${requestFields["Preferred date"]}T${requestFields["Preferred time"]}:00+02:00`;
+      const requestedStart = new Date(localStart);
+      if (!Number.isFinite(requestedStart.getTime())) throw new Error("Enter a valid preferred date and time.");
+
+      const key = idempotencyKey || crypto.randomUUID();
+      setIdempotencyKey(key);
+      const customerMessage = [
+        requestFields.Message || "",
+        location === "House call around Matsulu" ? "Location request: House call around Matsulu." : "",
+        location === "Outside Matsulu" ? "Location request: Outside Matsulu; owner quotation required." : "",
+      ].filter(Boolean).join("\n");
+
+      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_submit_appointment_request`, {
+        method: "POST",
+        headers: { apikey: anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          p_full_name: requestFields.Name,
+          p_contact: requestFields.Contact,
+          p_requested_start_at: requestedStart.toISOString(),
+          p_location_type: location === "Studio" ? "studio" : "house_call",
+          p_address: location === "Studio" ? null : requestFields.Address || null,
+          p_customer_message: customerMessage || null,
+          p_service_slugs: serviceSlugs,
+          p_idempotency_key: key,
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.message || data?.details || data?.hint || "The studio could not receive this appointment request.");
+      const reference = typeof data === "string" ? data : String(data ?? "");
+      setSubmissionReference(reference.replace(/^"|"$/g, ""));
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "Could not submit the appointment request.");
+    } finally {
+      setSubmissionBusy(false);
+    }
+  }
+
   const destination = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(body)}` : email ? `mailto:${email}?subject=${encodeURIComponent("Studio enquiry")}&body=${encodeURIComponent(body)}` : "";
   return <div className="form-panel">
     <p className="form-note">Requests are reviewed by the studio. A preferred date does not confirm availability.</p>
-    <form onSubmit={submit} onChange={() => setReview(false)} className="request-form">
+    <form onSubmit={submit} onChange={() => { setReview(false); resetSubmission(); }} className="request-form">
       {field("Name", "Your name")}{field("Contact", "Your contact number or email")}
       {kind === "appointment" && <>
-        <fieldset><legend>Choose one or more services</legend><div className="check-grid">{services.flatMap(s => s.prices.map(([name,price]) => `${s.name}: ${name} (${price})`)).map(value => <label key={value}><input type="checkbox" checked={selected.includes(value)} onChange={() => toggle(value)} />{value}</label>)}</div></fieldset>
+        <fieldset><legend>Choose one or more services</legend><div className="check-grid">{appointmentChoices.map(choice =>
+          <label key={choice.slug}><input type="checkbox" checked={selected.includes(choice.label)} onChange={() => toggle(choice.label)} />{choice.label}</label>
+        )}</div></fieldset>
         {field("Preferred date", "Preferred date", "date")}{field("Preferred time", "Preferred time", "time")}
-        <label className="field-label">Appointment location<select value={location} onChange={e => { setLocation(e.target.value); setReview(false); }}><option>Studio</option><option>House call around Matsulu</option><option>Outside Matsulu</option></select></label>
+        <label className="field-label">Appointment location<select value={location} onChange={e => { setLocation(e.target.value); setReview(false); resetSubmission(); }}><option>Studio</option><option>House call around Matsulu</option><option>Outside Matsulu</option></select></label>
         {location !== "Studio" && field("Address", "House call location")}
         <p className="form-note">Eyebrow services require a 30% deposit. House calls around Matsulu cost R150. Other locations require a quote. Beauty appointments are cash-only at launch.</p>
         <label className="field-label">Reference image, optional<input type="file" accept="image/*" onChange={e => setImageName(e.target.files?.[0]?.name || "")} /></label>
@@ -95,7 +169,15 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       <button className="button" type="submit">Review enquiry</button>
     </form>
     {review && <div className="review-panel" role="status"><h2>Review your enquiry</h2><pre>{body}</pre>
-      {destination ? <a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a> : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
+      {kind === "appointment" && submissionReference ? <p className="account-message">Your request has been received. Reference: <strong>{submissionReference}</strong>. The studio must still review availability and confirm the appointment.</p> : <>
+        {kind === "appointment" && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+          ? <button className="button" type="button" disabled={submissionBusy} onClick={submitAppointmentRequest}>{submissionBusy ? "Submitting…" : "Submit appointment request"}</button>
+          : destination
+            ? <a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a>
+            : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
+        {kind === "appointment" && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
+        {kind === "appointment" && submissionError && destination && <p className="form-note">You can still send the reviewed details through <a className="text-link" href={destination}>{whatsapp ? "WhatsApp" : "email"}</a>.</p>}
+      </>}
       <button className="outline-button" onClick={() => setReview(false)}>Edit details</button>
     </div>}
   </div>;
