@@ -30,7 +30,11 @@ The frontend does not query the `customers`, `appointments` or `appointment_item
 
 - `cbbs_owner_search_customers(text, integer)`
 - `cbbs_owner_customer_appointment_history(uuid, integer)`
-- `cbbs_owner_customer_audit_history(uuid, integer)`
+- `cbbs_owner_customer_audit_history(uuid,integer)`
+- `cbbs_owner_customer_possible_matches(uuid,integer)`
+- `cbbs_owner_customer_consent_history(uuid,integer)`
+- `cbbs_owner_record_customer_marketing_consent(uuid,text,text,text,text)`
+- `cbbs_owner_update_customer_profile(uuid,text,text,text,text)`
 
 All owner operations run as SECURITY DEFINER with a pinned `pg_catalog` search path, check `app_private.is_owner()` at execution time, and grant execution only to the authenticated API role. Anonymous callers are denied at the function privilege boundary. A signed-in customer who is not an owner is rejected inside the database function.
 

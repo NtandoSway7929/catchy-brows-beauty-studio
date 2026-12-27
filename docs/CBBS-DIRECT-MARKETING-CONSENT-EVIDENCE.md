@@ -16,7 +16,7 @@ The migration `20261227194500_cbbs_customer_marketing_consent_evidence.sql` adds
 
 Transactional booking/service communications are not represented as direct-marketing consent. A marketing opt-in is rejected unless a valid privacy notice version is supplied. Withdrawals can be recorded without a notice version.
 
-The source is constrained to customer form, customer portal, customer email, customer WhatsApp, customer phone call, in-person, or owner-recorded verified evidence. The source identifies the receipt channel; the database also retains the signed-in owner who entered the event. This records what the owner states was received; it does not independently authenticate an email, prove a phone call, or verify an attachment.
+The source is constrained to customer form, customer portal, customer email, customer WhatsApp, customer phone call, in-person, or another documented source. The source identifies the receipt channel; the database also retains the signed-in owner who entered the event. This records what the owner states was received; it does not independently authenticate an email, prove a phone call, or verify an attachment.
 
 ## Security and audit controls
 
