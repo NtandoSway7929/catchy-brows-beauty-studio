@@ -35,7 +35,8 @@ declare
     'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)',
     'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
     'public.cbbs_owner_list_appointment_reschedule_requests()',
-    'public.cbbs_owner_update_customer_profile(uuid,text,text,text,text)'
+    'public.cbbs_owner_update_customer_profile(uuid,text,text,text,text)',
+    'public.cbbs_owner_customer_audit_history(uuid,integer)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -242,6 +243,7 @@ begin
          'public.cbbs_owner_search_customers(text,integer)'::regprocedure,
          'public.cbbs_owner_customer_appointment_history(uuid,integer)'::regprocedure,
          'public.cbbs_owner_update_customer_profile(uuid,text,text,text,text)'::regprocedure,
+         'public.cbbs_owner_customer_audit_history(uuid,integer)'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
