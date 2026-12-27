@@ -13,6 +13,7 @@ declare
     'app_private.protect_allocated_payment_transaction()',
     'app_private.protect_allocated_payment_obligation()',
     'app_private.cbbs_final_payment_deadline(date)',
+    'app_private.cbbs_direct_marketing_delivery_allowed(uuid,text,text,text)',
     'app_private.lock_calendar_interval(timestamp with time zone,timestamp with time zone)',
     'public.rls_auto_enable()'
   ];
@@ -270,11 +271,14 @@ begin
 
   if has_function_privilege('anon', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE') then
     raise exception 'Notification worker functions must not be executable by API roles';
   end if;
   if has_function_privilege('service_role', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE') is not true
+     or has_function_privilege('service_role', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE') is not true
      or has_function_privilege('service_role', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE') is not true then
     raise exception 'service_role is missing notification worker function execution';
   end if;

@@ -36,16 +36,30 @@ The original `customers` table has marketing-consent timestamps and transactiona
 
 The customer directory allows the owner to inspect the latest recorded marketing decision per channel and append a customer grant or withdrawal, with a mandatory notice version for a grant.
 
-This is an evidence-capture feature only. It does not send messages, rewrite legacy preferences, enable marketing dispatch, or suppress already queued notifications. The existing notification outbox claim function has not been changed to consult this ledger. Do not treat the new panel as proof that marketing delivery is currently blocked after withdrawal.
+This is an evidence-capture feature only. It does not send messages, rewrite legacy preferences, enable marketing dispatch, or suppress already queued notifications. The notification outbox now requires explicit message-purpose classification for new rows, checks direct-marketing consent and the current customer destination at claim time, and exposes a service-role-only final pre-provider authorization RPC. Withdrawals cancel pending, retrying and claimed-but-not-authorised marketing messages. Do not treat the new panel as proof that marketing delivery is currently blocked after withdrawal.
 
 ## Remaining privacy and operational gates
 
 1. Approve the actual privacy notice wording and a controlled notice-version registry before any customer-facing opt-in form uses the grant pathway.
 2. Define and approve processing purposes and lawful bases for each workflow; do not assume consent is the appropriate basis for every transactional operation.
 3. Add customer-facing capture and withdrawal mechanisms and securely retain the evidence that supports each source.
-4. Add dispatch-time checks that use the latest direct-marketing choice by channel and purpose, including suppression of queued/retried marketing messages after withdrawal.
-5. Resolve races between withdrawal and an already claimed message, including the final pre-send recheck and documented provider handoff boundary.
+4. Integrate the sender/worker with `cbbs_authorize_notification_send(uuid,uuid)` and require it immediately before invoking an email/WhatsApp provider; the database claim function alone is not a substitute for this preflight.
+5. Monitor provider handoff results and define operational handling for the narrow race after the final database checkpoint but before the external provider accepts the request. A withdrawal cancels work not yet authorised for handoff; it cannot recall a provider request already in flight.
 6. Define class-specific retention, legal hold, access/export, correction and anonymisation rules before adding deletion or retention jobs.
 7. Complete operator/subprocessor and cross-border data-flow assessment, security and incident response, and responsible-party Information Officer governance with the appropriate South African review.
 
 No lawful-basis conclusion or POPIA-compliance claim is made by this code. No hosted Supabase objects, customer data, providers, schedules, credentials or production site were changed.
+
+
+## Outbox enforcement added
+
+The migration `20261227200000_cbbs_notification_marketing_consent_enforcement.sql` adds `notification_outbox.customer_id`, `purpose` and `handoff_authorized_at`.
+
+- Existing outbox rows are classified as transactional to preserve their previous behavior. New rows default to `unclassified`; they are cancelled at claim time until the producer explicitly sets `transactional` or `direct_marketing`.
+- A direct-marketing row must identify its customer and channel-specific recipient snapshot. The customer must be active, the destination must still match the customer's current email/phone, and the latest append-only consent event for that channel/purpose must be `granted`.
+- The claim function cancels messages without a valid current grant or with a stale contact destination before returning them to a worker. It applies the same check to failed retries and expired leases.
+- A service-role-only `cbbs_authorize_notification_send(uuid,uuid)` is the mandatory final database checkpoint. It rechecks the lease, customer status, recipient destination and latest consent; denied rows are cancelled and their lease invalidated.
+- The completion RPC refuses to acknowledge a direct-marketing item as sent/failed unless it passed the pre-send checkpoint.
+- A withdrawal atomically cancels pending, failed/retry and processing messages that have not yet passed the checkpoint.
+
+No email/WhatsApp provider sender or durable background worker exists in this repository yet. The future worker must call the final authorization RPC immediately before the provider request and must stop when it returns `authorized = false`. The unavoidable external handoff race after that checkpoint is explicitly documented; the database cannot recall a provider request already accepted or in flight. CI tests verify the database enforcement contract, not a live provider integration.
