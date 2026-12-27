@@ -25,6 +25,7 @@ set search_path = pg_catalog
 as $$
 declare
   v_search text := nullif(btrim(coalesce(p_search, '')), '');
+  v_phone_search text;
   v_limit integer := coalesce(p_limit, 50);
 begin
   if not app_private.is_owner() then
@@ -33,6 +34,7 @@ begin
   if v_search is not null and length(v_search) > 120 then
     raise exception using errcode = '22023', message = 'Customer search must be 120 characters or fewer';
   end if;
+  v_phone_search := nullif(regexp_replace(coalesce(v_search, ''), '[^0-9]', '', 'g'), '');
   if v_limit < 1 or v_limit > 100 then
     raise exception using errcode = '22023', message = 'Customer result limit must be between 1 and 100';
   end if;
@@ -53,7 +55,8 @@ begin
   where v_search is null
      or position(lower(v_search) in lower(c.full_name)) > 0
      or position(lower(v_search) in lower(coalesce(c.email, ''))) > 0
-     or position(lower(v_search) in lower(coalesce(c.phone, ''))) > 0
+     or (v_phone_search is not null and
+         position(v_phone_search in regexp_replace(coalesce(c.phone, ''), '[^0-9]', '', 'g')) > 0)
   group by c.id
   order by c.created_at desc, c.id desc
   limit v_limit;
