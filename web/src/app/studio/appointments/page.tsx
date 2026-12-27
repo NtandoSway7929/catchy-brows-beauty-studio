@@ -9,7 +9,8 @@ export default function AppointmentManagementPage() {
     <StudioPageHeading label="Studio operations" title="Appointment requests" intro="Review incoming requests, set the agreed appointment window and confirm or decline bookings. The studio remains responsible for checking service duration and availability." />
     <div className="inline-links">
       <Link className="outline-button" href="/studio/reschedule-requests">Review reschedule requests</Link>
-      <Link className="outline-button" href="/studio/customer-accounts">Customer accounts</Link>
+      <Link className="outline-button" href="/studio/customers">Customer directory</Link>
+      <Link className="outline-button" href="/studio/customer-accounts">Customer account linking</Link>
     </div>
     <OwnerAppointmentQueue />
   </section>;
