@@ -69,6 +69,12 @@ begin
   if not found then
     raise exception using errcode = 'P0002', message = 'Customer record not found';
   end if;
+  if exists (
+    select 1 from public.customers c
+    where c.id = p_customer_id and c.auth_user_id is not null
+  ) then
+    raise exception using errcode = '23505', message = 'This customer record is already linked to an account';
+  end if;
   if nullif(btrim(coalesce(v_customer_email, '')), '') is null then
     raise exception using errcode = '23514', message = 'This customer record has no email address to match';
   end if;
