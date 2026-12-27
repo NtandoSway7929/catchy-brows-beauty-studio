@@ -253,7 +253,12 @@ export function OwnerAppointmentQueue() {
       {requests.length ? <div className="account-appointments">{requests.map(item => {
         const startValue = starts[item.id] ?? johannesburgDateTime(item.requested_start_at);
         const endValue = ends[item.id] ?? johannesburgDateTime(item.requested_end_at);
-        const canConfirm = Boolean(item.requested_end_at && item.appointment_items?.length);
+        const savedStart = johannesburgDateTime(item.requested_start_at);
+        const savedEnd = johannesburgDateTime(item.requested_end_at);
+        const canConfirm = Boolean(
+          item.requested_end_at && item.appointment_items?.length &&
+          startValue === savedStart && endValue === savedEnd
+        );
         return <article className="account-appointment" key={item.id}>
           <div>
             <span className="account-status">{item.status.replaceAll("_", " ")}</span>
