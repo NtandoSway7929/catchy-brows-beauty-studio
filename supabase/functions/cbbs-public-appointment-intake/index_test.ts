@@ -31,6 +31,7 @@ function harness(options: {
   challengeSuccess?: boolean;
   hostname?: string;
   action?: string;
+  forwardedIp?: string;
 } = {}) {
   const events: string[] = [];
   const dependencies: IntakeDependencies = {
@@ -64,6 +65,7 @@ function harness(options: {
       "Content-Type": "application/json",
     });
     if (options.ip !== null) headers.set("cf-connecting-ip", options.ip ?? "192.0.2.10");
+    if (options.forwardedIp) headers.set("x-forwarded-for", options.forwardedIp);
     return new Request("https://cbbs-test.functions.supabase.co/cbbs-public-appointment-intake", {
       method,
       headers,
@@ -89,10 +91,10 @@ Deno.test("answers the configured browser preflight without calling services", a
 });
 
 Deno.test("fails closed when the trusted edge IP header is absent", async () => {
-  const test = harness({ ip: null });
+  const test = harness({ ip: null, forwardedIp: "198.51.100.99" });
   const response = await test.handler(test.request());
-  assert(response.status === 503, "Missing client IP did not fail closed");
-  assert(test.events.length === 0, "Missing client IP reached a downstream service");
+  assert(response.status === 503, "Missing Cloudflare client IP did not fail closed");
+  assert(test.events.length === 0, "Untrusted forwarded IP header was accepted");
 });
 
 Deno.test("enforces the database rate limit before Turnstile verification", async () => {
@@ -100,7 +102,12 @@ Deno.test("enforces the database rate limit before Turnstile verification", asyn
   const response = await test.handler(test.request());
   assert(response.status === 429, "Rate-limited request was not rejected");
   assert(response.headers.get("Retry-After") === "3600", "Retry-After was not supplied");
-  assert(test.events.length === 1 && test.events[0] === "rpc:cbbs_allow_public_appointment_intake", "Challenge or insert ran after the rate limit");
+  assert(
+    test.events.length === 2
+      && test.events[0] === "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+      && test.events[1] === "rpc:cbbs_allow_public_appointment_intake",
+    "A fake-token request reached the database limiter or appointment insert",
+  );
 });
 
 Deno.test("rejects a failed Turnstile token before appointment creation", async () => {
@@ -127,9 +134,9 @@ Deno.test("submits only after rate limiting and server-side Turnstile validation
   assert(response.status === 200, "Valid appointment request failed");
   assert(payload.appointmentId === appointmentId, "Appointment reference was not returned");
   assert(
-    test.events[0] === "rpc:cbbs_allow_public_appointment_intake"
-      && test.events[1] === "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+    test.events[0] === "https://challenges.cloudflare.com/turnstile/v0/siteverify"
+      && test.events[1] === "rpc:cbbs_allow_public_appointment_intake"
       && test.events[2] === "rpc:cbbs_submit_appointment_request",
-    "Appointment creation did not follow rate limit and challenge verification",
+    "Appointment creation did not follow challenge verification and rate limiting",
   );
 });
