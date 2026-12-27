@@ -16,6 +16,10 @@ Selecting a customer loads that customer's appointment history, up to 100 record
 
 The customer account linking workflow remains separate at `/studio/customer-accounts`. The directory links to it and identifies guest records versus linked accounts.
 
+Selecting a customer also opens an owner-managed profile form. The owner can correct the customer's name, contact details and status (active, inactive or archived). The database validates every value and records an audit event for each actual change. Audit details list changed field names and any status transition, not raw email addresses or phone numbers.
+
+Email is read-only for a customer whose account is already linked. The link is based on a verified Auth email; changing the customer email alone could break the match used for account access. Those customers can still have their name, phone number and status updated. A future email change must use a separate verified account-email workflow.
+
 ## Data access and privacy boundaries
 
 The frontend does not query the `customers`, `appointments` or `appointment_items` tables directly. It calls two owner-only database functions:
@@ -23,19 +27,21 @@ The frontend does not query the `customers`, `appointments` or `appointment_item
 - `cbbs_owner_search_customers(text, integer)`
 - `cbbs_owner_customer_appointment_history(uuid, integer)`
 
-Both functions run as SECURITY DEFINER with a pinned `pg_catalog` search path, check `app_private.is_owner()` at execution time, and grant execution only to the authenticated API role. Anonymous callers are denied at the function privilege boundary. A signed-in customer who is not an owner is rejected inside the database function.
+All owner operations run as SECURITY DEFINER with a pinned `pg_catalog` search path, check `app_private.is_owner()` at execution time, and grant execution only to the authenticated API role. Anonymous callers are denied at the function privilege boundary. A signed-in customer who is not an owner is rejected inside the database function.
 
-The functions return customer profile fields and service/price snapshots required for studio operations. They do not expose Auth user IDs, payment transactions, payment credentials or raw audit data. They do not allow editing or deleting customer details.
+Profile updates use `cbbs_owner_update_customer_profile(uuid,text,text,text,text)`. It locks the customer row during validation and update, changes only name/email/phone/status, preserves consent and Auth linkage fields, and writes its audit event in the same database transaction. The frontend never receives direct customer-table write access.
+
+The functions return customer profile fields and service/price snapshots required for studio operations. They do not expose Auth user IDs, payment transactions, payment credentials or raw audit data. The profile update RPC does not permit customer deletion, duplicate merging, consent edits or direct Auth-account changes.
 
 Search input is limited to 120 characters and a caller cannot request more than 100 rows. The UI requests 50 customer rows and at most 100 history rows.
 
 ## What this does not do
 
-This is a read-only directory. It does not provide customer profile edits, duplicate merging, marketing consent changes, loyalty administration, payment reconciliation, receipts or refunds. It does not add direct table access to the browser.
+The directory now supports limited customer profile edits alongside read-only appointment history. It does not provide customer deletion, duplicate merging, marketing consent changes, loyalty administration, payment reconciliation, receipts or refunds. It does not add direct table access to the browser. Changing customer status does not delete prior appointments or automatically cancel existing bookings.
 
 ## Verification
 
-The database test covers name/email/phone searches, appointment counts, service price snapshots, result limits, and rejection of anonymous and non-owner calls. The schema privilege test also ensures these SECURITY DEFINER functions are explicitly allowlisted for authenticated owner use and are not executable by anonymous users.
+The database tests cover name/email/phone searches, appointment counts, service price snapshots, profile validation, linked-account email protection, preservation of consent values, privacy-conscious audit records, result limits, and rejection of anonymous and non-owner calls. The schema privilege test explicitly allowlists the owner update RPC for authenticated execution and ensures it is not executable by anonymous users.
 
 The static website verification checks formatting and GitHub Pages export.
 
