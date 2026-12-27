@@ -31,6 +31,16 @@ type CustomerProfileUpdate = {
   updated_at: string;
 };
 
+type CustomerAuditEvent = {
+  event_id: number;
+  event_action: string;
+  occurred_at: string;
+  changed_fields: string[];
+  previous_status: string | null;
+  new_status: string | null;
+  link_method: string | null;
+};
+
 type ServiceItem = {
   service_name: string;
   price_label: string;
@@ -161,6 +171,39 @@ async function loadAppointmentHistory(session: Session, customerId: string): Pro
   return Array.isArray(data) ? data as AppointmentHistory[] : [];
 }
 
+async function loadCustomerAuditHistory(session: Session, customerId: string): Promise<CustomerAuditEvent[]> {
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_audit_history`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_customer_id: customerId, p_limit: 50 }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || data.details || "Could not load this customer's audit history.");
+  }
+  return Array.isArray(data) ? data as CustomerAuditEvent[] : [];
+}
+
+function formatAuditAction(action: string) {
+  if (action === "customer.profile_updated") return "Customer profile updated";
+  if (action === "customer.account_linked") return "Customer account linked";
+  return "Customer record updated";
+}
+
+function formatAuditField(field: string) {
+  const labels: Record<string, string> = {
+    full_name: "Name",
+    email: "Email",
+    phone: "Phone",
+    status: "Status",
+  };
+  return labels[field] || "Customer details";
+}
+
 async function updateCustomerProfile(
   session: Session, customerId: string,
   profile: { full_name: string; email: string; phone: string; status: string },
@@ -213,12 +256,14 @@ export function CustomerDirectory() {
   const [session, setSession] = useState<Session | null>(null);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [history, setHistory] = useState<AppointmentHistory[]>([]);
+  const [auditHistory, setAuditHistory] = useState<CustomerAuditEvent[]>([]);
   const [selected, setSelected] = useState<Customer | null>(null);
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
+  const [auditBusy, setAuditBusy] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
@@ -233,6 +278,7 @@ export function CustomerDirectory() {
     setCustomers(rows);
     setAppliedQuery(search);
     setHistory([]);
+    setAuditHistory([]);
     setSelected(null);
   }, []);
 
@@ -243,16 +289,19 @@ export function CustomerDirectory() {
     setProfilePhone(customer.phone || "");
     setProfileStatus(customer.customer_status);
     setHistory([]);
+    setAuditHistory([]);
     setHistoryBusy(true);
+    setAuditBusy(true);
     setError("");
-    try {
-      const rows = await loadAppointmentHistory(active, customer.customer_id);
-      setHistory(rows);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "Could not load appointment history.");
-    } finally {
-      setHistoryBusy(false);
-    }
+    const historyRequest = loadAppointmentHistory(active, customer.customer_id)
+      .then(setHistory)
+      .catch(reason => setError(reason instanceof Error ? reason.message : "Could not load appointment history."))
+      .finally(() => setHistoryBusy(false));
+    const auditRequest = loadCustomerAuditHistory(active, customer.customer_id)
+      .then(setAuditHistory)
+      .catch(reason => setError(reason instanceof Error ? reason.message : "Could not load customer audit history."))
+      .finally(() => setAuditBusy(false));
+    await Promise.all([historyRequest, auditRequest]);
   }, []);
 
   useEffect(() => {
@@ -353,6 +402,11 @@ export function CustomerDirectory() {
         customer.customer_id === updated.customer_id ? updated : customer
       ));
       setMessage("Customer profile saved. The change has been recorded in the studio audit trail.");
+      try {
+        setAuditHistory(await loadCustomerAuditHistory(session, updated.customer_id));
+      } catch {
+        setError("Profile saved, but the customer activity timeline could not be refreshed.");
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not save this customer profile.");
     } finally {
@@ -377,6 +431,7 @@ export function CustomerDirectory() {
       setSession(null);
       setCustomers([]);
       setHistory([]);
+      setAuditHistory([]);
       setSelected(null);
       setBusy(false);
       setMessage("You have signed out.");
@@ -518,6 +573,22 @@ export function CustomerDirectory() {
             </button>
           </div>
         </form>
+        <div className="customer-history-heading">
+          <h3>Customer activity</h3>
+          <span>{auditBusy ? "Loading…" : `${auditHistory.length} event${auditHistory.length === 1 ? "" : "s"}`}</span>
+        </div>
+        {auditBusy ? <p className="account-muted" aria-live="polite">Loading customer activity…</p>
+          : auditHistory.length ? <ol className="customer-audit-list">
+            {auditHistory.map(event => <li className="customer-audit-item" key={event.event_id}>
+              <div className="customer-audit-item-heading">
+                <strong>{formatAuditAction(event.event_action)}</strong>
+                <time dateTime={event.occurred_at}>{formatDate(event.occurred_at)}</time>
+              </div>
+              {event.changed_fields.length > 0 && <p>Changed: {event.changed_fields.map(formatAuditField).join(", ")}</p>}
+              {event.previous_status && event.new_status && <p>Status: {formatStatus(event.previous_status)} to {formatStatus(event.new_status)}</p>}
+              {event.link_method === "verified_email_match" && <p>Link method: verified email match</p>}
+            </li>)}
+          </ol> : <p className="account-muted customer-audit-empty">No profile or account-link activity has been recorded for this customer.</p>}
         <div className="customer-history-heading">
           <h3>Appointment history</h3>
           <span>{historyBusy ? "Loading…" : `${history.length} shown`}</span>
