@@ -11,9 +11,9 @@ declare
   v_attempt_count integer;
 begin
   insert into public.notification_outbox(
-    id, idempotency_key, event_type, channel, payload
+    id, idempotency_key, event_type, channel, purpose, payload
   ) values (
-    v_id, 'test-notification-' || v_id::text, 'test.dispatch', 'internal',
+    v_id, 'test-notification-' || v_id::text, 'test.dispatch', 'internal', 'transactional',
     jsonb_build_object('message','test')
   );
 
