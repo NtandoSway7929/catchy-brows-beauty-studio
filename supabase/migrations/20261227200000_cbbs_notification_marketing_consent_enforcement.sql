@@ -39,7 +39,7 @@ create or replace function app_private.cbbs_classify_legacy_notification_purpose
 returns trigger
 language plpgsql
 set search_path = pg_catalog
-as $
+as $cbbs_classify_purpose$
 begin
   if new.purpose = 'unclassified'
      and new.event_type = any(array[
@@ -55,7 +55,7 @@ begin
   end if;
   return new;
 end;
-$;
+$cbbs_classify_purpose$;
 revoke all on function app_private.cbbs_classify_legacy_notification_purpose()
   from public, anon, authenticated, service_role;
 
