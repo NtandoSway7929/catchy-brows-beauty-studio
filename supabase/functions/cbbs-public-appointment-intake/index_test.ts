@@ -97,7 +97,7 @@ Deno.test("fails closed when the trusted edge IP header is absent", async () => 
   assert(test.events.length === 0, "Untrusted forwarded IP header was accepted");
 });
 
-Deno.test("enforces the database rate limit before Turnstile verification", async () => {
+Deno.test("enforces the database rate limit after Turnstile verification", async () => {
   const test = harness({ rateAllowed: false });
   const response = await test.handler(test.request());
   assert(response.status === 429, "Rate-limited request was not rejected");
@@ -114,7 +114,7 @@ Deno.test("rejects a failed Turnstile token before appointment creation", async 
   const test = harness({ challengeSuccess: false });
   const response = await test.handler(test.request());
   assert(response.status === 403, "Invalid Turnstile token was accepted");
-  assert(!test.events.some((event) => event === "rpc:cbbs_submit_appointment_request"), "Appointment was created without a valid challenge");
+  assert(test.events.length === 1 && test.events[0] === "https://challenges.cloudflare.com/turnstile/v0/siteverify", "Invalid token reached the database limiter or appointment insert");
 });
 
 Deno.test("rejects a valid token for another hostname or action", async () => {
