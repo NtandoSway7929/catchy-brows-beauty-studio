@@ -116,6 +116,10 @@ begin
   if v_race_claim.notification_id is null then
     raise exception 'Current email grant did not authorize email claim';
   end if;
+  if v_race_claim.payload is not null or v_race_claim.recipient_email is not null
+     or v_race_claim.recipient_phone is not null then
+    raise exception 'Claim exposed a marketing recipient or payload before pre-send authorization';
+  end if;
   if not exists (
     select 1 from public.notification_outbox
     where id=v_whatsapp_id and status='cancelled'
@@ -177,6 +181,10 @@ begin
   from public.cbbs_authorize_notification_send(v_authorized_id,v_authorized_claim.lease_token);
   if v_check.authorized is not true or v_check.reason <> 'consent_active' then
     raise exception 'Final pre-send consent check did not authorise valid marketing';
+  end if;
+  if v_check.recipient_email <> 'marketing.customer@example.invalid'
+     or v_check.payload ->> 'message' <> 'authorized' then
+    raise exception 'Authorised pre-send checkpoint did not release the recipient and payload';
   end if;
 
   set local role authenticated;
@@ -309,6 +317,9 @@ begin
   where notification_id=v_no_consent_id;
   if v_claim.notification_id is null then
     raise exception 'Valid marketing notification was not claimed for preflight enforcement test';
+  end if;
+  if v_claim.payload is not null or v_claim.recipient_email is not null then
+    raise exception 'Un-authorised marketing payload was visible to the worker';
   end if;
   begin
     perform public.cbbs_complete_notification_attempt(

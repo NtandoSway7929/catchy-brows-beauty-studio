@@ -58,7 +58,7 @@ The migration `20261227200000_cbbs_notification_marketing_consent_enforcement.sq
 - Existing outbox rows are classified as transactional to preserve their previous behavior. New rows default to `unclassified`; they are cancelled at claim time until the producer explicitly sets `transactional` or `direct_marketing`.
 - A direct-marketing row must identify its customer and channel-specific recipient snapshot. The customer must be active, the destination must still match the customer's current email/phone, and the latest append-only consent event for that channel/purpose must be `granted`.
 - The claim function cancels messages without a valid current grant or with a stale contact destination before returning them to a worker. It applies the same check to failed retries and expired leases.
-- A service-role-only `cbbs_authorize_notification_send(uuid,uuid)` is the mandatory final database checkpoint. It rechecks the lease, customer status, recipient destination and latest consent; denied rows are cancelled and their lease invalidated.
+- A service-role-only `cbbs_authorize_notification_send(uuid,uuid)` is the mandatory final database checkpoint. It rechecks the lease, customer status, recipient destination and latest consent; denied rows are cancelled and their lease invalidated. The claim RPC withholds marketing recipients and message payloads until this checkpoint returns `authorized = true`.
 - The completion RPC refuses to acknowledge a direct-marketing item as sent/failed unless it passed the pre-send checkpoint.
 - A withdrawal atomically cancels pending, failed/retry and processing messages that have not yet passed the checkpoint.
 

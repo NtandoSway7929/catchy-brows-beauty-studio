@@ -204,11 +204,14 @@ begin
     where n.id = c.id
     returning n.id, n.lease_token, n.event_type, n.channel,
       n.recipient_name, n.recipient_email, n.recipient_phone,
-      n.payload, n.attempts, n.lease_expires_at
+      n.payload, n.attempts, n.lease_expires_at, n.purpose
   )
   select claimed.id, claimed.lease_token, claimed.event_type, claimed.channel,
-    claimed.recipient_name, claimed.recipient_email, claimed.recipient_phone,
-    claimed.payload, claimed.attempts, claimed.lease_expires_at
+    case when claimed.purpose = 'direct_marketing' then null::text else claimed.recipient_name end,
+    case when claimed.purpose = 'direct_marketing' then null::text else claimed.recipient_email end,
+    case when claimed.purpose = 'direct_marketing' then null::text else claimed.recipient_phone end,
+    case when claimed.purpose = 'direct_marketing' then null::jsonb else claimed.payload end,
+    claimed.attempts, claimed.lease_expires_at
   from claimed;
 end;
 $$;
@@ -219,7 +222,13 @@ create or replace function public.cbbs_authorize_notification_send(
 )
 returns table (
   authorized boolean,
-  reason text
+  reason text,
+  event_type text,
+  channel text,
+  recipient_name text,
+  recipient_email text,
+  recipient_phone text,
+  payload jsonb
 )
 language plpgsql
 security definer
@@ -232,7 +241,8 @@ declare
   v_reason text;
 begin
   if p_notification_id is null or p_lease_token is null then
-    return query select false, 'lease_not_current'::text;
+    return query select false, 'lease_not_current'::text,
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
@@ -245,12 +255,16 @@ begin
      or v_notification.status <> 'processing'
      or v_notification.lease_token is distinct from p_lease_token
      or v_notification.lease_expires_at <= clock_timestamp() then
-    return query select false, 'lease_not_current'::text;
+    return query select false, 'lease_not_current'::text,
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
   if v_notification.purpose = 'transactional' then
-    return query select true, 'transactional'::text;
+    return query select true, 'transactional'::text,
+      v_notification.event_type, v_notification.channel,
+      v_notification.recipient_name, v_notification.recipient_email,
+      v_notification.recipient_phone, v_notification.payload;
     return;
   end if;
 
@@ -299,7 +313,8 @@ begin
     where n.id = p_notification_id
       and n.status = 'processing'
       and n.lease_token = p_lease_token;
-    return query select false, v_reason;
+    return query select false, v_reason,
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
@@ -309,7 +324,10 @@ begin
     and n.status = 'processing'
     and n.lease_token = p_lease_token;
 
-  return query select true, 'consent_active'::text;
+  return query select true, 'consent_active'::text,
+    v_notification.event_type, v_notification.channel,
+    v_notification.recipient_name, v_notification.recipient_email,
+    v_notification.recipient_phone, v_notification.payload;
 end;
 $$;
 
