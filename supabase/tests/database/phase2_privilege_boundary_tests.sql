@@ -181,8 +181,7 @@ begin
     where n.nspname in ('public', 'app_private')
       and p.prosecdef
   loop
-    if has_function_privilege('anon', v_object.oid, 'EXECUTE')
-       and v_object.oid <> 'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)'::regprocedure then
+    if has_function_privilege('anon', v_object.oid, 'EXECUTE') then
       raise exception 'SECURITY DEFINER function % is executable by anon (including inherited PUBLIC grants)',
         v_object.function_name;
     end if;
@@ -237,13 +236,23 @@ begin
          'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
     'public.cbbs_owner_list_appointment_reschedule_requests()'::regprocedure,
          'public.cbbs_owner_link_verified_customer_account(uuid,uuid)'::regprocedure,
-         'public.cbbs_customer_list_appointments()'::regprocedure,
-         'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)'::regprocedure
+         'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
     end if;
   end loop;
+
+  if has_function_privilege('anon', 'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.cbbs_allow_public_appointment_intake(text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_allow_public_appointment_intake(text)', 'EXECUTE') then
+    raise exception 'Public appointment intake database functions must not be directly executable by API roles';
+  end if;
+  if has_function_privilege('service_role', 'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)', 'EXECUTE') is not true
+     or has_function_privilege('service_role', 'public.cbbs_allow_public_appointment_intake(text)', 'EXECUTE') is not true then
+    raise exception 'service_role is missing appointment intake database function execution';
+  end if;
 
   if has_function_privilege('anon', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
