@@ -1,7 +1,103 @@
 "use client";
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          action: string;
+          callback: (token: string) => void;
+          "expired-callback": () => void;
+          "error-callback": () => void;
+          theme?: "light" | "dark" | "auto";
+        },
+      ) => string;
+      remove?: (widgetId: string) => void;
+    };
+  }
+}
+
+let turnstileScriptPromise: Promise<void> | null = null;
+
+function loadTurnstileScript(): Promise<void> {
+  if (typeof window === "undefined") return Promise.reject(new Error("Security verification is only available in a browser."));
+  if (window.turnstile) return Promise.resolve();
+  if (!turnstileScriptPromise) {
+    turnstileScriptPromise = new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.defer = true;
+      script.dataset.cbbsTurnstile = "true";
+      script.onload = () => window.turnstile ? resolve() : reject(new Error("Security verification did not initialize."));
+      script.onerror = () => reject(new Error("Security verification could not be loaded."));
+      document.head.appendChild(script);
+    }).catch(error => {
+      turnstileScriptPromise = null;
+      throw error;
+    });
+  }
+  return turnstileScriptPromise;
+}
+
+function TurnstileChallenge({ siteKey, onToken }: { siteKey: string; onToken: (token: string) => void }) {
+  const container = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState("Loading security verification…");
+
+  useEffect(() => {
+    let mounted = true;
+    let widgetId: string | null = null;
+
+    loadTurnstileScript().then(() => {
+      if (!mounted || !container.current || !window.turnstile) return;
+      widgetId = window.turnstile.render(container.current, {
+        sitekey: siteKey,
+        action: "cbbs_appointment_request",
+        theme: "light",
+        callback: token => {
+          if (mounted) {
+            onToken(token);
+            setStatus("Security check completed.");
+          }
+        },
+        "expired-callback": () => {
+          if (mounted) {
+            onToken("");
+            setStatus("The security check expired. Complete it again.");
+          }
+        },
+        "error-callback": () => {
+          if (mounted) {
+            onToken("");
+            setStatus("Security verification failed to load. Refresh the challenge and try again.");
+          }
+        },
+      });
+      setStatus("Complete the security check to submit your request.");
+    }).catch(() => {
+      if (mounted) {
+        onToken("");
+        setStatus("Security verification could not be loaded. Check your connection and refresh the page.");
+      }
+    });
+
+    return () => {
+      mounted = false;
+      if (widgetId && window.turnstile?.remove) window.turnstile.remove(widgetId);
+      onToken("");
+    };
+  }, [siteKey, onToken]);
+
+  return <div className="turnstile-challenge">
+    <div ref={container} />
+    <p className="form-note" role="status">{status}</p>
+  </div>;
+}
 import { services } from "./services";
 
 const gallery = [
@@ -59,12 +155,20 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
   const [submissionError, setSubmissionError] = useState("");
   const [submissionReference, setSubmissionReference] = useState("");
   const [idempotencyKey, setIdempotencyKey] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const [turnstileReset, setTurnstileReset] = useState(0);
+  const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? "";
+  const onlineIntakeConfigured = Boolean(
+    process.env.NEXT_PUBLIC_SUPABASE_URL
+    && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    && turnstileSiteKey
+  );
   const field = (key: string, label: string, type = "text", required = true) => <label className="field-label">{label}<input name={key} type={type} required={required} min={type === "number" ? 1 : undefined} /></label>;
   const appointmentChoices = services.flatMap(s => s.prices.map(([name, price, slug]) => ({
     label: `${s.name}: ${name} (${price})`,
     slug,
   })));
-  const resetSubmission = () => { setSubmissionError(""); setSubmissionReference(""); setIdempotencyKey(""); };
+  const resetSubmission = () => { setSubmissionError(""); setSubmissionReference(""); setIdempotencyKey(""); setTurnstileToken(""); setTurnstileReset(value => value + 1); };
   const toggle = (value: string) => {
     setSelected(old => old.includes(value) ? old.filter(item => item !== value) : [...old,value]);
     setReview(false); resetSubmission();
@@ -83,10 +187,14 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
   };
 
   async function submitAppointmentRequest() {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\\/$/, "") ?? "";
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-    if (!supabaseUrl || !anonKey) {
+    if (!supabaseUrl || !anonKey || !turnstileSiteKey) {
       setSubmissionError("Online appointment submission is not configured yet. Use the WhatsApp or email option below instead.");
+      return;
+    }
+    if (!turnstileToken) {
+      setSubmissionError("Complete the security check before submitting your appointment request.");
       return;
     }
 
@@ -109,28 +217,34 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         requestFields.Message || "",
         location === "House call around Matsulu" ? "Location request: House call around Matsulu." : "",
         location === "Outside Matsulu" ? "Location request: Outside Matsulu; owner quotation required." : "",
-      ].filter(Boolean).join("\n");
+      ].filter(Boolean).join("\\n");
 
-      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_submit_appointment_request`, {
+      const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-appointment-intake`, {
         method: "POST",
         headers: { apikey: anonKey, "Content-Type": "application/json" },
         body: JSON.stringify({
-          p_full_name: requestFields.Name,
-          p_contact: requestFields.Contact,
-          p_requested_start_at: requestedStart.toISOString(),
-          p_location_type: location === "Studio" ? "studio" : "house_call",
-          p_address: location === "Studio" ? null : requestFields.Address || null,
-          p_customer_message: customerMessage || null,
-          p_service_slugs: serviceSlugs,
-          p_idempotency_key: key,
+          turnstileToken,
+          request: {
+            fullName: requestFields.Name,
+            contact: requestFields.Contact,
+            requestedStartAt: requestedStart.toISOString(),
+            locationType: location === "Studio" ? "studio" : "house_call",
+            address: location === "Studio" ? null : requestFields.Address || null,
+            customerMessage: customerMessage || null,
+            serviceSlugs,
+            idempotencyKey: key,
+          },
         }),
       });
       const data = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(data?.message || data?.details || data?.hint || "The studio could not receive this appointment request.");
-      const reference = typeof data === "string" ? data : String(data ?? "");
-      setSubmissionReference(reference.replace(/^"|"$/g, ""));
+      if (!response.ok) throw new Error(data?.message || data?.details || "The studio could not receive this appointment request.");
+      if (typeof data?.appointmentId !== "string") throw new Error("The studio received an unexpected response. Contact CBBS before submitting again.");
+      setSubmissionReference(data.appointmentId);
+      setTurnstileToken("");
     } catch (error) {
       setSubmissionError(error instanceof Error ? error.message : "Could not submit the appointment request.");
+      setTurnstileToken("");
+      setTurnstileReset(value => value + 1);
     } finally {
       setSubmissionBusy(false);
     }
@@ -170,10 +284,13 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
     </form>
     {review && <div className="review-panel" role="status"><h2>Review your enquiry</h2><pre>{body}</pre>
       {kind === "appointment" && submissionReference ? <p className="account-message">Your request has been received. Reference: <strong>{submissionReference}</strong>. The studio must still review availability and confirm the appointment.</p> : <>
-        {kind === "appointment" && process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-          ? <button className="button" type="button" disabled={submissionBusy} onClick={submitAppointmentRequest}>{submissionBusy ? "Submitting…" : "Submit appointment request"}</button>
+        {kind === "appointment" && onlineIntakeConfigured
+          ? <>
+              {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} onToken={setTurnstileToken} />}
+              {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitAppointmentRequest}>{submissionBusy ? "Submitting…" : "Submit appointment request"}</button>}
+            </>
           : destination
-            ? <a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a>
+            ? <><p className="form-note">Online submission is not configured yet. You can still send the reviewed details directly.</p><a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a></>
             : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
         {kind === "appointment" && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
         {kind === "appointment" && submissionError && destination && <p className="form-note">You can still send the reviewed details through <a className="text-link" href={destination}>{whatsapp ? "WhatsApp" : "email"}</a>.</p>}
