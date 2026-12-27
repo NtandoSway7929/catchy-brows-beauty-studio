@@ -296,7 +296,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
             ? <><p className="form-note">Online submission is not configured yet. You can still send the reviewed details directly.</p><a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a></>
             : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
         {kind === "appointment" && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
-        {kind === "appointment" && submissionError && destination && <p className="form-note">You can still send the reviewed details through <a className="text-link" href={destination}>{whatsapp ? "WhatsApp" : "email"}</a>.</p>}
+        {kind === "appointment" && destination && !submissionReference && <p className="form-note">Prefer direct contact or having trouble with the security check? <a className="text-link" href={destination}>Send these details through {whatsapp ? "WhatsApp" : "email"}</a>.</p>}
       </>}
       <button className="outline-button" onClick={() => setReview(false)}>Edit details</button>
     </div>}
