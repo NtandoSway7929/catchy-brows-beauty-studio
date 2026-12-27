@@ -4,7 +4,7 @@
 
 ## Owner workflow
 
-The studio owner opens `/studio/customers` and signs in with the existing owner account. The screen searches existing CBBS customer records by name, email or phone. Search returns up to 50 matching records and shows the customer status, account-link status, appointment count and latest requested appointment date.
+The studio owner opens `/studio/customers` and signs in with the existing owner account. The screen searches existing CBBS customer records by name, email or phone. Phone searches ignore spaces and punctuation, so a customer can be found using the digits alone. Search returns up to 50 matching records and shows the customer status, account-link status, appointment count and latest requested appointment date.
 
 Selecting a customer loads that customer's appointment history, up to 100 records. History includes:
 
