@@ -603,7 +603,7 @@ export function CustomerDirectory() {
                 <span>Review record</span>
               </span>
             </button>)}
-          </div> : <p className="account-muted customer-match-empty">No other customer records share this record's normalised email or phone number.</p>}
+          </div> : <p className="account-muted customer-match-empty">No other customer records share this customer’s normalised email or phone number.</p>}
         <div className="customer-history-heading">
           <h3>Contact details and status</h3>
           <span>Owner-managed</span>
