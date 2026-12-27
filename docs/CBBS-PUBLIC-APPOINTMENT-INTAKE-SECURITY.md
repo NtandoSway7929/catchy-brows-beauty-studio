@@ -18,6 +18,8 @@ The direct anonymous/authenticated execution grants on the appointment-creation 
 
 The database stores a 64-character HMAC fingerprint, a one-hour counter and timestamps in the unexposed `app_private` schema. It does not store raw IP addresses. Stale fingerprints older than 24 hours are removed during subsequent requests. The HMAC key is private to the Edge Function and must not be reused for another application.
 
+Cloudflare Siteverify receives the challenge token and the visitor IP as part of verification. The database stores only the keyed HMAC fingerprint, not the raw IP. Treat this fingerprint as pseudonymous personal information rather than anonymous data, document the Cloudflare verification step in CBBS's privacy notice/data-flow register, and confirm the applicable privacy and cross-border processing position before activation.
+
 The current limit is ten verified submissions per network address per rolling hour. Requests with no usable `cf-connecting-ip` value fail closed. The handler deliberately does not fall back to `x-real-ip` or `x-forwarded-for`, because caller-supplied forwarded headers are not safe rate-limit identities. Verify the header seen by a real hosted Supabase Edge Function before launch; if it is absent or differs from the visitor address, keep online appointment submission disabled until a trustworthy proxy identity is available.
 
 ## Configuration still required
