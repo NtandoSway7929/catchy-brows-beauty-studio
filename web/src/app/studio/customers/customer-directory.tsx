@@ -238,6 +238,10 @@ export function CustomerDirectory() {
 
   const openCustomer = useCallback(async (active: Session, customer: Customer) => {
     setSelected(customer);
+    setProfileName(customer.full_name);
+    setProfileEmail(customer.email || "");
+    setProfilePhone(customer.phone || "");
+    setProfileStatus(customer.customer_status);
     setHistory([]);
     setHistoryBusy(true);
     setError("");
@@ -250,14 +254,6 @@ export function CustomerDirectory() {
       setHistoryBusy(false);
     }
   }, []);
-
-  useEffect(() => {
-    if (!selected) return;
-    setProfileName(selected.full_name);
-    setProfileEmail(selected.email || "");
-    setProfilePhone(selected.phone || "");
-    setProfileStatus(selected.customer_status);
-  }, [selected]);
 
   useEffect(() => {
     let active = true;
