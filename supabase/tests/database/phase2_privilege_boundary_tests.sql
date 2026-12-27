@@ -18,6 +18,7 @@ declare
   ];
   v_owner_rpcs text[] := array[
     'public.cbbs_owner_confirm_appointment(uuid)',
+    'public.cbbs_owner_set_appointment_schedule(uuid,timestamp with time zone,timestamp with time zone)',
     'public.cbbs_owner_confirm_training_enrolment(uuid)',
     'public.cbbs_owner_decline_appointment(uuid,text)',
     'public.cbbs_owner_decline_training_enrolment(uuid,text)',
@@ -216,7 +217,8 @@ begin
     if has_function_privilege('authenticated', v_object.oid, 'EXECUTE')
        and v_object.oid <> 'app_private.is_owner()'::regprocedure
        and v_object.oid <> all (array[
-         'public.cbbs_owner_confirm_appointment(uuid)'::regprocedure,
+         'public.cbbs_owner_confirm_appointment(uuid)',
+    'public.cbbs_owner_set_appointment_schedule(uuid,timestamp with time zone,timestamp with time zone)'::regprocedure,
          'public.cbbs_owner_confirm_training_enrolment(uuid)'::regprocedure,
          'public.cbbs_owner_decline_appointment(uuid,text)'::regprocedure,
          'public.cbbs_owner_decline_training_enrolment(uuid,text)'::regprocedure,
