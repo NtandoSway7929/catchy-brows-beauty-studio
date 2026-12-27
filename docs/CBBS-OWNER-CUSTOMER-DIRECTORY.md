@@ -26,10 +26,13 @@ The frontend does not query the `customers`, `appointments` or `appointment_item
 
 - `cbbs_owner_search_customers(text, integer)`
 - `cbbs_owner_customer_appointment_history(uuid, integer)`
+- `cbbs_owner_customer_audit_history(uuid, integer)`
 
 All owner operations run as SECURITY DEFINER with a pinned `pg_catalog` search path, check `app_private.is_owner()` at execution time, and grant execution only to the authenticated API role. Anonymous callers are denied at the function privilege boundary. A signed-in customer who is not an owner is rejected inside the database function.
 
-Profile updates use `cbbs_owner_update_customer_profile(uuid,text,text,text,text)`. It locks the customer row during validation and update, changes only name/email/phone/status, preserves consent and Auth linkage fields, and writes its audit event in the same database transaction. The frontend never receives direct customer-table write access.
+Profile updates use `cbbs_owner_update_customer_profile(uuid,text,text,text,text)`. It locks the customer row during validation and update, changes only name/email/phone/status, preserves consent and Auth linkage fields, and writes its audit event in the same database transaction.
+
+The customer activity timeline uses `cbbs_owner_customer_audit_history(uuid,integer)`. It returns only profile-change field names, valid status transitions and the verified-email account-link method. It deliberately does not return raw `audit_events.details`, contact values, actor IDs or Auth user IDs. The UI shows the newest 50 matching events.
 
 The functions return customer profile fields and service/price snapshots required for studio operations. They do not expose Auth user IDs, payment transactions, payment credentials or raw audit data. The profile update RPC does not permit customer deletion, duplicate merging, consent edits or direct Auth-account changes.
 
@@ -41,7 +44,7 @@ The directory now supports limited customer profile edits alongside read-only ap
 
 ## Verification
 
-The database tests cover name/email/phone searches, appointment counts, service price snapshots, profile validation, linked-account email protection, preservation of consent values, privacy-conscious audit records, result limits, and rejection of anonymous and non-owner calls. The schema privilege test explicitly allowlists the owner update RPC for authenticated execution and ensures it is not executable by anonymous users.
+The database tests cover name/email/phone searches, appointment counts, service price snapshots, profile validation, linked-account email protection, preservation of consent values, privacy-conscious audit records and timeline projection, result limits, and rejection of anonymous and non-owner calls. The schema privilege test explicitly allowlists the owner update RPC for authenticated execution and ensures it is not executable by anonymous users.
 
 The static website verification checks formatting and GitHub Pages export.
 
