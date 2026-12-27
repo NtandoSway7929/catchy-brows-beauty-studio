@@ -8,6 +8,9 @@ declare
   v_service_id uuid;
   v_appointment_id uuid;
   v_duplicate_id uuid;
+  v_same_contact_id uuid;
+  v_same_contact_customer_id uuid;
+  v_original_customer_id uuid;
   v_bad_time_id uuid;
   v_customer_record uuid;
   v_item_count integer;
@@ -43,6 +46,15 @@ begin
     raise exception 'Repeated submission did not return the original appointment';
   end if;
 
+  -- A new guest request using the same unverified contact must not be merged
+  -- into the first customer's record.
+  v_same_contact_id := public.cbbs_submit_appointment_request(
+    'Public Intake Customer','082 123 4567',v_start + interval '1 day','studio',null,
+    'A separate appointment enquiry.',
+    jsonb_build_array('ci-public-intake-service'),
+    '46000000-0000-4000-8000-000000000004'
+  );
+
   -- Anonymous table access remains prohibited; all reads below run as postgres.
   begin
     perform * from public.appointments;
@@ -53,6 +65,13 @@ begin
 
   select customer_id into v_customer_id
   from public.appointments where id=v_appointment_id;
+  select customer_id into v_original_customer_id
+  from public.appointments where id=v_appointment_id;
+  select customer_id into v_same_contact_customer_id
+  from public.appointments where id=v_same_contact_id;
+  if v_original_customer_id = v_same_contact_customer_id then
+    raise exception 'Guest submission merged customer records using unverified contact details';
+  end if;
   select id into v_customer_record
   from public.customers where id=v_customer_id;
 
