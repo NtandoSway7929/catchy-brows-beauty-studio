@@ -1135,3 +1135,9 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   .customer-audit-item-heading { display: grid; gap: 3px; }
   .customer-audit-item-heading time { text-align: left; }
 }
+
+.customer-match-disclaimer { margin: 0 0 14px; max-width: 780px; }
+.customer-match-list { display: grid; gap: 8px; }
+.customer-match-record { width: 100%; text-align: left; }
+.customer-match-reason { color: var(--ink); font-size: 12px; font-weight: 650; }
+.customer-match-empty { margin: 0 0 16px; }

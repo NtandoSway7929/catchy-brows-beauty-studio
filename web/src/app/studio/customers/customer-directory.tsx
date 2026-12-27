@@ -41,6 +41,10 @@ type CustomerAuditEvent = {
   link_method: string | null;
 };
 
+type CustomerPossibleMatch = Customer & {
+  match_reason: "email" | "phone" | "email_and_phone";
+};
+
 type ServiceItem = {
   service_name: string;
   price_label: string;
@@ -188,6 +192,29 @@ async function loadCustomerAuditHistory(session: Session, customerId: string): P
   return Array.isArray(data) ? data as CustomerAuditEvent[] : [];
 }
 
+async function loadCustomerPossibleMatches(session: Session, customerId: string): Promise<CustomerPossibleMatch[]> {
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_possible_matches`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_customer_id: customerId, p_limit: 20 }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || data.details || "Could not check for possible matching customer records.");
+  }
+  return Array.isArray(data) ? data as CustomerPossibleMatch[] : [];
+}
+
+function formatMatchReason(reason: CustomerPossibleMatch["match_reason"]) {
+  if (reason === "email_and_phone") return "Email and phone match";
+  if (reason === "email") return "Email match";
+  return "Phone match";
+}
+
 function formatAuditAction(action: string) {
   if (action === "customer.profile_updated") return "Customer profile updated";
   if (action === "customer.account_linked") return "Customer account linked";
@@ -257,6 +284,7 @@ export function CustomerDirectory() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [history, setHistory] = useState<AppointmentHistory[]>([]);
   const [auditHistory, setAuditHistory] = useState<CustomerAuditEvent[]>([]);
+  const [possibleMatches, setPossibleMatches] = useState<CustomerPossibleMatch[]>([]);
   const [selected, setSelected] = useState<Customer | null>(null);
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -264,6 +292,7 @@ export function CustomerDirectory() {
   const [busy, setBusy] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [auditBusy, setAuditBusy] = useState(false);
+  const [possibleMatchesBusy, setPossibleMatchesBusy] = useState(false);
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
@@ -279,6 +308,8 @@ export function CustomerDirectory() {
     setAppliedQuery(search);
     setHistory([]);
     setAuditHistory([]);
+    setPossibleMatches([]);
+    setPossibleMatchesBusy(false);
     setSelected(null);
   }, []);
 
@@ -290,8 +321,10 @@ export function CustomerDirectory() {
     setProfileStatus(customer.customer_status);
     setHistory([]);
     setAuditHistory([]);
+    setPossibleMatches([]);
     setHistoryBusy(true);
     setAuditBusy(true);
+    setPossibleMatchesBusy(true);
     setError("");
     const historyRequest = loadAppointmentHistory(active, customer.customer_id)
       .then(setHistory)
@@ -301,7 +334,11 @@ export function CustomerDirectory() {
       .then(setAuditHistory)
       .catch(reason => setError(reason instanceof Error ? reason.message : "Could not load customer audit history."))
       .finally(() => setAuditBusy(false));
-    await Promise.all([historyRequest, auditRequest]);
+    const matchesRequest = loadCustomerPossibleMatches(active, customer.customer_id)
+      .then(setPossibleMatches)
+      .catch(reason => setError(reason instanceof Error ? reason.message : "Could not check possible matching records."))
+      .finally(() => setPossibleMatchesBusy(false));
+    await Promise.all([historyRequest, auditRequest, matchesRequest]);
   }, []);
 
   useEffect(() => {
@@ -432,6 +469,8 @@ export function CustomerDirectory() {
       setCustomers([]);
       setHistory([]);
       setAuditHistory([]);
+      setPossibleMatches([]);
+      setPossibleMatchesBusy(false);
       setSelected(null);
       setBusy(false);
       setMessage("You have signed out.");
@@ -536,6 +575,35 @@ export function CustomerDirectory() {
           <div><span>Total appointments</span><strong>{selected.appointment_count}</strong></div>
           <div><span>Latest requested date</span><strong>{formatDate(selected.latest_appointment_at)}</strong></div>
         </div>
+        <div className="customer-history-heading">
+          <h3>Possible matching records</h3>
+          <span>{possibleMatchesBusy ? "Checking…" : `${possibleMatches.length} possible match${possibleMatches.length === 1 ? "" : "es"}`}</span>
+        </div>
+        <p className="account-muted customer-match-disclaimer">
+          These records share an exact normalised email or phone number. A match is only a review prompt: families may share contact details, so it does not prove the records belong to the same person. Nothing is merged or changed here.
+        </p>
+        {possibleMatchesBusy ? <p className="account-muted" aria-live="polite">Checking matching contact details…</p>
+          : possibleMatches.length ? <div className="customer-match-list">
+            {possibleMatches.map(match => <button
+              type="button"
+              className="customer-directory-record customer-match-record"
+              key={match.customer_id}
+              onClick={() => { if (session) void openCustomer(session, match); }}
+            >
+              <span className="customer-directory-record-main">
+                <strong>{match.full_name}</strong>
+                <span>{match.email || match.phone || "No contact details"}</span>
+                <span className="customer-match-reason">{formatMatchReason(match.match_reason)}</span>
+                <span className="customer-directory-meta">
+                  {formatStatus(match.customer_status)} · {match.appointment_count} appointment{match.appointment_count === 1 ? "" : "s"}
+                </span>
+              </span>
+              <span className="customer-directory-record-side">
+                <span>{match.account_linked ? "Account linked" : "Guest record"}</span>
+                <span>Review record</span>
+              </span>
+            </button>)}
+          </div> : <p className="account-muted customer-match-empty">No other customer records share this record's normalised email or phone number.</p>}
         <div className="customer-history-heading">
           <h3>Contact details and status</h3>
           <span>Owner-managed</span>

@@ -93,6 +93,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_customer_profile_update_tests.sql
       - name: Verify owner customer audit history projection
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_customer_audit_history_tests.sql
+      - name: Verify owner possible customer match review
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_customer_possible_matches_tests.sql
       - name: Verify public appointment request intake and idempotency
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_public_appointment_intake_tests.sql
       - name: Verify owner-only appointment reschedule review queue
