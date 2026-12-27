@@ -5,7 +5,7 @@ export const services = [
     image: "/beauty/20379364.jpg",
     alt: "Eyebrow shaping tools held in a gloved hand",
     description: "Compare the studio’s semi-permanent eyebrow services.",
-    prices: [["Microblading", "R800"], ["Microshading", "R1,000"], ["Combination", "R1,300"]],
+    prices: [["Microblading", "R800", "microblading"], ["Microshading", "R1,000", "microshading"], ["Combination", "R1,300", "combination"]],
   },
   {
     slug: "nails",
@@ -13,7 +13,7 @@ export const services = [
     image: "/beauty/36166206.jpg",
     alt: "Red manicure and jewellery on a dark-skinned hand",
     description: "Explore manicures, gel finishes and nail care.",
-    prices: [["Nails", "R120–R220"], ["Manicure and pedicure", "R250"], ["Gel", "R80"], ["Buff and Shine", "R80"], ["Footscrub and Gel", "R200"], ["Kiddies Gel", "R50"]],
+    prices: [["Nails", "R120–R220", "nails"], ["Manicure and pedicure", "R250", "mani-pedi"], ["Gel", "R80", "gel"], ["Buff and Shine", "R80", "buff-shine"], ["Footscrub and Gel", "R200", "footscrub-gel"], ["Kiddies Gel", "R50", "kiddies-gel"]],
   },
   {
     slug: "professional-makeup",
@@ -21,7 +21,7 @@ export const services = [
     image: "/beauty/4960067.jpg",
     alt: "Makeup brushes and powder in daylight",
     description: "Professional makeup for your occasion, with pricing confirmed for your requirements.",
-    prices: [["Professional make-up", "R200–R650"]],
+    prices: [["Professional make-up", "R200–R650", "professional-make-up"]],
   },
   {
     slug: "lashes",
@@ -29,6 +29,6 @@ export const services = [
     image: "/beauty/4721517.jpg",
     alt: "Eyelashes and cosmetic brushes arranged on a table",
     description: "Explore individual eyelash services and enquire about your preferred finish.",
-    prices: [["Individual eyelashes", "R100–R350"]],
+    prices: [["Individual eyelashes", "R100–R350", "individual-eyelashes"]],
   },
 ];
