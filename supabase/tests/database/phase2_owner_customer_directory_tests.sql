@@ -83,7 +83,7 @@ begin
   end if;
 
   select count(*) into v_count
-  from public.cbbs_owner_search_customers('083 333',50);
+  from public.cbbs_owner_search_customers('083333',50);
   if v_count <> 1 then
     raise exception 'Owner directory phone search failed';
   end if;
