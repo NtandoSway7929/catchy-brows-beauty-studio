@@ -58,23 +58,12 @@ function jsonResponse(
 }
 
 function trustedClientIp(request: Request): string | null {
-  // The Edge gateway/proxy must overwrite or append these headers. Prefer
-  // Cloudflare's edge value; use the final forwarded address as the gateway-
-  // appended client address when the Cloudflare-specific header is absent.
-  const forwarded = request.headers.get("x-forwarded-for");
-  const candidates = [
-    request.headers.get("cf-connecting-ip"),
-    request.headers.get("x-real-ip"),
-    forwarded ? forwarded.split(",").at(-1)?.trim() : null,
-  ];
-
-  for (const candidate of candidates) {
-    const value = candidate?.trim() ?? "";
-    if (value.length > 0 && value.length <= 64 && /^[0-9a-f:.]+$/i.test(value)) {
-      return value.toLowerCase();
-    }
-  }
-  return null;
+  // Supabase-hosted Edge Functions are served behind Supabase's Cloudflare
+  // ingress. Trust only the CF header that the edge overwrites; never fall
+  // back to caller-controlled X-Forwarded-For or X-Real-IP values.
+  const value = request.headers.get("cf-connecting-ip")?.trim() ?? "";
+  if (!value || value.length > 64 || !/^[0-9a-f:.]+$/i.test(value)) return null;
+  return value.toLowerCase();
 }
 
 async function hmacFingerprint(ip: string, secret: string): Promise<string> {
@@ -205,22 +194,6 @@ export function createHandler(dependencies: IntakeDependencies) {
     }
 
     try {
-      const fingerprint = await hmacFingerprint(clientIp, hmacSecret);
-      const rateResult = await dependencies.rpc(
-        "cbbs_allow_public_appointment_intake",
-        { p_request_fingerprint: fingerprint },
-      );
-      if (rateResult.error) {
-        return jsonResponse(origin, { message: "Appointment submission is temporarily unavailable." }, 503);
-      }
-      if (rateResult.data !== true) {
-        const limited = jsonResponse(origin, {
-          message: "Too many appointment requests were sent from this network. Please try again later.",
-        }, 429);
-        limited.headers.set("Retry-After", "3600");
-        return limited;
-      }
-
       const verificationForm = new FormData();
       verificationForm.set("secret", turnstileSecret);
       verificationForm.set("response", turnstileToken);
@@ -242,6 +215,24 @@ export function createHandler(dependencies: IntakeDependencies) {
         || verification.action !== APPOINTMENT_ACTION
       ) {
         return jsonResponse(origin, { message: "The security check expired or could not be verified. Please complete it again." }, 403);
+      }
+
+      // Count only requests that have passed single-use Turnstile verification.
+      // This prevents callers with fake tokens from exhausting a shared IP limit.
+      const fingerprint = await hmacFingerprint(clientIp, hmacSecret);
+      const rateResult = await dependencies.rpc(
+        "cbbs_allow_public_appointment_intake",
+        { p_request_fingerprint: fingerprint },
+      );
+      if (rateResult.error) {
+        return jsonResponse(origin, { message: "Appointment submission is temporarily unavailable." }, 503);
+      }
+      if (rateResult.data !== true) {
+        const limited = jsonResponse(origin, {
+          message: "Too many verified appointment requests were sent from this network. Please try again later.",
+        }, 429);
+        limited.headers.set("Retry-After", "3600");
+        return limited;
       }
 
       const submission = await dependencies.rpc("cbbs_submit_appointment_request", {
