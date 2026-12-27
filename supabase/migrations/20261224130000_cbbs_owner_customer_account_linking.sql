@@ -25,7 +25,7 @@ begin
   from public.customers c
   join lateral (
     select count(*)::integer as verified_match_count,
-           (array_agg(u.id order by u.created_at desc))[1] as matched_auth_user_id
+           (array_agg(u.id))[1] as matched_auth_user_id
     from auth.users u
     where u.email_confirmed_at is not null
       and lower(btrim(u.email)) = lower(btrim(c.email))
@@ -74,7 +74,7 @@ begin
   end if;
 
   select count(*)::integer,
-         (array_agg(u.id order by u.created_at desc))[1]
+         (array_agg(u.id))[1]
   into v_verified_match_count, v_auth_user_id
   from auth.users u
   where u.email_confirmed_at is not null
