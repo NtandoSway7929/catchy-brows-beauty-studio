@@ -282,7 +282,7 @@ function formatConsentSource(source: string) {
     customer_whatsapp: "Customer WhatsApp",
     customer_phone: "Customer phone call",
     in_person: "In person",
-    owner_verified_evidence: "Owner-recorded verified evidence",
+    other_documented_source: "Other documented source",
   };
   return labels[source] || "Recorded source";
 }
@@ -819,7 +819,7 @@ export function CustomerDirectory() {
               <option value="customer_whatsapp">Customer WhatsApp</option>
               <option value="customer_phone">Customer phone call</option>
               <option value="in_person">In person</option>
-              <option value="owner_verified_evidence">Owner-recorded verified evidence</option>
+              <option value="other_documented_source">Other documented source</option>
             </select>
           </label>
           <label className="field-label" htmlFor="cbbs-consent-notice-version">Privacy notice version

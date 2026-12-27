@@ -17,7 +17,7 @@ create table public.customer_consent_events (
     'customer_whatsapp',
     'customer_phone',
     'in_person',
-    'owner_verified_evidence'
+    'other_documented_source'
   )),
   recorded_by_user_id uuid references auth.users(id) on delete set null,
   recorded_at timestamptz not null default clock_timestamp(),
@@ -96,7 +96,7 @@ begin
   if v_source not in (
     'customer_form','customer_portal','customer_email',
     'customer_whatsapp','customer_phone','in_person',
-    'owner_verified_evidence'
+    'other_documented_source'
   ) then
     raise exception using errcode = '22023', message = 'Consent source is not supported';
   end if;

@@ -26,7 +26,7 @@ Email is read-only for a customer whose account is already linked. The link is b
 
 ## Data access and privacy boundaries
 
-The frontend does not query the `customers`, `appointments` or `appointment_items` tables directly. It calls four owner-only database functions:
+The frontend does not query the `customers`, `appointments` or `appointment_items` tables directly. It uses seven owner-only database functions:
 
 - `cbbs_owner_search_customers(text, integer)`
 - `cbbs_owner_customer_appointment_history(uuid, integer)`
@@ -44,7 +44,7 @@ Search input is limited to 120 characters. The UI requests 50 customer rows, at 
 
 ## What this does not do
 
-The directory now supports limited customer profile edits alongside read-only appointment history. It does not provide customer deletion, duplicate merging, automatic duplicate resolution, customer deletion, loyalty administration, payment reconciliation, receipts or refunds. It does not add direct table access to the browser. Changing customer status does not delete prior appointments or automatically cancel existing bookings.
+The directory now supports limited customer profile edits alongside read-only appointment history. It does not provide customer deletion, duplicate merging, automatic duplicate resolution, loyalty administration, payment reconciliation, receipts or refunds. It does not add direct table access to the browser. Changing customer status does not delete prior appointments or automatically cancel existing bookings.
 
 ## Verification
 
