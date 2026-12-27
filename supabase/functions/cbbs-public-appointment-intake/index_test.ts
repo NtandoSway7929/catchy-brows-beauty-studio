@@ -127,7 +127,7 @@ Deno.test("rejects a valid token for another hostname or action", async () => {
   assert(wrongActionResponse.status === 403, "Wrong Turnstile action was accepted");
 });
 
-Deno.test("submits only after rate limiting and server-side Turnstile validation", async () => {
+Deno.test("submits only after server-side Turnstile validation and rate limiting", async () => {
   const test = harness();
   const response = await test.handler(test.request());
   const payload = await response.json();
