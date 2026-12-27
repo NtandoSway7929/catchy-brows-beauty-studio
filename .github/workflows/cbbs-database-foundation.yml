@@ -55,6 +55,8 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
+      - name: Type-check public appointment intake Edge Function
+        run: deno check supabase/functions/cbbs-public-appointment-intake/index.ts
       - name: Test public appointment intake Edge Function
         run: deno test supabase/functions/cbbs-public-appointment-intake/index_test.ts
       - name: Prepare Supabase-compatible test prerequisites
