@@ -1,4 +1,4 @@
--- Public appointment intake RPC tests: scoped submission, catalogue pricing, and idempotency.
+-- Public appointment intake tests: server-only RPC access, catalogue pricing, idempotency, and rate limits.
 begin;
 do $$
 <<appointment_intake_test>>
@@ -11,9 +11,10 @@ declare
   v_same_contact_id uuid;
   v_same_contact_customer_id uuid;
   v_original_customer_id uuid;
-  v_bad_time_id uuid;
   v_customer_record uuid;
   v_item_count integer;
+  v_rate_allowed boolean;
+  v_attempt integer;
   v_start timestamptz := clock_timestamp() + interval '10 days';
   v_key uuid := '46000000-0000-4000-8000-000000000001';
 begin
@@ -29,8 +30,49 @@ begin
     service_id,price_label,minimum_amount,maximum_amount,valid_from
   ) values(v_service_id,'R175',175,175,(clock_timestamp() at time zone 'Africa/Johannesburg')::date);
 
-  -- An anonymous visitor can submit one request through the restricted RPC.
+  -- Browsers and authenticated users cannot bypass the Edge Function and
+  -- call either service-role-only database function directly.
   set local role anon;
+  begin
+    perform public.cbbs_submit_appointment_request(
+      'Public Intake Customer','082 123 4567',v_start,'studio',null,
+      'Please contact me about this appointment.',
+      jsonb_build_array('ci-public-intake-service'),v_key
+    );
+    raise exception 'Anonymous visitor unexpectedly called appointment creation directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.cbbs_allow_public_appointment_intake(repeat('a',64));
+    raise exception 'Anonymous visitor unexpectedly called the intake limiter directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform * from public.appointments;
+    raise exception 'Anonymous visitor unexpectedly selected appointment records';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+
+  set local role authenticated;
+  begin
+    perform public.cbbs_submit_appointment_request(
+      'Public Intake Customer','082 123 4567',v_start,'studio',null,
+      'Please contact me about this appointment.',
+      jsonb_build_array('ci-public-intake-service'),v_key
+    );
+    raise exception 'Authenticated browser unexpectedly called appointment creation directly';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.cbbs_allow_public_appointment_intake(repeat('a',64));
+    raise exception 'Authenticated browser unexpectedly called the intake limiter directly';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+
+  -- Only the Edge Function's service-role client may use the database RPC.
+  set local role service_role;
   v_appointment_id := public.cbbs_submit_appointment_request(
     'Public Intake Customer','082 123 4567',v_start,'studio',null,
     'Please contact me about this appointment.',
@@ -55,12 +97,17 @@ begin
     '46000000-0000-4000-8000-000000000004'
   );
 
-  -- Anonymous table access remains prohibited; all reads below run as postgres.
-  begin
-    perform * from public.appointments;
-    raise exception 'Anonymous visitor unexpectedly selected appointment records';
-  exception when insufficient_privilege then null;
-  end;
+  -- Ten successful, challenge-verified submissions are allowed per fingerprint.
+  for v_attempt in 1..10 loop
+    v_rate_allowed := public.cbbs_allow_public_appointment_intake(repeat('b',64));
+    if v_rate_allowed is distinct from true then
+      raise exception 'Rate limiter rejected verified attempt % within the limit', v_attempt;
+    end if;
+  end loop;
+  v_rate_allowed := public.cbbs_allow_public_appointment_intake(repeat('b',64));
+  if v_rate_allowed is distinct from false then
+    raise exception 'Rate limiter did not reject the eleventh request';
+  end if;
   reset role;
 
   select customer_id into v_customer_id
@@ -94,7 +141,8 @@ begin
     raise exception 'Public intake did not create an unconfirmed request without a guessed duration';
   end if;
 
-  -- The RPC enforces the 24-hour minimum independently of browser validation.
+  -- The service-only RPC still enforces the 24-hour minimum independently of the website.
+  set local role service_role;
   begin
     perform public.cbbs_submit_appointment_request(
       'Short Notice Customer','short.notice@example.invalid',
@@ -116,6 +164,7 @@ begin
     raise exception 'Unknown service unexpectedly succeeded';
   exception when check_violation then null;
   end;
+  reset role;
 end;
 $$;
 rollback;
