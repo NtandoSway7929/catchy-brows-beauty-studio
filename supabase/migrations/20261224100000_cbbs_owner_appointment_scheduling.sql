@@ -130,10 +130,12 @@ begin
     raise exception using errcode = '23514', message = 'Appointment contains an inactive service';
   end if;
 
-  perform pg_advisory_xact_lock(hashtext(
-    'cbbs-calendar:' ||
-    (v_appointment.requested_start_at at time zone 'Africa/Johannesburg')::date::text
-  ));
+  -- Preserve the cross-midnight locking protocol used by calendar blocks,
+  -- confirmed appointments, and approved reschedules.
+  perform app_private.lock_calendar_interval(
+    v_appointment.requested_start_at,
+    v_appointment.requested_end_at
+  );
 
   if exists (
     select 1 from public.calendar_blocks b
