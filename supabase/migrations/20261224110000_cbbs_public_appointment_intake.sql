@@ -23,13 +23,11 @@ declare
   v_contact text := nullif(btrim(p_contact), '');
   v_email text;
   v_phone text;
-  v_normalized_contact text;
   v_phone_digits text;
   v_today date := (clock_timestamp() at time zone 'Africa/Johannesburg')::date;
   v_customer_id uuid;
   v_appointment_id uuid;
   v_existing_id uuid;
-  v_match_count integer;
   v_service_count integer;
   v_distinct_service_count integer;
   v_service_slug text;
@@ -85,7 +83,6 @@ begin
       raise exception using errcode = '22023', message = 'Enter a valid email address or contact number';
     end if;
     v_email := lower(v_contact);
-    v_normalized_contact := v_email;
   else
     if v_contact !~ '^[+0-9(). -]{7,24}$' then
       raise exception using errcode = '22023', message = 'Enter a valid email address or contact number';
@@ -95,44 +92,13 @@ begin
       raise exception using errcode = '22023', message = 'Enter a valid email address or contact number';
     end if;
     v_phone := v_contact;
-    v_normalized_contact := v_phone_digits;
   end if;
 
-  -- Serialize lookups for an email/phone so concurrent first-time enquiries do
-  -- not create duplicate customer rows for the same contact value.
-  perform pg_advisory_xact_lock(hashtext('cbbs-appointment-contact:' || v_normalized_contact));
-
-  if v_email is not null then
-    select count(*) into v_match_count
-    from public.customers c
-    where lower(btrim(c.email)) = v_email;
-    if v_match_count > 1 then
-      raise exception using errcode = '23514', message = 'The supplied contact matches multiple customer records; please contact the studio';
-    elsif v_match_count = 1 then
-      select c.id into v_customer_id
-      from public.customers c
-      where lower(btrim(c.email)) = v_email
-      limit 1;
-    end if;
-  else
-    select count(*) into v_match_count
-    from public.customers c
-    where regexp_replace(coalesce(c.phone,''), '[^0-9]', '', 'g') = v_phone_digits;
-    if v_match_count > 1 then
-      raise exception using errcode = '23514', message = 'The supplied contact matches multiple customer records; please contact the studio';
-    elsif v_match_count = 1 then
-      select c.id into v_customer_id
-      from public.customers c
-      where regexp_replace(coalesce(c.phone,''), '[^0-9]', '', 'g') = v_phone_digits
-      limit 1;
-    end if;
-  end if;
-
-  if v_customer_id is null then
-    insert into public.customers(full_name,email,phone)
-    values(v_full_name,v_email,v_phone)
-    returning id into v_customer_id;
-  end if;
+  -- A guest's email/phone is not identity proof. Never merge an anonymous
+  -- enquiry into an existing customer record based only on unverified contact text.
+  insert into public.customers(full_name,email,phone)
+  values(v_full_name,v_email,v_phone)
+  returning id into v_customer_id;
 
   insert into public.appointments(
     customer_id,status,requested_start_at,requested_end_at,
