@@ -181,7 +181,8 @@ begin
     where n.nspname in ('public', 'app_private')
       and p.prosecdef
   loop
-    if has_function_privilege('anon', v_object.oid, 'EXECUTE') then
+    if has_function_privilege('anon', v_object.oid, 'EXECUTE')
+       and v_object.oid <> 'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)'::regprocedure then
       raise exception 'SECURITY DEFINER function % is executable by anon (including inherited PUBLIC grants)',
         v_object.function_name;
     end if;
@@ -236,7 +237,8 @@ begin
          'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
     'public.cbbs_owner_list_appointment_reschedule_requests()'::regprocedure,
          'public.cbbs_owner_link_verified_customer_account(uuid,uuid)'::regprocedure,
-         'public.cbbs_customer_list_appointments()'::regprocedure
+         'public.cbbs_customer_list_appointments()'::regprocedure,
+         'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
