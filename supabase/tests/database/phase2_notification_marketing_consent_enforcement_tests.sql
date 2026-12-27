@@ -32,8 +32,8 @@ begin
   returning id into v_customer_id;
 
   -- Legacy/general transactional rows remain claimable; unknown new rows do not.
-  insert into public.notification_outbox(idempotency_key,event_type,channel,payload)
-  values ('consent-enforcement-transactional','appointment.confirmed','email',
+  insert into public.notification_outbox(idempotency_key,event_type,channel,purpose,payload)
+  values ('consent-enforcement-transactional','appointment.confirmed','email','transactional',
           jsonb_build_object('message','booking details'))
   returning id into v_tx_id;
   insert into public.notification_outbox(idempotency_key,event_type,channel,payload)

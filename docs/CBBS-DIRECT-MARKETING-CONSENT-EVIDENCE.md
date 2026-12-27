@@ -36,7 +36,7 @@ The original `customers` table has marketing-consent timestamps and transactiona
 
 The customer directory allows the owner to inspect the latest recorded marketing decision per channel and append a customer grant or withdrawal, with a mandatory notice version for a grant.
 
-This is an evidence-capture feature only. It does not send messages, rewrite legacy preferences, enable marketing dispatch, or suppress already queued notifications. The notification outbox now requires explicit message-purpose classification for new rows, checks direct-marketing consent and the current customer destination at claim time, and exposes a service-role-only final pre-provider authorization RPC. Withdrawals cancel pending, retrying and claimed-but-not-authorised marketing messages. Do not treat the new panel as proof that marketing delivery is currently blocked after withdrawal.
+The owner panel captures evidence; the database now also applies dispatch guards. The outbox claim path cancels direct-marketing messages without a current channel-specific grant, active customer or matching destination. The service-role-only pre-send authorization RPC performs the final database check, and the completion RPC refuses to acknowledge a marketing message without that check. Withdrawals cancel queued/retry messages and claimed rows that have not passed pre-send authorization. This does not send messages or run a background delivery worker: any sender must call the authorization RPC immediately before provider handoff. Until that worker integration exists, the repository does not have a complete live marketing-delivery path.
 
 ## Remaining privacy and operational gates
 
