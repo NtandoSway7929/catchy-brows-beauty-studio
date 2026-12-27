@@ -805,7 +805,7 @@ export function CustomerDirectory() {
           </label>
           <label className="field-label" htmlFor="cbbs-consent-decision">Customer decision
             <select id="cbbs-consent-decision" value={consentDecision} required onChange={event => setConsentDecision(event.target.value)}>
-              <option value="" disabled>Select the customer's choice</option>
+              <option value="" disabled>Select the customer choice</option>
               <option value="granted">Explicitly opted in</option>
               <option value="withdrawn">Withdrew / declined marketing</option>
             </select>
