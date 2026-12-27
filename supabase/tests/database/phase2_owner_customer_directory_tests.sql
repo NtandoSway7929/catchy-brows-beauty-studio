@@ -39,7 +39,7 @@ begin
     customer_id,status,requested_start_at,requested_end_at,location_type,customer_message
   ) values (
     v_customer_one,'completed',clock_timestamp()-interval '30 days',
-    clock_timestamp()-interval '30 days 1 hour','studio','First test visit'
+    clock_timestamp()-interval '30 days' + interval '1 hour','studio','First test visit'
   ) returning id into v_appointment_one;
 
   insert into public.appointments(
