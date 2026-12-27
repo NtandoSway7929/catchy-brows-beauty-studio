@@ -1,0 +1,7 @@
+project_id = "bvqelwkeoqfzdacaoerp"
+
+[functions.cbbs-public-appointment-intake]
+# This endpoint is intentionally public. The handler itself enforces exact
+# Origin, Turnstile Siteverify, a private IP-fingerprint rate limit and a
+# narrow service-role-only database RPC. Do not expose service keys to clients.
+verify_jwt = false
