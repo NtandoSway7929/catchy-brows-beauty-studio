@@ -187,7 +187,10 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
   };
 
   async function submitAppointmentRequest() {
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\\/$/, "") ?? "";
+    const configuredSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+    const supabaseUrl = configuredSupabaseUrl.endsWith("/")
+      ? configuredSupabaseUrl.slice(0, -1)
+      : configuredSupabaseUrl;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
     if (!supabaseUrl || !anonKey || !turnstileSiteKey) {
       setSubmissionError("Online appointment submission is not configured yet. Use the WhatsApp or email option below instead.");
