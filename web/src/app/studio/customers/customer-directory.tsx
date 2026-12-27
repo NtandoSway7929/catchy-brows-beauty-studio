@@ -45,6 +45,16 @@ type CustomerPossibleMatch = Customer & {
   match_reason: "email" | "phone" | "email_and_phone";
 };
 
+type CustomerConsentEvent = {
+  event_id: number;
+  channel: "email" | "whatsapp";
+  purpose: "direct_marketing";
+  decision: "granted" | "withdrawn";
+  notice_version: string | null;
+  source: string;
+  recorded_at: string;
+};
+
 type ServiceItem = {
   service_name: string;
   price_label: string;
@@ -209,10 +219,72 @@ async function loadCustomerPossibleMatches(session: Session, customerId: string)
   return Array.isArray(data) ? data as CustomerPossibleMatch[] : [];
 }
 
+async function loadCustomerConsentHistory(session: Session, customerId: string): Promise<CustomerConsentEvent[]> {
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_consent_history`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ p_customer_id: customerId, p_limit: 50 }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || data.details || "Could not load customer consent evidence.");
+  }
+  return Array.isArray(data) ? data as CustomerConsentEvent[] : [];
+}
+
+async function recordCustomerMarketingConsent(
+  session: Session,
+  customerId: string,
+  choice: { channel: string; decision: string; source: string; noticeVersion: string },
+) {
+  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_record_customer_marketing_consent`, {
+    method: "POST",
+    headers: {
+      apikey: anonKey,
+      Authorization: `Bearer ${session.access_token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      p_customer_id: customerId,
+      p_channel: choice.channel,
+      p_decision: choice.decision,
+      p_source: choice.source,
+      p_notice_version: choice.noticeVersion || null,
+    }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.message || data.details || "Could not record the customer marketing choice.");
+  }
+  if (!Array.isArray(data) || !data[0]) throw new Error("The database did not return the recorded consent event.");
+  return data[0] as CustomerConsentEvent;
+}
+
 function formatMatchReason(reason: CustomerPossibleMatch["match_reason"]) {
   if (reason === "email_and_phone") return "Email and phone match";
   if (reason === "email") return "Email match";
   return "Phone match";
+}
+
+function currentConsentEvent(events: CustomerConsentEvent[], channel: CustomerConsentEvent["channel"]) {
+  return events.find(event => event.channel === channel) ?? null;
+}
+
+function formatConsentSource(source: string) {
+  const labels: Record<string, string> = {
+    customer_form: "Customer form",
+    customer_portal: "Customer portal",
+    customer_email: "Customer email",
+    customer_whatsapp: "Customer WhatsApp",
+    customer_phone: "Customer phone call",
+    in_person: "In person",
+    owner_verified_evidence: "Owner-recorded verified evidence",
+  };
+  return labels[source] || "Recorded source";
 }
 
 function formatAuditAction(action: string) {
@@ -285,6 +357,7 @@ export function CustomerDirectory() {
   const [history, setHistory] = useState<AppointmentHistory[]>([]);
   const [auditHistory, setAuditHistory] = useState<CustomerAuditEvent[]>([]);
   const [possibleMatches, setPossibleMatches] = useState<CustomerPossibleMatch[]>([]);
+  const [consentEvents, setConsentEvents] = useState<CustomerConsentEvent[]>([]);
   const [selected, setSelected] = useState<Customer | null>(null);
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
@@ -293,6 +366,12 @@ export function CustomerDirectory() {
   const [historyBusy, setHistoryBusy] = useState(false);
   const [auditBusy, setAuditBusy] = useState(false);
   const [possibleMatchesBusy, setPossibleMatchesBusy] = useState(false);
+  const [consentBusy, setConsentBusy] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [consentChannel, setConsentChannel] = useState("");
+  const [consentDecision, setConsentDecision] = useState("");
+  const [consentSource, setConsentSource] = useState("");
+  const [consentNoticeVersion, setConsentNoticeVersion] = useState("");
   const [profileBusy, setProfileBusy] = useState(false);
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
@@ -309,7 +388,13 @@ export function CustomerDirectory() {
     setHistory([]);
     setAuditHistory([]);
     setPossibleMatches([]);
+    setConsentEvents([]);
     setPossibleMatchesBusy(false);
+    setConsentBusy(false);
+    setConsentChannel("");
+    setConsentDecision("");
+    setConsentSource("");
+    setConsentNoticeVersion("");
     setSelected(null);
   }, []);
 
@@ -322,9 +407,15 @@ export function CustomerDirectory() {
     setHistory([]);
     setAuditHistory([]);
     setPossibleMatches([]);
+    setConsentEvents([]);
+    setConsentChannel("");
+    setConsentDecision("");
+    setConsentSource("");
+    setConsentNoticeVersion("");
     setHistoryBusy(true);
     setAuditBusy(true);
     setPossibleMatchesBusy(true);
+    setConsentBusy(true);
     setError("");
     const historyRequest = loadAppointmentHistory(active, customer.customer_id)
       .then(setHistory)
@@ -338,7 +429,11 @@ export function CustomerDirectory() {
       .then(setPossibleMatches)
       .catch(reason => setError(reason instanceof Error ? reason.message : "Could not check possible matching records."))
       .finally(() => setPossibleMatchesBusy(false));
-    await Promise.all([historyRequest, auditRequest, matchesRequest]);
+    const consentRequest = loadCustomerConsentHistory(active, customer.customer_id)
+      .then(setConsentEvents)
+      .catch(reason => setError(reason instanceof Error ? reason.message : "Could not load customer consent evidence."))
+      .finally(() => setConsentBusy(false));
+    await Promise.all([historyRequest, auditRequest, matchesRequest, consentRequest]);
   }, []);
 
   useEffect(() => {
@@ -418,6 +513,40 @@ export function CustomerDirectory() {
     }
   }
 
+  async function submitCustomerConsent(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || !selected) return;
+    if (!consentChannel || !consentDecision || !consentSource) {
+      setError("Choose the channel, customer decision and source before recording consent.");
+      return;
+    }
+    if (consentDecision === "granted" && !consentNoticeVersion.trim()) {
+      setError("A privacy notice version is required for a granted marketing choice.");
+      return;
+    }
+    setConsentSaving(true);
+    setError("");
+    setMessage("");
+    try {
+      await recordCustomerMarketingConsent(session, selected.customer_id, {
+        channel: consentChannel,
+        decision: consentDecision,
+        source: consentSource,
+        noticeVersion: consentNoticeVersion.trim(),
+      });
+      setConsentEvents(await loadCustomerConsentHistory(session, selected.customer_id));
+      setConsentChannel("");
+      setConsentDecision("");
+      setConsentSource("");
+      setConsentNoticeVersion("");
+      setMessage("Customer marketing choice recorded in the append-only evidence history. No message was sent.");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not record the customer marketing choice.");
+    } finally {
+      setConsentSaving(false);
+    }
+  }
+
   async function submitCustomerProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!session || !selected) return;
@@ -470,7 +599,13 @@ export function CustomerDirectory() {
       setHistory([]);
       setAuditHistory([]);
       setPossibleMatches([]);
+      setConsentEvents([]);
       setPossibleMatchesBusy(false);
+      setConsentBusy(false);
+      setConsentChannel("");
+      setConsentDecision("");
+      setConsentSource("");
+      setConsentNoticeVersion("");
       setSelected(null);
       setBusy(false);
       setMessage("You have signed out.");
@@ -641,6 +776,84 @@ export function CustomerDirectory() {
             </button>
           </div>
         </form>
+        <div className="customer-history-heading">
+          <h3>Direct marketing preferences</h3>
+          <span>{consentBusy ? "Loading evidence…" : `${consentEvents.length} recorded event${consentEvents.length === 1 ? "" : "s"}`}</span>
+        </div>
+        <p className="account-muted customer-consent-disclaimer">
+          These preferences cover direct marketing only, not appointment confirmations or other service-related messages. The older customer consent timestamps do not contain their source or notice version, so they are not treated as verified choices in this evidence register.
+        </p>
+        <div className="customer-consent-current">
+          {(["email", "whatsapp"] as const).map(channel => {
+            const latest = currentConsentEvent(consentEvents, channel);
+            return <div className="customer-consent-card" key={channel}>
+              <span>{channel === "email" ? "Email marketing" : "WhatsApp marketing"}</span>
+              <strong>{latest?.decision === "granted" ? "Recorded as granted" : latest?.decision === "withdrawn" ? "Recorded as withdrawn" : "No recorded choice"}</strong>
+              <small>{latest ? `Last evidence: ${formatDate(latest.recorded_at)}` : "No verified event in the new register"}</small>
+            </div>;
+          })}
+        </div>
+        <form className="customer-consent-form" onSubmit={submitCustomerConsent}>
+          <h4>Record an explicit customer choice</h4>
+          <p className="account-muted">Record only a choice the customer has actually made. The source describes how the choice was received; the database records the signed-in owner who entered it.</p>
+          <label className="field-label" htmlFor="cbbs-consent-channel">Marketing channel
+            <select id="cbbs-consent-channel" value={consentChannel} required onChange={event => setConsentChannel(event.target.value)}>
+              <option value="" disabled>Select a channel</option>
+              <option value="email">Email</option>
+              <option value="whatsapp">WhatsApp</option>
+            </select>
+          </label>
+          <label className="field-label" htmlFor="cbbs-consent-decision">Customer decision
+            <select id="cbbs-consent-decision" value={consentDecision} required onChange={event => setConsentDecision(event.target.value)}>
+              <option value="" disabled>Select the customer's choice</option>
+              <option value="granted">Explicitly opted in</option>
+              <option value="withdrawn">Withdrew / declined marketing</option>
+            </select>
+          </label>
+          <label className="field-label" htmlFor="cbbs-consent-source">How the choice was received
+            <select id="cbbs-consent-source" value={consentSource} required onChange={event => setConsentSource(event.target.value)}>
+              <option value="" disabled>Select the source</option>
+              <option value="customer_form">Customer form</option>
+              <option value="customer_portal">Customer portal</option>
+              <option value="customer_email">Customer email</option>
+              <option value="customer_whatsapp">Customer WhatsApp</option>
+              <option value="customer_phone">Customer phone call</option>
+              <option value="in_person">In person</option>
+              <option value="owner_verified_evidence">Owner-recorded verified evidence</option>
+            </select>
+          </label>
+          <label className="field-label" htmlFor="cbbs-consent-notice-version">Privacy notice version
+            <input id="cbbs-consent-notice-version" type="text" maxLength={64}
+              pattern="[A-Za-z0-9._-]{1,64}"
+              placeholder={consentDecision === "granted" ? "Required for an opt-in" : "Required only for an opt-in"}
+              value={consentNoticeVersion}
+              required={consentDecision === "granted"}
+              onChange={event => setConsentNoticeVersion(event.target.value)} />
+          </label>
+          <div className="customer-consent-actions">
+            <button className="button" type="submit" disabled={consentSaving || consentBusy}>
+              {consentSaving ? "Recording…" : "Record customer choice"}
+            </button>
+          </div>
+        </form>
+        <div className="customer-history-heading">
+          <h3>Consent evidence history</h3>
+          <span>{consentBusy ? "Loading…" : `${consentEvents.length} shown`}</span>
+        </div>
+        {consentBusy ? <p className="account-muted" aria-live="polite">Loading consent evidence…</p>
+          : consentEvents.length ? <ol className="customer-audit-list">
+            {consentEvents.map(event => <li className="customer-audit-item" key={event.event_id}>
+              <div className="customer-audit-item-heading">
+                <strong>{event.channel === "email" ? "Email" : "WhatsApp"} marketing: {event.decision === "granted" ? "Granted" : "Withdrawn"}</strong>
+                <time dateTime={event.recorded_at}>{formatDate(event.recorded_at)}</time>
+              </div>
+              <p>Source: {formatConsentSource(event.source)}</p>
+              {event.notice_version && <p>Privacy notice version: {event.notice_version}</p>}
+            </li>)}
+          </ol> : <p className="account-muted customer-audit-empty">No explicit marketing-choice evidence has been recorded in the new register.</p>}
+        <p className="customer-consent-warning">
+          Evidence capture only: the current notification outbox worker has not yet been changed to check this register. This screen does not send messages or guarantee that marketing delivery is suppressed after withdrawal.
+        </p>
         <div className="customer-history-heading">
           <h3>Customer activity</h3>
           <span>{auditBusy ? "Loading…" : `${auditHistory.length} event${auditHistory.length === 1 ? "" : "s"}`}</span>
