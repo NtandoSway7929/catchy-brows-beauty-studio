@@ -71,7 +71,7 @@ begin
 
   select count(*), (array_agg(c.customer_id))[1]
     into v_count, v_found_customer
-  from public.cbbs_owner_search_customers('ALPHA DIRECTORY',50) c;
+  from public.cbbs_owner_search_customers('Directory Alpha',50) c;
   if v_count <> 1 or v_found_customer <> v_customer_one then
     raise exception 'Owner directory name search returned the wrong customer set';
   end if;
