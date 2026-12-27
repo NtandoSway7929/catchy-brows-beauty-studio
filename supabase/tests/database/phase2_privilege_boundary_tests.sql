@@ -236,6 +236,8 @@ begin
          'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
     'public.cbbs_owner_list_appointment_reschedule_requests()'::regprocedure,
          'public.cbbs_owner_link_verified_customer_account(uuid,uuid)'::regprocedure,
+         'public.cbbs_owner_list_customers_pending_account_link()'::regprocedure,
+         'public.cbbs_owner_link_customer_account_by_verified_email(uuid)'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
