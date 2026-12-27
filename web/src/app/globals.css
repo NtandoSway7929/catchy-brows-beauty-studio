@@ -1030,3 +1030,61 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 .account-reschedule-form input, .account-reschedule-form textarea { width: 100%; min-height: 44px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
 .account-reschedule-form textarea { resize: vertical; }
 .account-reschedule-form .outline-button { justify-self: start; }
+
+
+/* Owner customer directory */
+.customer-directory-shell { max-width: 1120px; }
+.customer-search-form { display: grid; gap: 9px; margin: 24px 0 16px; }
+.customer-search-form .field-label { color: var(--ink); font-size: 14px; font-weight: 650; }
+.customer-search-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 9px; }
+.customer-search-controls input {
+  width: 100%; min-width: 0; min-height: 48px; padding: 10px 13px;
+  border: 1px solid var(--line); border-radius: 9px; background: #fff; color: var(--ink);
+}
+.customer-search-controls input:focus-visible,
+.customer-directory-record:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; }
+.customer-directory-list { display: grid; gap: 8px; margin-top: 16px; }
+.customer-directory-record {
+  display: flex; align-items: center; justify-content: space-between; gap: 18px;
+  width: 100%; padding: 15px 17px; border: 1px solid var(--line); border-radius: 10px;
+  background: #fff; color: var(--ink); text-align: left; cursor: pointer;
+}
+.customer-directory-record:hover,
+.customer-directory-record.is-selected { border-color: var(--purple-dark); background: #faf8fb; }
+.customer-directory-record-main,
+.customer-directory-record-side { display: grid; gap: 4px; min-width: 0; }
+.customer-directory-record-main strong { overflow-wrap: anywhere; font-size: 15px; }
+.customer-directory-record-main > span,
+.customer-directory-record-side > span { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.customer-directory-record-side { flex: 0 0 auto; text-align: right; }
+.customer-directory-record-side > span:last-child { color: var(--purple-dark); font-weight: 700; }
+.customer-directory-meta { text-transform: capitalize; }
+.customer-profile-facts {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px;
+  margin-top: 24px; padding: 18px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.customer-profile-facts > div { display: grid; align-content: start; gap: 6px; min-width: 0; }
+.customer-profile-facts span,
+.customer-history-heading > span,
+.customer-history-created { color: var(--muted); font-size: 12px; }
+.customer-profile-facts strong { color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+.customer-history-heading {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 14px;
+}
+.account-panel .customer-history-heading h3 { margin: 0; }
+.customer-history-summary { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.customer-history-summary h4 { margin-top: 7px; color: var(--ink); font-size: 18px; }
+.customer-history-created { flex: 0 0 auto; padding-top: 5px; text-align: right; }
+@media (max-width: 760px) {
+  .customer-profile-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 560px) {
+  .customer-search-controls { grid-template-columns: 1fr 1fr; }
+  .customer-search-controls input { grid-column: 1 / -1; }
+  .customer-search-controls .button,
+  .customer-search-controls .outline-button { width: 100%; }
+  .customer-directory-record { align-items: flex-start; }
+  .customer-directory-record-side { max-width: 115px; }
+  .customer-history-summary { display: grid; }
+  .customer-history-created { text-align: left; }
+}
