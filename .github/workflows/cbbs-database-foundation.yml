@@ -16,6 +16,8 @@ on:
       - main
     paths:
       - "supabase/migrations/**"
+      - "supabase/functions/**"
+      - "supabase/config.toml"
       - "supabase/tests/database/**"
       - ".github/workflows/cbbs-database-foundation.yml"
   workflow_dispatch:
