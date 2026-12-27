@@ -32,6 +32,37 @@ alter table public.notification_outbox
 alter table public.notification_outbox
   alter column purpose set default 'unclassified';
 
+-- Existing database notification producers are explicitly transactional events.
+-- The allowlist preserves those established paths while every new/unknown
+-- event remains unclassified and is blocked from dispatch by the claim routine.
+create or replace function app_private.cbbs_classify_legacy_notification_purpose()
+returns trigger
+language plpgsql
+set search_path = pg_catalog
+as $
+begin
+  if new.purpose = 'unclassified'
+     and new.event_type = any(array[
+       'training.payment_obligation_missing',
+       'training.payment_deadline_cancelled',
+       'event.payment_obligation_missing',
+       'event.payment_deadline_cancelled',
+       'training.payment_deadline_verification_required',
+       'event.payment_deadline_verification_required',
+       'payment.checkout_late_success_requires_owner_review'
+     ]::text[]) then
+    new.purpose := 'transactional';
+  end if;
+  return new;
+end;
+$;
+revoke all on function app_private.cbbs_classify_legacy_notification_purpose()
+  from public, anon, authenticated, service_role;
+
+create trigger trg_notification_outbox_classify_purpose
+  before insert on public.notification_outbox
+  for each row execute function app_private.cbbs_classify_legacy_notification_purpose();
+
 create index notification_outbox_customer_purpose_idx
   on public.notification_outbox(customer_id, purpose, channel, status)
   where purpose = 'direct_marketing';

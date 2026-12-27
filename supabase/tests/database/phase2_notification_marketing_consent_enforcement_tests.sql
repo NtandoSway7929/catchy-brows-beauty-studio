@@ -7,6 +7,7 @@ declare
   v_customer_id uuid;
   v_no_consent_id uuid;
   v_tx_id uuid;
+  v_known_transactional_id uuid;
   v_unclassified_id uuid;
   v_race_id uuid;
   v_whatsapp_id uuid;
@@ -39,6 +40,12 @@ begin
   values ('consent-enforcement-unclassified','unknown.message','email',
           jsonb_build_object('message','unclassified'))
   returning id into v_unclassified_id;
+
+  insert into public.notification_outbox(idempotency_key,event_type,channel,payload)
+  values ('consent-enforcement-known-transactional','payment.checkout_late_success_requires_owner_review','internal',
+          jsonb_build_object('message','owner review'))
+  returning id into v_known_transactional_id;
+  -- Keep the explicit appointment transactional fixture in a distinct row.
   insert into public.notification_outbox(
     idempotency_key,event_type,channel,payload,customer_id,purpose,recipient_email
   ) values (
@@ -66,6 +73,10 @@ begin
       and last_error_code='notification_purpose_unclassified'
   ) then
     raise exception 'Unclassified notification was not failed closed';
+  end if;
+  if (select purpose from public.notification_outbox where id=v_known_transactional_id)
+       <> 'transactional' then
+    raise exception 'Established payment owner alert was not classified as transactional';
   end if;
   select * into v_check
   from public.cbbs_authorize_notification_send(v_tx_id,v_claim.lease_token);
