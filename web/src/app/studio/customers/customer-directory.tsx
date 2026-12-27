@@ -196,10 +196,7 @@ export function CustomerDirectory() {
     setCustomers(rows);
     setAppliedQuery(search);
     setHistory([]);
-    setSelected(current => {
-      if (!current) return null;
-      return rows.find(row => row.customer_id === current.customer_id) ?? null;
-    });
+    setSelected(null);
   }, []);
 
   const openCustomer = useCallback(async (active: Session, customer: Customer) => {
@@ -368,7 +365,7 @@ export function CustomerDirectory() {
             <button className="button" type="submit" disabled={busy}>
               {busy ? "Searching…" : "Search"}
             </button>
-            <button className="outline-button" type="button" disabled={busy && !appliedQuery} onClick={() => { setQuery(""); void refresh(session, "").catch(reason => setError(reason instanceof Error ? reason.message : "Could not reload customers.")); }}>
+            <button className="outline-button" type="button" disabled={busy} onClick={() => { setQuery(""); void refresh(session, "").catch(reason => setError(reason instanceof Error ? reason.message : "Could not reload customers.")); }}>
               Clear
             </button>
           </div>
