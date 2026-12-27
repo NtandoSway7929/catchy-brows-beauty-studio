@@ -95,6 +95,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_verified_checkout_allocation_tests.sql
       - name: Verify owner confirmation and training capacity
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_confirmation_tests.sql
+      - name: Verify owner appointment scheduling and minimum notice
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_appointment_scheduling_tests.sql
       - name: Verify owner decline operations
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_decline_tests.sql
       - name: Verify owner completion transitions
