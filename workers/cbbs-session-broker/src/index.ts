@@ -1,7 +1,8 @@
+import { RateGate } from "./rate-gate";
 import { SessionVault } from "./session-vault";
 import type { BrokerEnv, ProviderSession, SessionLookup, SessionUser } from "./types";
 
-export { SessionVault };
+export { RateGate, SessionVault };
 
 const SESSION_COOKIE = "__Secure-cbbs_session";
 const COOKIE_MAX_AGE_SECONDS = 12 * 60 * 60;
@@ -20,6 +21,12 @@ export type BrokerExecutionContext = Omit<ExecutionContext, "exports"> & {
         getByName(name: string): SessionVaultStub;
       };
       getByName(name: string): SessionVaultStub;
+    };
+    RateGate: {
+      jurisdiction(region: "eu"): {
+        getByName(name: string): RateGateStub;
+      };
+      getByName(name: string): RateGateStub;
     };
   };
 };
@@ -56,6 +63,19 @@ function encodeBase64Url(bytes: Uint8Array): string {
   let binary = "";
   for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function decodeBase64Url(value: string): Uint8Array {
+  const normalised = value.replace(/-/g, "+").replace(/_/g, "/");
+  const padded = normalised + "=".repeat((4 - (normalised.length % 4)) % 4);
+  const binary = atob(padded);
+  return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
 }
 
 function decodeCookie(request: Request): string | null {
@@ -190,6 +210,19 @@ async function hashSessionId(value: string): Promise<string> {
 }
 
 type SessionVaultResolver = (ctx: BrokerExecutionContext, hash: string) => SessionVaultStub;
+type RateGateStub = Pick<RateGate, "consume">;
+type RateGateResolver = (ctx: BrokerExecutionContext, hash: string) => RateGateStub;
+
+const RATE_POLICIES = {
+  signInIp: { capacity: 12, refillIntervalMs: 75_000 },
+  signInAccount: { capacity: 6, refillIntervalMs: 150_000 },
+  mfaStatus: { capacity: 60, refillIntervalMs: 1_000 },
+  mfaFactors: { capacity: 30, refillIntervalMs: 2_000 },
+  mfaEnroll: { capacity: 3, refillIntervalMs: 1_200_000 },
+  mfaChallenge: { capacity: 8, refillIntervalMs: 60_000 },
+  mfaVerify: { capacity: 5, refillIntervalMs: 300_000 },
+  mfaRemove: { capacity: 5, refillIntervalMs: 3_600_000 }
+} as const;
 
 export interface BrokerHandler {
   fetch(request: Request, env: BrokerEnv, executionContext: ExecutionContext): Promise<Response>;
@@ -197,6 +230,90 @@ export interface BrokerHandler {
 
 function getEuVault(ctx: BrokerExecutionContext, hash: string): SessionVaultStub {
   return ctx.exports.SessionVault.jurisdiction("eu").getByName(hash);
+}
+
+function getEuRateGate(ctx: BrokerExecutionContext, hash: string): RateGateStub {
+  return ctx.exports.RateGate.jurisdiction("eu").getByName(hash);
+}
+
+async function rateGateName(env: BrokerEnv, scope: string, subject: string): Promise<string> {
+  const rawSecret = decodeBase64Url(env.SESSION_ENCRYPTION_KEY);
+  if (rawSecret.byteLength !== 32) throw new Error("Session key is not valid for rate-limit key derivation.");
+
+  const baseKey = await crypto.subtle.importKey(
+    "raw",
+    toArrayBuffer(rawSecret),
+    "HKDF",
+    false,
+    ["deriveKey"]
+  );
+  const hmacKey = await crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: toArrayBuffer(new TextEncoder().encode("cbbs-rate-limit-hkdf-salt-v1")),
+      info: toArrayBuffer(new TextEncoder().encode("cbbs-rate-limit-identity-hmac-v1"))
+    },
+    baseKey,
+    { name: "HMAC", hash: "SHA-256", length: 256 },
+    false,
+    ["sign"]
+  );
+  const identity = new TextEncoder().encode("cbbs-rate-limit:v1:" + scope + ":" + subject);
+  const digest = await crypto.subtle.sign("HMAC", hmacKey, toArrayBuffer(identity));
+  return encodeBase64Url(new Uint8Array(digest));
+}
+
+async function enforceRateLimit(
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveRateGate: RateGateResolver,
+  scope: string,
+  subject: string,
+  policy: { capacity: number; refillIntervalMs: number }
+): Promise<Response | null> {
+  try {
+    const name = await rateGateName(env, scope, subject);
+    const decision = await resolveRateGate(ctx, name).consume(
+      policy.capacity,
+      policy.refillIntervalMs,
+      Date.now()
+    );
+    if (decision.allowed) return null;
+    const retrySeconds = Math.max(1, Math.ceil(decision.retryAfterMs / 1000));
+    return jsonResponse(
+      { error: "rate_limited", retry_after_seconds: retrySeconds },
+      429,
+      { "Retry-After": String(retrySeconds) }
+    );
+  } catch {
+    // Authentication and MFA writes fail closed if the strict limiter is unavailable.
+    return jsonResponse({ error: "rate_limit_unavailable" }, 503);
+  }
+}
+
+async function enforceSessionRateLimit(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveRateGate: RateGateResolver,
+  scope: string,
+  policy: { capacity: number; refillIntervalMs: number }
+): Promise<Response | null> {
+  const sid = decodeCookie(request);
+  if (!sid) return null;
+  return enforceRateLimit(env, ctx, resolveRateGate, scope + ":session", sid, policy);
+}
+
+async function enforceUserRateLimit(
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveRateGate: RateGateResolver,
+  scope: string,
+  userId: string,
+  policy: { capacity: number; refillIntervalMs: number }
+): Promise<Response | null> {
+  return enforceRateLimit(env, ctx, resolveRateGate, scope + ":user", userId, policy);
 }
 
 function supabaseEndpoint(env: BrokerEnv, path: string): URL {
@@ -207,7 +324,8 @@ async function passwordSignIn(
   request: Request,
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
-  resolveVault: SessionVaultResolver
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver
 ): Promise<Response> {
   if (!hasExactOrigin(request, env)) {
     return jsonResponse({ error: "origin_not_allowed" }, 403);
@@ -230,6 +348,30 @@ async function passwordSignIn(
     !password ||
     password.length > 4096
   ) return jsonResponse({ error: "invalid_credentials" }, 400);
+
+  const clientIp = request.headers.get("CF-Connecting-IP")?.trim() ?? "";
+  if (!clientIp || clientIp.length > 64 || /[\s,]/.test(clientIp)) {
+    return jsonResponse({ error: "client_ip_unavailable" }, 503);
+  }
+  const ipLimit = await enforceRateLimit(
+    env,
+    ctx,
+    resolveRateGate,
+    "signin:ip",
+    clientIp,
+    RATE_POLICIES.signInIp
+  );
+  if (ipLimit) return ipLimit;
+
+  const accountLimit = await enforceRateLimit(
+    env,
+    ctx,
+    resolveRateGate,
+    "signin:account",
+    email.normalize("NFKC").toLowerCase(),
+    RATE_POLICIES.signInAccount
+  );
+  if (accountLimit) return accountLimit;
 
   let upstream: Response;
   try {
@@ -550,6 +692,10 @@ async function readMfaStatus(
   ctx: BrokerExecutionContext,
   resolveVault: SessionVaultResolver
 ): Promise<Response> {
+  const limited = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "mfa:status", RATE_POLICIES.mfaStatus
+  );
+  if (limited) return limited;
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "read");
   if (!loaded.ok) return loaded.response;
 
@@ -564,6 +710,10 @@ async function readMfaFactors(
   ctx: BrokerExecutionContext,
   resolveVault: SessionVaultResolver
 ): Promise<Response> {
+  const limited = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "mfa:factors", RATE_POLICIES.mfaFactors
+  );
+  if (limited) return limited;
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "read");
   if (!loaded.ok) return loaded.response;
 
@@ -583,8 +733,16 @@ async function enrolTotpFactor(
   ctx: BrokerExecutionContext,
   resolveVault: SessionVaultResolver
 ): Promise<Response> {
+  const sessionLimited = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "mfa:enrol", RATE_POLICIES.mfaEnroll
+  );
+  if (sessionLimited) return sessionLimited;
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
   if (!loaded.ok) return loaded.response;
+  const userLimited = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "mfa:enrol", loaded.value.session.user.id, RATE_POLICIES.mfaEnroll
+  );
+  if (userLimited) return userLimited;
   const contentTypeError = requireJson(request);
   if (contentTypeError) return contentTypeError;
 
@@ -638,8 +796,17 @@ async function createMfaChallenge(
   resolveVault: SessionVaultResolver,
   factorId: string
 ): Promise<Response> {
+  const sessionLimited = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "mfa:challenge", RATE_POLICIES.mfaChallenge
+  );
+  if (sessionLimited) return sessionLimited;
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
   if (!loaded.ok) return loaded.response;
+  const userLimited = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "mfa:challenge:" + factorId,
+    loaded.value.session.user.id, RATE_POLICIES.mfaChallenge
+  );
+  if (userLimited) return userLimited;
   if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
   const contentTypeError = requireJson(request);
   if (contentTypeError) return contentTypeError;
@@ -670,8 +837,17 @@ async function verifyMfaChallenge(
   resolveVault: SessionVaultResolver,
   factorId: string
 ): Promise<Response> {
+  const sessionLimited = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "mfa:verify", RATE_POLICIES.mfaVerify
+  );
+  if (sessionLimited) return sessionLimited;
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
   if (!loaded.ok) return loaded.response;
+  const userLimited = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "mfa:verify:" + factorId,
+    loaded.value.session.user.id, RATE_POLICIES.mfaVerify
+  );
+  if (userLimited) return userLimited;
   if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
   const contentTypeError = requireJson(request);
   if (contentTypeError) return contentTypeError;
@@ -727,8 +903,16 @@ async function removePendingTotpFactor(
   resolveVault: SessionVaultResolver,
   factorId: string
 ): Promise<Response> {
+  const sessionLimited = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "mfa:remove", RATE_POLICIES.mfaRemove
+  );
+  if (sessionLimited) return sessionLimited;
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
   if (!loaded.ok) return loaded.response;
+  const userLimited = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "mfa:remove", loaded.value.session.user.id, RATE_POLICIES.mfaRemove
+  );
+  if (userLimited) return userLimited;
   if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
 
   const factors = await listMfaFactors(env, loaded.value.session);
@@ -754,29 +938,30 @@ async function mfaRequest(
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
   resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver,
   path: string
 ): Promise<Response> {
   if (path === "/api/session/mfa/status" && request.method === "GET") {
-    return readMfaStatus(request, env, ctx, resolveVault);
+    return readMfaStatus(request, env, ctx, resolveVault, resolveRateGate);
   }
   if (path === "/api/session/mfa/factors" && request.method === "GET") {
-    return readMfaFactors(request, env, ctx, resolveVault);
+    return readMfaFactors(request, env, ctx, resolveVault, resolveRateGate);
   }
   if (path === "/api/session/mfa/factors" && request.method === "POST") {
-    return enrolTotpFactor(request, env, ctx, resolveVault);
+    return enrolTotpFactor(request, env, ctx, resolveVault, resolveRateGate);
   }
 
   const factorRoute = path.match(/^\/api\/session\/mfa\/factors\/([^/]+)\/(challenge|verify)$/);
   if (factorRoute && request.method === "POST") {
     const [, factorId, action] = factorRoute;
     return action === "challenge"
-      ? createMfaChallenge(request, env, ctx, resolveVault, factorId)
-      : verifyMfaChallenge(request, env, ctx, resolveVault, factorId);
+      ? createMfaChallenge(request, env, ctx, resolveVault, resolveRateGate, factorId)
+      : verifyMfaChallenge(request, env, ctx, resolveVault, resolveRateGate, factorId);
   }
 
   const removeRoute = path.match(/^\/api\/session\/mfa\/factors\/([^/]+)$/);
   if (removeRoute && request.method === "DELETE") {
-    return removePendingTotpFactor(request, env, ctx, resolveVault, removeRoute[1]);
+    return removePendingTotpFactor(request, env, ctx, resolveVault, resolveRateGate, removeRoute[1]);
   }
 
   return jsonResponse({ error: "not_found" }, 404);
@@ -820,7 +1005,8 @@ async function signOut(
 }
 
 export function createSessionBroker(
-  resolveVault: SessionVaultResolver = getEuVault
+  resolveVault: SessionVaultResolver = getEuVault,
+  resolveRateGate: RateGateResolver = getEuRateGate
 ): BrokerHandler {
   return {
     async fetch(
@@ -838,13 +1024,13 @@ export function createSessionBroker(
 
       const ctx = executionContext as BrokerExecutionContext;
       if (url.pathname === "/api/session") {
-        if (request.method === "POST") return passwordSignIn(request, env, ctx, resolveVault);
+        if (request.method === "POST") return passwordSignIn(request, env, ctx, resolveVault, resolveRateGate);
         if (request.method === "GET") return readBrowserSession(request, env, ctx, resolveVault);
         if (request.method === "DELETE") return signOut(request, env, ctx, resolveVault);
         return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET, POST, DELETE" });
       }
       if (url.pathname.startsWith("/api/session/mfa/")) {
-        return mfaRequest(request, env, ctx, resolveVault, url.pathname);
+        return mfaRequest(request, env, ctx, resolveVault, resolveRateGate, url.pathname);
       }
       return jsonResponse({ error: "not_found" }, 404);
     }
