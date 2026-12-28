@@ -26,6 +26,22 @@ The current batch limit is 10 with a 120-second lease. Provider failures use bou
 - The response contains counters only. It excludes recipient details, message bodies, secrets and raw provider errors.
 - Direct-marketing recipient and payload fields are taken only from the final authorisation RPC, never from the claim response.
 
+## Appointment lifecycle notifications
+
+The migration `20261228110000_cbbs_appointment_notification_producers.sql` queues transactional appointment events from database state transitions:
+
+- New appointment request: internal owner alert and customer acknowledgement.
+- Owner confirmation or decline: customer notification.
+- Customer reschedule request: internal owner alert and customer acknowledgement.
+- Owner approval or decline of a reschedule: customer notification.
+- Six-hour appointment reminder: customer notification, queued by a service-role-only enqueue function.
+
+Customer email is queued only when the customer is active and email transactional notifications are enabled. WhatsApp is queued only when the customer is active, has a usable phone number and the existing explicit WhatsApp transactional-consent timestamp is present. A phone number alone is not treated as WhatsApp permission. These workflows are transactional and do not use direct-marketing consent.
+
+The reminder enqueue function is intended to run every five minutes. It queues appointments whose start is within a window from five minutes before to five minutes after the six-hour point. A key tied to the appointment and scheduled start prevents duplicate reminders. If an appointment is rescheduled or leaves the confirmed state, queued or claimed reminders for the old time are cancelled and their leases invalidated. An external request already in flight cannot be recalled.
+
+No scheduler has been created or enabled. The SQL function is ready for a future scheduler, but six-hour reminders will not be queued automatically until that scheduler is configured.
+
 ## Why delivery remains disabled
 
 No email or WhatsApp provider has been selected, configured or tested for CBBS. The production entry point therefore supplies a disabled transport adapter. The handler returns `503 delivery_provider_not_configured` before it calls the claim RPC. This means it does not lease messages, increment attempt counters, create retries or invoke a provider.
@@ -34,4 +50,4 @@ A later provider integration must implement and test a real adapter for every ch
 
 ## Operational boundary
 
-No cron schedule, provider account, provider credentials, live function, production database object or customer notification was created or changed by this implementation. There is no claim that CBBS can currently send email or WhatsApp messages, and no POPIA-compliance determination is made.
+No cron schedule, provider account, provider credentials, live function, production database object or customer notification was created or changed by this implementation. The appointment lifecycle migration and tests are part of draft PR #25 only. There is no claim that CBBS can currently send email or WhatsApp messages, and no POPIA-compliance determination is made.
