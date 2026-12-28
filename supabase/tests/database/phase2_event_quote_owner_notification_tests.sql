@@ -60,6 +60,9 @@ begin
     raise exception 'Confirmed event booking notification is missing its payment deadline guidance';
   end if;
 
+  -- Inspect the delivery table as the privileged test runner, not through
+  -- the authenticated owner API role which is intentionally denied direct access.
+  reset role;
   if exists(
     select 1 from public.notification_outbox
     where event_type in ('event.quote_accepted','event.quote_declined','event.booking_confirmed')
@@ -68,7 +71,6 @@ begin
     raise exception 'Event quote lifecycle unexpectedly queued an external customer message';
   end if;
 
-  reset role;
 end;
 $cbbs_event_quote_notification_tests$;
 
