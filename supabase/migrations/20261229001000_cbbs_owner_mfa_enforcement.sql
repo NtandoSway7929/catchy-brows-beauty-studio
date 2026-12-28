@@ -1,5 +1,5 @@
 -- Require a verified Supabase Auth second factor for every CBBS owner operation.
--- The only AAL1 exception is a minimal status RPC that reveals no studio data.
+-- The only operation available below AAL2 is an authenticated self-status RPC that reveals no studio data.
 begin;
 
 create or replace function app_private.is_owner_identity()

@@ -277,6 +277,9 @@ export function OwnerMfaManager() {
       if (typeof factorId !== "string" || !totp || typeof totp.qr_code !== "string" || typeof totp.secret !== "string") {
         throw new Error("Supabase Auth did not return the expected authenticator setup details.");
       }
+      // Refresh the factor list so cancelling setup leaves the unverified factor
+      // visible and removable instead of silently allowing duplicate enrolments.
+      setFactors(await readFactors(session));
       setEnrollingFactorId(factorId);
       setQrCode(totp.qr_code);
       setManualSecret(totp.secret);
