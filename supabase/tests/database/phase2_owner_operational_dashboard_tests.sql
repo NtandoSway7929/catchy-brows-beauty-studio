@@ -7,6 +7,8 @@ declare
   v_non_owner_id uuid := '52000000-0000-4000-8000-000000000002';
   v_appointment_customer_id uuid := '52000000-0000-4000-8000-000000000010';
   v_reschedule_customer_id uuid := '52000000-0000-4000-8000-000000000011';
+  v_old_customer_id uuid := '52000000-0000-4000-8000-000000000012';
+  v_recent_customer_count_before bigint;
   v_appointment_id uuid;
   v_confirmed_appointment_id uuid;
   v_summary record;
@@ -15,6 +17,17 @@ begin
     (v_owner_id, 'dashboard-owner@example.invalid', clock_timestamp()),
     (v_non_owner_id, 'dashboard-non-owner@example.invalid', clock_timestamp());
   insert into public.user_roles(user_id, role) values (v_owner_id, 'owner');
+
+  select count(*) into v_recent_customer_count_before
+  from public.customers
+  where created_at >= now() - interval '7 days'
+    and created_at <= now();
+
+  insert into public.customers(id, full_name, email, created_at)
+  values (
+    v_old_customer_id, 'Older Dashboard Customer',
+    'older-dashboard@example.invalid', now() - interval '8 days'
+  );
 
   insert into public.customers(id, full_name, email) values
     (v_appointment_customer_id, 'Appointment Dashboard Customer', 'appointment-dashboard@example.invalid'),
@@ -78,9 +91,9 @@ begin
     raise exception 'Expected one pending reschedule request, got %',
       v_summary.pending_reschedule_requests;
   end if;
-  if v_summary.customer_records_added_last_7_days <> 2 then
-    raise exception 'Expected two recent customer records, got %',
-      v_summary.customer_records_added_last_7_days;
+  if v_summary.customer_records_added_last_7_days <> v_recent_customer_count_before + 2 then
+    raise exception 'Expected two new recent customer records above the baseline of %, got %',
+      v_recent_customer_count_before, v_summary.customer_records_added_last_7_days;
   end if;
   if v_summary.unread_payment_alerts <> 1 then
     raise exception 'Expected one unread internal payment alert, got %',
