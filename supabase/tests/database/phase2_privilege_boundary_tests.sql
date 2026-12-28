@@ -60,7 +60,8 @@ declare
     'public.cbbs_owner_start_notification_channel_review(text)',
     'public.cbbs_owner_notification_channel_review(text,integer,timestamp with time zone,uuid)',
     'public.cbbs_owner_decide_notification_channel_backlog(text,uuid[],text,text)',
-    'public.cbbs_owner_approve_notification_channel(text,text)'
+    'public.cbbs_owner_approve_notification_channel(text,text)',
+    'public.cbbs_owner_mfa_status()'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -173,6 +174,12 @@ begin
       raise exception 'API role has unexpected direct sequence privilege on %', v_object.object_name;
     end if;
   end loop;
+
+  if has_function_privilege('anon', 'app_private.is_owner_identity()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'app_private.is_owner_identity()', 'EXECUTE')
+     or has_function_privilege('service_role', 'app_private.is_owner_identity()', 'EXECUTE') then
+    raise exception 'Internal owner identity predicate must not be executable by API/service roles';
+  end if;
 
   if has_function_privilege('anon', 'app_private.is_owner()', 'EXECUTE') then
     raise exception 'anon must not execute app_private.is_owner()';
@@ -291,6 +298,7 @@ begin
           'public.cbbs_owner_notification_channel_review(text,integer,timestamp with time zone,uuid)'::regprocedure,
           'public.cbbs_owner_decide_notification_channel_backlog(text,uuid[],text,text)'::regprocedure,
           'public.cbbs_owner_approve_notification_channel(text,text)'::regprocedure,
+          'public.cbbs_owner_mfa_status()'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
@@ -342,6 +350,12 @@ begin
      or has_table_privilege('authenticated','app_private.event_quote_acceptance_tokens','SELECT')
      or has_table_privilege('service_role','app_private.event_quote_acceptance_tokens','SELECT') then
     raise exception 'Event quote internals must be read through restricted RPC projections only';
+  end if;
+
+  if has_function_privilege('anon', 'public.cbbs_owner_mfa_status()', 'EXECUTE')
+     or has_function_privilege('public', 'public.cbbs_owner_mfa_status()', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_owner_mfa_status()', 'EXECUTE') is not true then
+    raise exception 'Owner MFA status RPC execution boundary is incorrect';
   end if;
 
   if has_function_privilege('anon', 'public.cbbs_owner_notification_inbox(integer,boolean)', 'EXECUTE')

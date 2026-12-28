@@ -24,6 +24,26 @@ $$;
 grant usage on schema auth to anon, authenticated, service_role;
 grant execute on function auth.uid() to anon, authenticated, service_role;
 
+-- Limited JWT claim compatibility for PostgreSQL CI. Existing owner workflow
+-- tests default to AAL2; the MFA-specific suite explicitly supplies AAL1.
+create or replace function auth.jwt()
+returns jsonb
+language sql
+stable
+as $
+  select jsonb_strip_nulls(jsonb_build_object(
+    'sub', nullif(current_setting('request.jwt.claim.sub', true), ''),
+    'aal', case
+      when current_setting('request.jwt.claim.aal', true) = '__missing__' then null
+      else coalesce(
+        nullif(current_setting('request.jwt.claim.aal', true), ''),
+        'aal2'
+      )
+    end
+  ));
+$;
+grant execute on function auth.jwt() to anon, authenticated, service_role;
+
 -- Model Supabase's documented ensure_rls event-trigger behavior rather than
 -- using a no-op. This lets CI prove that revoking direct API EXECUTE does not
 -- disable the existing SECURITY DEFINER event trigger.
