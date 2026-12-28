@@ -85,14 +85,18 @@ function parseClaim(value: unknown): ClaimedNotification | null {
   if (typeof leaseToken !== "string" || !UUID_PATTERN.test(leaseToken)) return null;
   if (typeof eventType !== "string" || eventType.length < 1 || eventType.length > 160) return null;
   if (typeof channel !== "string" || channel.length < 1 || channel.length > 40) return null;
-  if (!Number.isSafeInteger(attemptNumber) || (attemptNumber as number) < 1) return null;
+  if (
+    typeof attemptNumber !== "number"
+    || !Number.isSafeInteger(attemptNumber)
+    || attemptNumber < 1
+  ) return null;
 
   return {
     notification_id: notificationId,
     lease_token: leaseToken,
     event_type: eventType,
     channel,
-    attempt_number: attemptNumber as number,
+    attempt_number: attemptNumber,
   };
 }
 
@@ -245,6 +249,8 @@ export function createHandler(dependencies: DispatcherDependencies) {
       if (
         approved.event_type !== claim.event_type
         || approved.channel !== claim.channel
+        || (approved.channel === "email" && !approved.recipient_email?.trim())
+        || (approved.channel === "whatsapp" && !approved.recipient_phone?.trim())
       ) {
         summary.malformed += 1;
         continue;
