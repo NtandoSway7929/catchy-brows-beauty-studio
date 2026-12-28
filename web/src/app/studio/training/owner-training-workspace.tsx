@@ -339,7 +339,10 @@ export function OwnerTrainingWorkspace() {
     (editingTrainingSession.status === "cancelled" ||
       (editingTrainingSession.confirmed_seats === 0 && editingTrainingSession.pending_enrolments === 0)));
   const canCompleteEditingSession = Boolean(editingTrainingSession?.ends_at &&
-    (editingTrainingSession.status === "completed" || new Date(editingTrainingSession.ends_at).getTime() <= nowMs));
+    (editingTrainingSession.status === "completed" ||
+      (editingTrainingSession.confirmed_seats === 0 &&
+       editingTrainingSession.pending_enrolments === 0 &&
+       new Date(editingTrainingSession.ends_at).getTime() <= nowMs)));
 
   if (!ready) return <div className="studio-training-status" role="status">Checking studio access…</div>;
   if (!configured) return <div className="account-panel studio-training-access"><h2>Owner access is not configured</h2><p className="account-muted">The required public Supabase connection values are not available. No training data has been requested.</p></div>;
