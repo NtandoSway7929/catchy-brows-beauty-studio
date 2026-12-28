@@ -11,13 +11,14 @@ export default function StudioWorkspacePage() {
       <StudioPageHeading
         label="Studio operations"
         title="Owner workspace"
-        intro="A single view of the work that needs attention across appointments, rescheduling, customers and operational alerts. Each workflow stays in its dedicated workspace."
+        intro="A single view of the work that needs attention across appointments, event enquiries, rescheduling, customers and operational alerts. Each workflow stays in its dedicated workspace."
       />
       <div className="inline-links">
         <Link className="outline-button" href="/studio/schedule">Upcoming schedule</Link>
         <Link className="outline-button" href="/studio/calendar">Studio calendar</Link>
         <Link className="outline-button" href="/studio/training">Training management</Link>
         <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
+        <Link className="outline-button" href="/studio/events">Event enquiries</Link>
         <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
         <Link className="outline-button" href="/studio/customers">Customer directory</Link>
         <Link className="outline-button" href="/studio/customer-accounts">Customer accounts</Link>

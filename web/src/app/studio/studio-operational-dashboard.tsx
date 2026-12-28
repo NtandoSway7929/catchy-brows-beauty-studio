@@ -14,6 +14,7 @@ type DashboardSummary = {
   pending_appointment_requests: number;
   pending_reschedule_requests: number;
   customer_records_added_last_7_days: number;
+  pending_event_enquiries: number;
   unread_payment_alerts: number;
   unread_owner_alerts: number;
 };
@@ -119,6 +120,7 @@ async function loadSummary(session: Session): Promise<DashboardSummary> {
     pending_appointment_requests: countValue(values.pending_appointment_requests, "appointment request"),
     pending_reschedule_requests: countValue(values.pending_reschedule_requests, "reschedule request"),
     customer_records_added_last_7_days: countValue(values.customer_records_added_last_7_days, "customer activity"),
+    pending_event_enquiries: countValue(values.pending_event_enquiries, "event enquiry"),
     unread_payment_alerts: countValue(values.unread_payment_alerts, "payment alert"),
     unread_owner_alerts: countValue(values.unread_owner_alerts, "owner alert"),
   };
@@ -304,6 +306,13 @@ export function StudioOperationalDashboard() {
       description: "Requests waiting for the studio to set a time and confirm or decline.",
       href: "/studio/appointments",
       action: "Review appointment requests",
+    },
+    {
+      label: "Event enquiries",
+      count: summary.pending_event_enquiries,
+      description: "Event requests waiting for owner review. An enquiry is not a quote or booking.",
+      href: "/studio/events",
+      action: "Review event enquiries",
     },
     {
       label: "Reschedule requests",

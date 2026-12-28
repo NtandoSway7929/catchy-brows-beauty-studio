@@ -15,3 +15,7 @@ verify_jwt = false
 # This endpoint uses a dedicated bearer-secret check in its handler.
 # It writes an internal owner summary only; it never sends customer messages.
 verify_jwt = false
+
+[functions.cbbs-public-event-enquiry]
+# Public event enquiries require exact-origin checks, verified Turnstile, pseudonymous rate limiting and service-role-only database RPCs.
+verify_jwt = false

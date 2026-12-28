@@ -21,3 +21,12 @@ Before enabling the live pages, apply and validate the CBBS migrations in the se
 The public appointment form obtains a Cloudflare Turnstile challenge and submits through the `cbbs-public-appointment-intake` Supabase Edge Function. The browser cannot execute the underlying appointment-creation or rate-limit RPCs directly; those are restricted to the server-side service role. The database checks selected services against the published service catalogue and saves current price snapshots. Appointment requests have no end time until the studio sets the actual duration and agreed window; a request is not a confirmed booking.
 
 Customer accounts can show only appointments linked by the owner to a verified email-matching customer record. Loyalty balances and rewards remain a frontend preview until their database and owner workflows are implemented.
+
+
+## Event enquiry workflow
+
+The public Events form can submit an online enquiry through the `cbbs-public-event-enquiry` Edge Function when the three public browser configuration values and the Edge Function's Turnstile/origin/rate-limit secrets are configured. Otherwise, the form continues to prepare a WhatsApp or email enquiry.
+
+The function verifies the configured website origin and the Turnstile action `cbbs_event_enquiry`, then applies a separate ten-verified-submission-per-hour pseudonymous rate limit before calling service-role-only database functions. The database stores a structured enquiry and a new customer record for each new idempotency key; matching unverified email addresses or phone numbers are not treated as proof of identity.
+
+Owners review the latest 100 enquiries at `/studio/events`. The review workflow permits only `submitted → under_review → declined`; decline reasons and review notes stay internal. This release does not issue quotes, accept quotes, create event bookings, reserve calendar capacity, create payment obligations or send customer messages. Those are separate business and release decisions.

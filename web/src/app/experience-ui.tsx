@@ -45,7 +45,7 @@ function loadTurnstileScript(): Promise<void> {
   return turnstileScriptPromise;
 }
 
-function TurnstileChallenge({ siteKey, onToken }: { siteKey: string; onToken: (token: string) => void }) {
+function TurnstileChallenge({ siteKey, action, onToken }: { siteKey: string; action: string; onToken: (token: string) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("Loading security verification…");
 
@@ -57,7 +57,7 @@ function TurnstileChallenge({ siteKey, onToken }: { siteKey: string; onToken: (t
       if (!mounted || !container.current || !window.turnstile) return;
       widgetId = window.turnstile.render(container.current, {
         sitekey: siteKey,
-        action: "cbbs_appointment_request",
+        action,
         theme: "light",
         callback: token => {
           if (mounted) {
@@ -91,7 +91,7 @@ function TurnstileChallenge({ siteKey, onToken }: { siteKey: string; onToken: (t
       if (widgetId && window.turnstile?.remove) window.turnstile.remove(widgetId);
       onToken("");
     };
-  }, [siteKey, onToken]);
+  }, [siteKey, action, onToken]);
 
   return <div className="turnstile-challenge">
     <div ref={container} />
@@ -163,6 +163,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
     && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
     && turnstileSiteKey
   );
+  const onlineEventIntakeConfigured = onlineIntakeConfigured;
   const field = (key: string, label: string, type = "text", required = true) => <label className="field-label">{label}<input name={key} type={type} required={required} min={type === "number" ? 1 : undefined} /></label>;
   const appointmentChoices = services.flatMap(s => s.prices.map(([name, price, slug]) => ({
     label: `${s.name}: ${name} (${price})`,
@@ -253,9 +254,77 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
     }
   }
 
+
+  async function submitEventRequest() {
+    const configuredSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+    const supabaseUrl = configuredSupabaseUrl.endsWith("/")
+      ? configuredSupabaseUrl.slice(0, -1)
+      : configuredSupabaseUrl;
+    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+    if (!supabaseUrl || !anonKey || !turnstileSiteKey) {
+      setSubmissionError("Online event submission is not configured yet. Use the WhatsApp or email option below instead.");
+      return;
+    }
+    if (!turnstileToken) {
+      setSubmissionError("Complete the security check before submitting your event enquiry.");
+      return;
+    }
+
+    const requestedServices = selected.map(value => value.trim()).filter(Boolean);
+    if (!requestedServices.length) {
+      setSubmissionError("Select at least one requested beauty service.");
+      return;
+    }
+
+    setSubmissionBusy(true);
+    setSubmissionError("");
+    try {
+      const key = idempotencyKey || crypto.randomUUID();
+      setIdempotencyKey(key);
+      const customerMessage = [
+        requestFields["Services by person"] ? "Services by person: " + requestFields["Services by person"] : "",
+        requestFields.Message || "",
+      ].filter(Boolean).join(String.fromCharCode(10));
+
+      const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-event-enquiry`, {
+        method: "POST",
+        headers: { apikey: anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          turnstileToken,
+          request: {
+            fullName: requestFields.Name,
+            contact: requestFields.Contact,
+            eventType: requestFields["Event type"],
+            eventDate: requestFields["Event date"],
+            venueName: requestFields.Venue || null,
+            venueAddress: requestFields["Venue address"] || null,
+            groupSize: Number(requestFields["Group size"]),
+            preferredCompletionTime: requestFields["Completion time"] || null,
+            requestedServices,
+            customerMessage: customerMessage || null,
+            idempotencyKey: key,
+          },
+        }),
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) throw new Error(data?.message || data?.details || "The studio could not receive this event enquiry.");
+      if (typeof data?.eventEnquiryId !== "string") {
+        throw new Error("The studio received an unexpected response. Contact CBBS before submitting again.");
+      }
+      setSubmissionReference(data.eventEnquiryId);
+      setTurnstileToken("");
+    } catch (error) {
+      setSubmissionError(error instanceof Error ? error.message : "Could not submit the event enquiry.");
+      setTurnstileToken("");
+      setTurnstileReset(value => value + 1);
+    } finally {
+      setSubmissionBusy(false);
+    }
+  }
+
   const destination = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(body)}` : email ? `mailto:${email}?subject=${encodeURIComponent("Studio enquiry")}&body=${encodeURIComponent(body)}` : "";
   return <div className="form-panel">
-    <p className="form-note">Requests are reviewed by the studio. A preferred date does not confirm availability.</p>
+    <p className="form-note">{kind === "event" ? "This is an event enquiry, not a booking. The studio will review the details and prepare a quote; no date or services are reserved by submitting this form." : "Requests are reviewed by the studio. A preferred date does not confirm availability."}</p>
     <form onSubmit={submit} onChange={() => { setReview(false); resetSubmission(); }} className="request-form">
       {field("Name", "Your name")}{field("Contact", "Your contact number or email")}
       {kind === "appointment" && <>
@@ -286,16 +355,21 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       <button className="button" type="submit">Review enquiry</button>
     </form>
     {review && <div className="review-panel" role="status"><h2>Review your enquiry</h2><pre>{body}</pre>
-      {kind === "appointment" && submissionReference ? <p className="account-message">Your request has been received. Reference: <strong>{submissionReference}</strong>. The studio must still review availability and confirm the appointment.</p> : <>
+      {(kind === "appointment" || kind === "event") && submissionReference ? <p className="account-message">{kind === "event" ? "Your event enquiry has been received. The studio will review it and prepare a quote; this is not a booking or reservation." : "Your request has been received. The studio must still review availability and confirm the appointment."} Reference: <strong>{submissionReference}</strong>.</p> : <>
         {kind === "appointment" && onlineIntakeConfigured
           ? <>
-              {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} onToken={setTurnstileToken} />}
+              {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_appointment_request" onToken={setTurnstileToken} />}
               {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitAppointmentRequest}>{submissionBusy ? "Submitting…" : "Submit appointment request"}</button>}
             </>
-          : destination
-            ? <><p className="form-note">Online submission is not configured yet. You can still send the reviewed details directly.</p><a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a></>
-            : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
-        {kind === "appointment" && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
+          : kind === "event" && onlineEventIntakeConfigured
+            ? <>
+                {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_event_enquiry" onToken={setTurnstileToken} />}
+                {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitEventRequest}>{submissionBusy ? "Submitting…" : "Submit event enquiry"}</button>}
+              </>
+            : destination
+              ? <><p className="form-note">Online submission is not configured yet. You can still send the reviewed details directly.</p><a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a></>
+              : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
+        {(kind === "appointment" || kind === "event") && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
         {kind === "appointment" && destination && !submissionReference && <p className="form-note">Prefer direct contact or having trouble with the security check? <a className="text-link" href={destination}>Send these details through {whatsapp ? "WhatsApp" : "email"}</a>.</p>}
       </>}
       <button className="outline-button" onClick={() => setReview(false)}>Edit details</button>
