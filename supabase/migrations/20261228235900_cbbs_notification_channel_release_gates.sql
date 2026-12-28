@@ -725,7 +725,7 @@ declare
 begin
   if p_notification_id is null or p_lease_token is null then
     return query select false, 'lease_not_current'::text,
-      null::text, null::text, null::text, null::text, null::jsonb;
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
@@ -746,7 +746,7 @@ begin
      or v_notification.lease_token is distinct from p_lease_token
      or v_notification.lease_expires_at <= clock_timestamp() then
     return query select false, 'lease_not_current'::text,
-      null::text, null::text, null::text, null::text, null::jsonb;
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
@@ -762,7 +762,7 @@ begin
       and n.status = 'processing'
       and n.lease_token = p_lease_token;
     return query select false, 'channel_not_supported'::text,
-      null::text, null::text, null::text, null::text, null::jsonb;
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
@@ -783,7 +783,7 @@ begin
         and n.lease_token = p_lease_token;
     end if;
     return query select false, 'channel_release_gate_closed'::text,
-      null::text, null::text, null::text, null::text, null::jsonb;
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
@@ -840,7 +840,7 @@ begin
       and n.status = 'processing'
       and n.lease_token = p_lease_token;
     return query select false, v_reason,
-      null::text, null::text, null::text, null::text, null::jsonb;
+      null::text, null::text, null::text, null::text, null::text, null::jsonb;
     return;
   end if;
 
