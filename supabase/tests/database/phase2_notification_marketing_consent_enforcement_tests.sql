@@ -27,6 +27,17 @@ begin
   insert into auth.users(id,email,email_confirmed_at)
   values (v_owner_id,'marketing-enforcement-owner@example.invalid',clock_timestamp());
   insert into public.user_roles(user_id,role) values(v_owner_id,'owner');
+
+  -- This suite isolates consent enforcement; the release-gate suite separately
+  -- verifies the owner approval workflow before channels may be claimed.
+  update app_private.notification_channel_release_gates
+  set state = 'ready',
+      review_started_at = clock_timestamp() - interval '1 hour',
+      approved_at = clock_timestamp(),
+      approved_by = v_owner_id,
+      approval_reason = 'Approved disposable fixture for marketing consent tests',
+      reviewed_item_count = 0
+  where channel in ('email','whatsapp');
   insert into public.customers(full_name,email,phone)
   values ('Marketing Enforcement Customer','marketing.customer@example.invalid','082 222 3344')
   returning id into v_customer_id;
