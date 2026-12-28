@@ -31,6 +31,10 @@ A stronger session design requires serving CBBS from a CBBS-controlled HTTPS dom
 
 That architecture cannot be attached securely to the current `github.io` origin using a cookie issued by an unrelated Swayphics domain. CBBS's own domain and DNS must be available, the frontend must be served from that first-party domain, and the BFF's deployment and secret configuration must be separately reviewed before activation.
 
+## Next architecture stage
+
+The stronger solution is a first-party HTTPS domain plus a Cloudflare backend-for-frontend (BFF), with server-managed session tokens and an HttpOnly cookie. See [the CBBS first-party session-broker architecture decision](./CBBS-FIRST-PARTY-SESSION-BROKER-ADR.md) for the proposed same-host Worker route, EU-restricted Durable Object storage, domain transition sequence, cost boundaries and release tests.
+
 ## Validation checklist
 
 - [ ] Build and lint the GitHub Pages static export.
