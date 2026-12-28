@@ -236,7 +236,11 @@ function getEuRateGate(ctx: BrokerExecutionContext, hash: string): RateGateStub 
   return ctx.exports.RateGate.jurisdiction("eu").getByName(hash);
 }
 
-async function rateGateName(env: BrokerEnv, scope: string, subject: string): Promise<string> {
+async function rateGateIdentity(
+  env: BrokerEnv,
+  scope: string,
+  subject: string
+): Promise<{ shardName: string; bucketKey: string }> {
   const rawSecret = decodeBase64Url(env.SESSION_ENCRYPTION_KEY);
   if (rawSecret.byteLength !== 32) throw new Error("Session key is not valid for rate-limit key derivation.");
 
@@ -260,8 +264,12 @@ async function rateGateName(env: BrokerEnv, scope: string, subject: string): Pro
     ["sign"]
   );
   const identity = new TextEncoder().encode("cbbs-rate-limit:v1:" + scope + ":" + subject);
-  const digest = await crypto.subtle.sign("HMAC", hmacKey, toArrayBuffer(identity));
-  return encodeBase64Url(new Uint8Array(digest));
+  const digest = new Uint8Array(await crypto.subtle.sign("HMAC", hmacKey, toArrayBuffer(identity)));
+  const shard = digest[0].toString(16).padStart(2, "0");
+  return {
+    shardName: "cbbs-rate-v1-" + shard,
+    bucketKey: encodeBase64Url(digest)
+  };
 }
 
 async function enforceRateLimit(
@@ -273,8 +281,9 @@ async function enforceRateLimit(
   policy: { capacity: number; refillIntervalMs: number }
 ): Promise<Response | null> {
   try {
-    const name = await rateGateName(env, scope, subject);
-    const decision = await resolveRateGate(ctx, name).consume(
+    const identity = await rateGateIdentity(env, scope, subject);
+    const decision = await resolveRateGate(ctx, identity.shardName).consume(
+      identity.bucketKey,
       policy.capacity,
       policy.refillIntervalMs,
       Date.now()

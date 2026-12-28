@@ -580,14 +580,17 @@ describe("CBBS first-party session broker", () => {
     const gate = ctx.exports.RateGate.getByName("concurrency-" + crypto.randomUUID());
     const now = 1_000_000;
     const decisions = await Promise.all(
-      Array.from({ length: 12 }, () => gate.consume(4, 1_000, now))
+      Array.from({ length: 12 }, () => gate.consume("same-bucket", 4, 1_000, now))
     );
 
     expect(decisions.filter((decision) => decision.allowed)).toHaveLength(4);
     expect(decisions.filter((decision) => !decision.allowed)).toHaveLength(8);
     expect(decisions.filter((decision) => !decision.allowed).every((decision) => decision.retryAfterMs > 0)).toBe(true);
 
-    const refilled = await gate.consume(4, 1_000, now + 1_000);
+    const isolatedBucket = await gate.consume("different-bucket", 1, 1_000, now);
+    expect(isolatedBucket.allowed).toBe(true);
+
+    const refilled = await gate.consume("same-bucket", 4, 1_000, now + 1_000);
     expect(refilled.allowed).toBe(true);
   });
 

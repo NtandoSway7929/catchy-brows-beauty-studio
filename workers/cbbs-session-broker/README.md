@@ -18,11 +18,11 @@ These are fixed handlers, not a generic Auth, REST, PostgREST or RPC proxy. Owne
 
 ## Session and limiter storage
 
-The browser receives an opaque 256-bit session cookie and minimal identity only. Supabase access and refresh tokens are encrypted with AES-256-GCM before storage in one SQLite-backed Durable Object per session. The session-object name is SHA-256 of the cookie value; the raw cookie is not used as the object name or stored in SQLite.
+The browser receives an opaque 256-bit session cookie and minimal identity only. Supabase access and refresh tokens are encrypted with AES-256-GCM before storage in one SQLite-backed Durable Object per session. The session-object name is SHA-256 of the cookie value; the raw cookie is not used as the object name or stored in SQLite. Limiter keys are spread over a fixed 256-shard namespace to avoid creating a Durable Object for every arbitrary email address or IP encountered by the public sign-in endpoint.
 
-A second SQLite-backed Durable Object class enforces strict token-bucket limits. Cloudflare's lightweight Workers Rate Limiting binding is eventually consistent; Durable Objects are used here because a strict shared decision is needed for authentication and MFA attempts. The rate gate is one Durable Object per HMAC-pseudonymised action/subject key, and a single SQLite upsert refills and consumes its token atomically.
+A second SQLite-backed Durable Object namespace enforces strict token-bucket limits. Cloudflare's lightweight Workers Rate Limiting binding is eventually consistent; Durable Objects are used here because a strict shared decision is needed for authentication and MFA attempts. The HMAC digest selects one of 256 stable Durable Object shards, and the full digest is the row key within that shard. A single SQLite upsert refills and consumes a token atomically.
 
-The existing 32-byte session secret is used as HKDF input to derive a separate HMAC key for limiter identifiers. The limiter stores only token counts and timestamps. Raw IP addresses, account emails, user IDs, factor IDs and session cookie values are not stored in limiter object names or SQLite. The HMAC key is domain-separated from the AES-GCM encryption key.
+The existing 32-byte session secret is used as HKDF input to derive a separate HMAC key for limiter identifiers. The limiter stores only HMAC bucket keys, token counts and timestamps. Raw IP addresses, account emails, user IDs, factor IDs and session cookie values are not stored in limiter object names or SQLite. The HMAC key is domain-separated from the AES-GCM encryption key. Rows are pruned after their buckets would have fully refilled, using an indexed idle-expiry sweep.
 
 ### Initial policies
 
