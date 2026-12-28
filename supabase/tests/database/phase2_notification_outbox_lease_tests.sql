@@ -6,15 +6,25 @@ begin;
 do $$
 declare
   v_id uuid := gen_random_uuid();
+  v_internal_id uuid := gen_random_uuid();
   v_claim record;
   v_retry_claim record;
   v_attempt_count integer;
 begin
   insert into public.notification_outbox(
+    id, idempotency_key, event_type, recipient_email, channel, purpose, payload
+  ) values (
+    v_id, 'test-notification-' || v_id::text, 'test.dispatch',
+    'delivery-test@example.invalid', 'email', 'transactional',
+    jsonb_build_object('message','test')
+  );
+
+  insert into public.notification_outbox(
     id, idempotency_key, event_type, channel, purpose, payload
   ) values (
-    v_id, 'test-notification-' || v_id::text, 'test.dispatch', 'internal', 'transactional',
-    jsonb_build_object('message','test')
+    v_internal_id, 'test-internal-notification-' || v_internal_id::text,
+    'appointment.requested', 'internal', 'transactional',
+    jsonb_build_object('message','owner inbox only')
   );
 
   -- A claim exposes the payload only to the service-role worker and records
@@ -23,9 +33,24 @@ begin
   from public.cbbs_claim_notification_batch(1, 30)
   where notification_id = v_id;
 
-  if v_claim.notification_id is null or v_claim.lease_token is null
+  if v_claim.notification_id is null or v_claim.notification_id <> v_id
+     or v_claim.channel <> 'email'
+     or v_claim.lease_token is null
      or v_claim.attempt_number <> 1 then
-    raise exception 'Notification was not claimed with a valid lease';
+    raise exception 'External notification was not claimed with a valid lease';
+  end if;
+
+  if exists (
+    select 1 from public.cbbs_claim_notification_batch(100,30)
+    where notification_id = v_internal_id
+  ) then
+    raise exception 'Internal owner inbox notification was exposed to the external delivery worker';
+  end if;
+
+  if (select status from public.notification_outbox where id = v_internal_id) <> 'pending'
+     or (select attempts from public.notification_outbox where id = v_internal_id) <> 0
+     or (select lease_token from public.notification_outbox where id = v_internal_id) is not null then
+    raise exception 'Internal owner inbox notification was leased or modified by external dispatch';
   end if;
 
   if (select status from public.notification_outbox where id = v_id) <> 'processing' then
@@ -99,7 +124,7 @@ begin
   end if;
 
   delete from public.notification_attempts where notification_id = v_id;
-  delete from public.notification_outbox where id = v_id;
+  delete from public.notification_outbox where id in (v_id, v_internal_id);
 end;
 $$;
 

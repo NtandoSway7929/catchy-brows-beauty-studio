@@ -344,3 +344,19 @@ end;
 $cbbs_probe$;
 
 select 'CBBS schema and function privilege boundary tests passed' as result;
+
+
+-- Internal summary generation is a service-only invoker function, not an owner-facing API.
+do $cbbs_owner_summary_privilege_tests$
+begin
+  if has_function_privilege('anon','public.cbbs_enqueue_owner_operational_summary(text)','EXECUTE')
+     or has_function_privilege('authenticated','public.cbbs_enqueue_owner_operational_summary(text)','EXECUTE')
+     or has_function_privilege('public','public.cbbs_enqueue_owner_operational_summary(text)','EXECUTE') then
+    raise exception 'Owner summary enqueue function is exposed to API/PUBLIC roles';
+  end if;
+  if has_function_privilege('service_role','public.cbbs_enqueue_owner_operational_summary(text)','EXECUTE') is not true then
+    raise exception 'service_role is missing owner summary enqueue function execution';
+  end if;
+end;
+$cbbs_owner_summary_privilege_tests$;
+
