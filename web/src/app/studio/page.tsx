@@ -22,6 +22,7 @@ export default function StudioWorkspacePage() {
         <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
         <Link className="outline-button" href="/studio/customers">Customer directory</Link>
         <Link className="outline-button" href="/studio/customer-accounts">Customer accounts</Link>
+        <Link className="outline-button" href="/studio/security">Studio security</Link>
         <StudioNotificationLink />
       </div>
       <StudioOperationalDashboard />

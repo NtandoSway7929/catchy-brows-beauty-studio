@@ -15,6 +15,7 @@ export default function StudioNotificationsPage() {
     <div className="inline-links">
       <Link className="outline-button" href="/studio/schedule">Upcoming schedule</Link>
       <Link className="outline-button" href="/studio">Workspace overview</Link>
+      <Link className="outline-button" href="/studio/security">Studio security</Link>
       <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
       <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
       <Link className="outline-button" href="/studio/training">Training management</Link>

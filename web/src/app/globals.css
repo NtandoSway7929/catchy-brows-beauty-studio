@@ -1962,3 +1962,16 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   line-height: 1.55;
   white-space: pre-wrap;
 }
+
+
+/* Owner MFA setup: clear hierarchy and private one-time setup material. */
+.mfa-panel { display: grid; gap: 22px; }
+.mfa-status { padding: 18px 20px; border: 1px solid #d6cbdc; border-radius: 14px; background: #faf8fb; }
+.mfa-status strong { display: block; color: var(--ink); margin-bottom: 6px; }
+.mfa-status p { color: var(--muted); margin: 6px 0 0; }
+.mfa-setup { display: grid; justify-items: start; gap: 14px; padding: 22px; border-radius: 16px; background: #f6f3f7; }
+.mfa-setup h3, .mfa-panel h3 { margin: 0; color: var(--ink); }
+.mfa-qr { width: min(260px, 100%); aspect-ratio: 1; padding: 12px; border-radius: 12px; background: #fff; }
+.mfa-secret-label { margin: 4px 0 0; font-weight: 650; color: var(--ink); }
+.mfa-secret { max-width: 100%; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 8px; background: #fff; color: var(--ink); }
+.mfa-factor-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-bottom: 1px solid #ded6e2; }
