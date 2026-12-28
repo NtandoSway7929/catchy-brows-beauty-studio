@@ -42,6 +42,18 @@ The reminder enqueue function is intended to run every five minutes. It queues a
 
 No scheduler has been created or enabled. The SQL function is ready for a future scheduler, but six-hour reminders will not be queued automatically until that scheduler is configured.
 
+## Training enrolment lifecycle notifications
+
+The migration `20261228200000_cbbs_training_enrolment_notifications.sql` queues transactional events from training enrolment state transitions:
+
+- A new request creates an internal owner alert and a customer acknowledgement.
+- Owner confirmation creates an owner alert and a customer confirmation that states the session details and seven-day final payment deadline.
+- Owner decline creates an owner alert and a fixed customer update.
+
+The renderer contains versioned plain-text templates for the customer request receipt, confirmation and decline, as well as internal owner request/confirmation/decline alerts. It selects only approved fields such as programme, session, date, seat count and (for confirmations) the payment deadline. Student notes and private owner responses are never included in customer copy. Confirmation copy says payment instructions will be issued separately; it does not imply payment has been made and does not include a payment link.
+
+Email queueing follows the customer's transactional email setting. WhatsApp queueing requires the existing explicit transactional WhatsApp consent timestamp; a phone number alone is not permission. The database producer is idempotent, and the worker performs final pre-send authorisation before rendering and handoff. Event enquiry responses remain unsupported until their producer and copy are separately reviewed.
+
 ## Scheduled invocation
 
 The repository includes `.github/workflows/cbbs-notification-dispatch.yml`, which is designed to invoke the Edge Function every five minutes on the default branch and can also be run manually after it is available on that branch. The schedule makes no network request unless all three repository settings are present:

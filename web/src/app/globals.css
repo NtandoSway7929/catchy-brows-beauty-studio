@@ -1858,3 +1858,8 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   .studio-training-form-actions button { width: 100%; }
   .studio-training-footer { display: grid; gap: 12px; }
 }
+
+
+/* Hero background: neutralise the purple wash without changing hero photography. */
+.hero-story .hero { background: #fff; }
+.hero-story .hero::before { background: none; }

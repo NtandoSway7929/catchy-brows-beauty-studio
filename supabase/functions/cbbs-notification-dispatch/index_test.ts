@@ -214,6 +214,78 @@ Deno.test("claims, authorises, renders, sends and acknowledges in that order", a
   assert(claimCall?.args.p_lease_seconds === 120, "Unexpected lease duration");
 });
 
+
+
+Deno.test("dispatches customer training enrolment lifecycle messages through authorised transport", async () => {
+  const payload = {
+    training_enrolment_id: "2c3e7b16-67b2-47d1-94bd-2c920d203baa",
+    customer_id: "6e8b2d31-a9f2-47a3-a4f8-8c931c4a2b41",
+    programme_name: "Beauty Fundamentals",
+    session_name: "January cohort",
+    scheduled_date: "2027-01-20",
+    seats_requested: 2,
+    starts_at: "2027-01-20T08:00:00.000Z",
+    ends_at: "2027-01-20T10:00:00.000Z",
+    payment_deadline_at: "2027-01-13T08:00:00.000Z",
+    customer_message: "Private student note must not be copied",
+    owner_response: "Private owner response must not be copied",
+  };
+  const scenarios = [
+    {
+      eventType: "training.enrolment_received",
+      channel: "email",
+      template: "training-enrolment-received-v1",
+      expectedCopy: "Your enrolment is not confirmed yet",
+    },
+    {
+      eventType: "training.enrolment_confirmed",
+      channel: "whatsapp",
+      template: "training-enrolment-confirmed-v1",
+      expectedCopy: "Your training enrolment with Catchy Brows Beauty Studio is confirmed",
+    },
+    {
+      eventType: "training.enrolment_declined",
+      channel: "email",
+      template: "training-enrolment-declined-v1",
+      expectedCopy: "unable to approve",
+    },
+  ] as const;
+
+  for (const scenario of scenarios) {
+    const test = harness({
+      claims: [claim({
+        event_type: scenario.eventType,
+        channel: scenario.channel,
+      })],
+      authorizationRows: approved({
+        event_type: scenario.eventType,
+        channel: scenario.channel,
+        recipient_email: scenario.channel === "email" ? "customer@example.invalid" : null,
+        recipient_phone: scenario.channel === "whatsapp" ? "+27820000000" : null,
+        payload,
+      }),
+    });
+    const response = await test.handler(test.request());
+    const body = await response.json();
+
+    assert(response.status === 200, `Dispatch failed for ${scenario.eventType}`);
+    assert(body.claimed === 1 && body.sent === 1, `Message was not acknowledged for ${scenario.eventType}`);
+    assert(test.sent.length === 1, `Expected one provider handoff for ${scenario.eventType}`);
+    assert(test.sent[0].content.channel === scenario.channel, `Wrong channel for ${scenario.eventType}`);
+    assert(test.sent[0].content.template === scenario.template, `Wrong reviewed template for ${scenario.eventType}`);
+    assert(test.sent[0].content.text.includes(scenario.expectedCopy), `Expected copy missing for ${scenario.eventType}`);
+    assert(!test.sent[0].content.text.includes("Private student note"), "Student note leaked through worker dispatch");
+    assert(!test.sent[0].content.text.includes("Private owner response"), "Owner response leaked through worker dispatch");
+    assert(test.sent[0].idempotencyKey === notificationId, "Worker did not preserve the notification idempotency key");
+
+    const preflightIndex = test.events.indexOf("cbbs_authorize_notification_send");
+    const sendIndex = test.events.indexOf("provider.send");
+    const completionIndex = test.events.indexOf("cbbs_complete_notification_attempt");
+    assert(preflightIndex >= 0 && preflightIndex < sendIndex && sendIndex < completionIndex,
+      `Worker bypassed authorisation or acknowledgement order for ${scenario.eventType}`);
+  }
+});
+
 Deno.test("does not send unknown marketing templates even after database consent authorisation", async () => {
   const marketingClaim = claim({
     event_type: "marketing.campaign",
