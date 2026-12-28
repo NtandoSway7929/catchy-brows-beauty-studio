@@ -12,7 +12,23 @@ declare
   v_weekly jsonb;
   v_row record;
   v_summary_notification_id uuid;
+  v_window_start timestamptz;
+  v_appointments_before bigint;
+  v_customers_before bigint;
+  v_training_before bigint;
+  v_events_before bigint;
 begin
+  v_window_start := date_trunc('day', timezone('Africa/Johannesburg', clock_timestamp()))
+    at time zone 'Africa/Johannesburg';
+
+  select count(*) into v_appointments_before from public.appointments
+  where created_at >= v_window_start and created_at < clock_timestamp();
+  select count(*) into v_customers_before from public.customers
+  where created_at >= v_window_start and created_at < clock_timestamp();
+  select count(*) into v_training_before from public.training_enrolments
+  where created_at >= v_window_start and created_at < clock_timestamp();
+  select count(*) into v_events_before from public.event_enquiries
+  where created_at >= v_window_start and created_at < clock_timestamp();
   insert into auth.users(id,email,email_confirmed_at)
   values (v_owner_id,'summary-owner@example.invalid',clock_timestamp());
   insert into public.user_roles(user_id,role) values (v_owner_id,'owner');
@@ -77,19 +93,15 @@ begin
     raise exception 'Daily summary was not recorded in the owner inbox';
   end if;
 
-  if (select payload->>'appointments_created'
-      from public.notification_outbox where id = v_summary_notification_id) <> '1'
-     or (select payload->>'new_customer_records'
-         from public.notification_outbox where id = v_summary_notification_id) <> '1'
-     or (select payload->>'training_enrolments_received'
-         from public.notification_outbox where id = v_summary_notification_id) <> '1'
-     or (select payload->>'event_enquiries_received'
-         from public.notification_outbox where id = v_summary_notification_id) <> '1' then
-    raise exception 'Daily activity metrics mismatch: appointments %, customers %, training %, events %',
-      (select payload->>'appointments_created' from public.notification_outbox where id = v_summary_notification_id),
-      (select payload->>'new_customer_records' from public.notification_outbox where id = v_summary_notification_id),
-      (select payload->>'training_enrolments_received' from public.notification_outbox where id = v_summary_notification_id),
-      (select payload->>'event_enquiries_received' from public.notification_outbox where id = v_summary_notification_id);
+  if (select (payload->>'appointments_created')::bigint
+      from public.notification_outbox where id = v_summary_notification_id) <> v_appointments_before + 1
+     or (select (payload->>'new_customer_records')::bigint
+         from public.notification_outbox where id = v_summary_notification_id) <> v_customers_before + 1
+     or (select (payload->>'training_enrolments_received')::bigint
+         from public.notification_outbox where id = v_summary_notification_id) <> v_training_before + 1
+     or (select (payload->>'event_enquiries_received')::bigint
+         from public.notification_outbox where id = v_summary_notification_id) <> v_events_before + 1 then
+    raise exception 'Daily activity metrics did not increment each baseline count by one';
   end if;
 
   if (select channel from public.notification_outbox where id = v_summary_notification_id) <> 'internal' then
