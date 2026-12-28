@@ -63,6 +63,10 @@ jobs:
         run: deno check --config supabase/functions/cbbs-notification-dispatch/deno.json supabase/functions/cbbs-notification-dispatch/index.ts
       - name: Test CBBS notification dispatch worker
         run: deno test supabase/functions/cbbs-notification-dispatch/index_test.ts
+      - name: Type-check CBBS notification templates
+        run: deno check supabase/functions/cbbs-notification-dispatch/templates.ts
+      - name: Test CBBS notification templates
+        run: deno test supabase/functions/cbbs-notification-dispatch/templates_test.ts
       - name: Prepare Supabase-compatible test prerequisites
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_test_bootstrap.sql
       - name: Apply migrations to disposable PostgreSQL in order
