@@ -53,11 +53,11 @@ async function authRequest(path: string, body?: unknown) {
 async function currentSession(): Promise<Session | null> {
   const saved = readSession();
   if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > nowMs + 60_000) return saved;
+  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
   if (!saved.refresh_token) { saveSession(null); return null; }
   try {
     const result = await authRequest("token?grant_type=refresh_token", { refresh_token: saved.refresh_token });
-    const next = { ...result, expires_at: Math.floor(nowMs / 1000) + Number(result.expires_in || 3600) } as Session;
+    const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
     saveSession(next); return next;
   } catch { saveSession(null); return null; }
 }
@@ -81,7 +81,7 @@ async function rpc<T>(session: Session, name: string, args: Record<string, unkno
   if (response.status === 401 && active.refresh_token) {
     const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: active.refresh_token });
     if (!refreshed.access_token || !refreshed.refresh_token) throw new Error("Your studio session expired. Sign in again.");
-    active = { ...refreshed, expires_at: Math.floor(nowMs / 1000) + Number(refreshed.expires_in || 3600) } as Session;
+    active = { ...refreshed, expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600) } as Session;
     saveSession(active); response = await request(active);
   }
   const data = await response.json().catch(() => ({}));
@@ -209,7 +209,7 @@ export function OwnerTrainingWorkspace() {
       if (!configured) throw new Error("Studio access is not configured. Contact the site administrator.");
       const result = await authRequest("token?grant_type=password", { email: email.trim(), password });
       if (!result.access_token || !result.refresh_token) throw new Error("Sign-in did not return a valid session.");
-      const next = { ...result, expires_at: Math.floor(nowMs / 1000) + Number(result.expires_in || 3600) } as Session;
+      const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
       await assertOwner(next);
       const refreshed = await refresh(next); saveSession(refreshed); setSession(refreshed); setPassword("");
     } catch (cause) {
@@ -287,7 +287,7 @@ export function OwnerTrainingWorkspace() {
       if (starts && ends) {
         if (new Date(ends).getTime() <= new Date(starts).getTime()) throw new Error("The session end must be later than its start.");
         if (dateKeyForIso(starts) !== sessionForm.date) throw new Error("The session start time must fall on the selected Johannesburg date.");
-        if (sessionForm.status === "scheduled" && new Date(starts).getTime() <= nowMs) throw new Error("A scheduled session must start in the future.");
+        if (sessionForm.status === "scheduled" && new Date(starts).getTime() <= Date.now()) throw new Error("A scheduled session must start in the future.");
       } else if (sessionForm.status === "scheduled") throw new Error("A scheduled session needs both a start and end time.");
 
       const editing = Boolean(sessionId);
