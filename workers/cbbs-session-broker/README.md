@@ -2,21 +2,48 @@
 
 This is a source-only Cloudflare Worker project. It is not connected to a production hostname, deployed Worker, Supabase project, or the GitHub Pages frontend.
 
-## Scope in this milestone
+## Implemented same-origin routes
 
-The Worker implements only three same-origin routes:
-
-- \`POST /api/session\`: password sign-in against the configured Supabase Auth endpoint.
+- \`POST /api/session\`: password sign-in with per-client-IP and per-account token-bucket limits.
 - \`GET /api/session\`: inspect the current session and rotate Supabase tokens server-side when required.
 - \`DELETE /api/session\`: destroy the local session and make a best-effort Supabase logout request.
+- \`GET /api/session/mfa/status\`: read the signed-in caller's minimal owner/MFA status through the dedicated self-status RPC.
+- \`GET /api/session/mfa/factors\`: list sanitised factor identifiers, types, statuses and friendly names.
+- \`POST /api/session/mfa/factors\`: enrol TOTP only and return one-time setup details to the authenticated user.
+- \`POST /api/session/mfa/factors/:id/challenge\`: create an MFA challenge with session and account/factor limits.
+- \`POST /api/session/mfa/factors/:id/verify\`: verify a six-digit code, replace the encrypted server-side token pair, then re-check the database owner/MFA status.
+- \`DELETE /api/session/mfa/factors/:id\`: remove only an unverified TOTP factor after checking the caller's factor list.
 
-The browser receives an opaque 256-bit cookie and the minimal user identity only. Supabase access and refresh tokens are encrypted with AES-256-GCM before storage in one SQLite-backed Durable Object per session. The object ID is derived from SHA-256 of the cookie value; the raw cookie is not used as the object name or stored in SQLite.
+These are fixed handlers, not a generic Auth, REST, PostgREST or RPC proxy. Owner-only database operations remain protected by Supabase RLS and \`cbbs_owner_mfa_status()\`; a password sign-in or TOTP enrolment does not assign the owner role.
 
-The Durable Object namespace is restricted to the EU jurisdiction. This constrains where the Durable Object runs and stores data, not where the front-door Worker receives requests. It is a cross-border data-processing design and still requires the CBBS POPIA section 72 assessment and the appropriate contractual safeguards before live data is processed.
+## Session and limiter storage
+
+The browser receives an opaque 256-bit session cookie and minimal identity only. Supabase access and refresh tokens are encrypted with AES-256-GCM before storage in one SQLite-backed Durable Object per session. The session-object name is SHA-256 of the cookie value; the raw cookie is not used as the object name or stored in SQLite.
+
+A second SQLite-backed Durable Object class enforces strict token-bucket limits. Cloudflare's lightweight Workers Rate Limiting binding is eventually consistent; Durable Objects are used here because a strict shared decision is needed for authentication and MFA attempts. The rate gate is one Durable Object per HMAC-pseudonymised action/subject key, and a single SQLite upsert refills and consumes its token atomically.
+
+The existing 32-byte session secret is used as HKDF input to derive a separate HMAC key for limiter identifiers. The limiter stores only token counts and timestamps. Raw IP addresses, account emails, user IDs, factor IDs and session cookie values are not stored in limiter object names or SQLite. The HMAC key is domain-separated from the AES-GCM encryption key.
+
+### Initial policies
+
+| Operation | Scope | Burst capacity | Refill |
+|---|---|---:|---:|
+| Password sign-in | Client IP | 12 | 1 token / 75 seconds |
+| Password sign-in | Normalised account email | 6 | 1 token / 150 seconds |
+| Read MFA status | Session | 60 | 1 token / second |
+| List MFA factors | Session | 30 | 1 token / 2 seconds |
+| Enrol TOTP | Session and user | 3 each | 1 token / 20 minutes |
+| Create MFA challenge | Session, user and factor | 8 each | 1 token / minute |
+| Verify TOTP | Session, user and factor | 5 each | 1 token / 5 minutes |
+| Remove pending factor | Session and user | 5 each | 1 token / hour |
+
+A depleted bucket returns HTTP 429 and a \`Retry-After\` header. If the limiter cannot be reached or its storage operation fails, sign-in/MFA operations fail closed with HTTP 503. These are starting safeguards, not a final abuse policy; account-level throttling can temporarily prevent a legitimate user from signing in after repeated attempts, so thresholds and false-positive handling must be reviewed before production.
+
+Rate-gate and session Durable Objects are both resolved through the EU jurisdiction namespace in the deployed Worker. Cloudflare's EU jurisdiction constrains where the Durable Objects run and persist data, not where the front-door Worker receives requests. This is cross-border processing and remains subject to the CBBS POPIA section 72 assessment and required contractual safeguards. Local \`workerd\` cannot simulate jurisdiction restrictions, so its tests inject unpinned local namespaces and do not prove EU residency.
 
 ## Local development and checks
 
-Use Node.js 22.19.0 or later, matching the pinned Cloudflare CLI requirement.
+Use Node.js 22.19.0 or later.
 
 \`\`\`sh
 npm install
@@ -24,11 +51,11 @@ npm run check
 npm run dev
 \`\`\`
 
-The project uses Cloudflare's \`cf\` CLI and \`cloudflare.config.ts\`; do not add a Wrangler configuration to this new project. \`npm run build\` runs \`cf build\` only. There is intentionally no deploy script or production deployment workflow.
+The project uses Cloudflare's \`cf\` CLI and \`cloudflare.config.ts\`; do not add a Wrangler configuration. \`npm run build\` runs \`cf build\` only. There is intentionally no deploy script or production deployment workflow.
 
-Tests run in the local Workers runtime with Cloudflare's Vitest integration. Supabase requests are mocked; tests do not make network calls or require a Cloudflare account. Local `workerd` does not implement Durable Object jurisdiction restrictions, so the test harness injects an unpinned local namespace. The deployed Worker handler itself always resolves sessions through `jurisdiction("eu")`; local tests do not prove or simulate EU data residency.
+Tests run in the local Workers runtime with Cloudflare's Vitest integration. Supabase requests are mocked; tests do not make external network calls or require a Cloudflare account.
 
-## Configuration intentionally not supplied
+## Production configuration intentionally omitted
 
 The source configuration contains empty values for:
 
@@ -36,35 +63,32 @@ The source configuration contains empty values for:
 - \`SUPABASE_URL\`
 - \`SUPABASE_ANON_KEY\`
 
-The required \`SESSION_ENCRYPTION_KEY\` secret has no value configured. Generate a random 32-byte key only during an approved secret-provisioning step. Never put the key in Git, a build variable, a command argument, or a log.
+The required \`SESSION_ENCRYPTION_KEY\` secret has no value configured. Generate a random 32-byte key only during an approved secret-provisioning step. Never put the key in Git, a build variable, a command argument or a log.
 
-No hostname, custom domain, fetch route, cron trigger, \`workers.dev\` URL, DNS record, Durable Object binding outside the Worker export, Cloudflare secret, or Supabase production setting is provisioned by this repository change.
+No hostname, custom domain, Worker route, cron trigger, \`workers.dev\` URL, DNS record, Cloudflare secret, Supabase production setting or live user data is provisioned by this repository change.
 
-## Security boundaries and release gates
-
-This milestone does **not** make the Worker production-ready and does not connect the website to it.
-
-Before production use, the following work remains mandatory:
+## Remaining release gates
 
 1. Confirm CBBS domain ownership, custom-domain DNS, TLS and GitHub Pages origin behavior. Keep the existing GitHub Pages frontend as the source of truth unless a separately approved hosting decision changes that.
-2. Complete the POPIA section 72 cross-border assessment for Supabase EU and the Cloudflare EU Durable Object, including subprocessors, contracts, retention, data-subject handling and breach response.
-3. Review rate-limit thresholds, test load and abuse-response handling; enable structured monitoring/alerts for 429 and 503 outcomes without logging identifiers or credentials.
+2. Complete the POPIA section 72 cross-border assessment for Supabase EU and both Cloudflare EU Durable Object namespaces, including subprocessors, contracts, retention, data-subject handling and breach response.
+3. Review token-bucket thresholds under synthetic load and real operational assumptions; add structured monitoring/alerts for 429/503 outcomes without logging identifiers or credentials.
 4. Complete threat modelling, security review, dependency/lockfile policy, key rotation and recovery procedures, operational alerting, backups/restore and incident response.
-5. Migrate every required frontend authentication and owner/customer data operation to explicit allowlisted Worker handlers. No generic Supabase/PostgREST/RPC proxy is provided.
-6. Add the owner MFA factor-management flow and preserve the existing \`cbbs_owner_mfa_status()\` AAL2 check before enabling any owner-only handler. A successful password sign-in by itself is not studio-owner authorization.
-7. Implement customer/owner separation, verified-email linking, session revocation and expiry behavior end to end.
-8. Validate concurrency and refresh-token rotation under real load, plus browser-level cookie, CSRF, XSS, account takeover and session fixation tests.
-9. Verify the GitHub Pages sensitive-transaction warning against the final topology and obtain an explicit security acceptance decision before transmitting passwords through this architecture.
-10. Deploy only after the custom domain, secret, privacy, operational and end-to-end release gates have been approved.
-
-The cookie is host-only (no \`Domain\` attribute), \`Secure\`, \`HttpOnly\`, \`SameSite=Strict\`, and scoped to \`Path=/api\`. The Worker returns no CORS allow-origin header and rejects mismatched origins for sign-in/sign-out. Responses use \`Cache-Control: no-store\`.
+5. Migrate the Studio security page and every required frontend authentication/session operation to the allowlisted broker routes. The browser must not fall back to direct Supabase authentication if the broker is unavailable.
+6. Migrate every required owner/customer data operation to explicit allowlisted Worker handlers. No generic Supabase/PostgREST/RPC proxy is provided.
+7. Preserve \`cbbs_owner_mfa_status()\`, AAL2 and database RLS as the authoritative owner-access boundary before enabling owner-only handlers.
+8. Implement customer/owner separation, verified-email linking, session revocation and expiry behavior end to end.
+9. Validate concurrency and refresh-token rotation under real load, plus browser-level cookie, CSRF, XSS, account takeover and session fixation tests.
+10. Verify GitHub Pages' sensitive-transaction warning against the final topology and obtain an explicit security acceptance decision before transmitting passwords through this architecture.
+11. Deploy only after the custom domain, secret, privacy, operational and end-to-end release gates have been approved.
 
 ## Known limitations
 
-- Rate limiting is implemented using strict SQLite-backed Durable Object token buckets. Its production behavior, thresholds, observability and cost still require review under synthetic load before a public route is attached.
-- The Worker has allowlisted TOTP enrolment, factor listing, challenge, verification, pending-factor removal and owner-status routes, but the GitHub Pages frontend still calls Supabase directly. Do not claim that the browser migration is complete.
-- Existing frontend components still call Supabase directly. Do not change their auth/session behavior until the remaining data routes and the complete browser integration are designed and tested.
-- Session refresh uses a short SQLite lease to avoid parallel refresh-token reuse. A failed provider 5xx/network operation is retried after the lease is released; invalid/revoked refresh credentials clear the local session.
-- Logout always destroys the local server-side session first; upstream provider logout is best-effort.
+- The frontend is not yet connected to this Worker; existing website components still call Supabase directly.
+- MFA enrolment, factor listing, challenge, verification and owner-status routes are implemented server-side, but browser migration remains outstanding.
+- Login/MFA rate limits have local concurrency and HTTP behavior tests; thresholds still require an operational review and the rate gate has not been load-tested against a deployed Cloudflare account.
+- The GitHub Pages sensitive-transaction warning requires an explicit security review before sending passwords through the proposed topology.
+- Session refresh uses a short SQLite lease to reduce parallel refresh-token reuse. A failed provider 5xx/network operation releases the lease; invalid/revoked refresh credentials clear the local session.
+- Logout destroys the local server-side session first; provider logout is best-effort.
 - The configured origin and Supabase values are intentionally blank, so the Worker fails closed outside the test environment.
-- Rate-gate objects are also EU-jurisdiction constrained in production. As with session storage, that is cross-border processing and must be covered by the POPIA assessment. Local `workerd` tests use the unpinned test namespace and cannot prove EU residency.
+
+The session cookie is host-only (no \`Domain\` attribute), \`Secure\`, \`HttpOnly\`, \`SameSite=Strict\` and scoped to \`Path=/api\`. Responses use \`Cache-Control: no-store\`, and the Worker does not expose permissive CORS.
