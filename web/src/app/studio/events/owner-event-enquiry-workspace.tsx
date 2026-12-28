@@ -32,6 +32,8 @@ type EventEnquiry = {
   customer_name: string;
   customer_email: string | null;
   customer_phone: string | null;
+  customer_email_transactional_enabled: boolean;
+  customer_whatsapp_transactional_enabled: boolean;
   event_type: string;
   event_date: string;
   venue_name: string | null;
@@ -227,6 +229,75 @@ function displayDateTime(value: string) {
     hourCycle: "h23",
     timeZone,
   }).format(new Date(value));
+}
+
+type CustomerMessageChannel = "email" | "whatsapp";
+
+function customerFirstName(value: string) {
+  return value.trim().split(/\s+/)[0] || "there";
+}
+
+function canSendTransactionalEmail(item: EventEnquiry) {
+  return Boolean(item.customer_email && item.customer_email_transactional_enabled);
+}
+
+function canSendTransactionalWhatsApp(item: EventEnquiry) {
+  return Boolean(item.customer_phone && item.customer_whatsapp_transactional_enabled);
+}
+
+function buildEventQuoteCustomerMessage(
+  item: EventEnquiry,
+  quote: EventQuote,
+  link: string,
+  channel: CustomerMessageChannel,
+) {
+  const body = [
+    `Hello ${customerFirstName(item.customer_name)},`,
+    "",
+    `Your quotation ${quote.quote_reference} for your ${item.event_type} event on ${displayDate(item.event_date)} is ready.`,
+    "",
+    "Review the itemised scope, agreed deposit, terms and expiry using this private link:",
+    link,
+    "",
+    "You may accept or decline on that page. Accepting the quotation does not reserve the date. The studio will confirm the booking separately after checking the schedule.",
+    "",
+    "Kind regards,",
+    "Catchy Brows Beauty Studio",
+  ].join("\n");
+  return channel === "email"
+    ? `Subject: Your event quotation ${quote.quote_reference}\n\n${body}`
+    : body;
+}
+
+function buildEventBookingCustomerMessage(
+  item: EventEnquiry,
+  quote: EventQuote,
+  channel: CustomerMessageChannel,
+) {
+  const booking = quote.booking;
+  if (!booking) return "";
+  const venue = [item.venue_name, item.venue_address].filter(Boolean).join(", ");
+  const body = [
+    `Hello ${customerFirstName(item.customer_name)},`,
+    "",
+    `Your ${item.event_type} event booking is confirmed for ${displayDate(booking.event_date)}.`,
+    booking.starts_at && booking.ends_at
+      ? `Confirmed time: ${displayDateTime(booking.starts_at)} to ${displayDateTime(booking.ends_at)} SAST.`
+      : null,
+    venue ? `Venue: ${venue}.` : null,
+    `Quoted amount: ${money(Number(quote.total_amount))}.`,
+    booking.payment_deadline_at
+      ? `Final payment deadline recorded for this booking: ${displayDateTime(booking.payment_deadline_at)} SAST.`
+      : null,
+    "",
+    "Payment status is managed separately. This message is not a payment receipt. If you have already paid, please contact the studio so the payment can be checked against your booking.",
+    "",
+    "Kind regards,",
+    "Catchy Brows Beauty Studio",
+  ].filter((line): line is string => line !== null).join("\n");
+  return channel === "email"
+    ? `Subject: Your Catchy Brows Beauty Studio event booking is confirmed\n\n${body}`
+    : body;
 }
 
 function statusLabel(value: EventEnquiry["status"]) {
@@ -548,6 +619,21 @@ export function OwnerEventEnquiryWorkspace() {
       setNotice("Private quote link copied. Send it manually through the customer's appropriate contact channel.");
     } catch {
       setNotice("Select and copy the private link shown below. It has not been sent to the customer.");
+    }
+  }
+
+  async function copyCustomerDraft(
+    content: string,
+    stage: "quotation" | "booking confirmation",
+    channel: CustomerMessageChannel,
+  ) {
+    if (!content) return;
+    try {
+      await navigator.clipboard.writeText(content);
+      setNotice(`${channel === "email" ? "Email" : "WhatsApp"} ${stage} draft copied. Nothing was sent or queued.`);
+      setError("");
+    } catch {
+      setError("Clipboard access is unavailable. Select the message preview and copy it manually. Nothing was sent or queued.");
     }
   }
 
@@ -885,7 +971,34 @@ export function OwnerEventEnquiryWorkspace() {
                                 </button>
                               </>
                             )}
-                            <p className="account-footnote">Copy the link and send it manually. Reissuing invalidates any older link; no email or WhatsApp is sent by this workspace.</p>
+                            <p className="account-footnote">Copy the link and use a customer-approved transactional contact channel. Reissuing invalidates any older link. This workspace does not send or queue customer messages.</p>
+                            {quoteLinks[quote.quote_id] && (
+                              <div className="owner-event-customer-message">
+                                <h6>Customer quotation message</h6>
+                                <p>Transactional service update only. The email and WhatsApp copy actions below are controlled by the customer’s recorded transactional channel settings.</p>
+                                <label className="field-label">Message preview
+                                  <textarea rows={7} readOnly value={buildEventQuoteCustomerMessage(item, quote, quoteLinks[quote.quote_id], "whatsapp")} />
+                                </label>
+                                <div className="inline-links">
+                                  {canSendTransactionalEmail(item) && (
+                                    <button className="outline-button" type="button"
+                                      onClick={() => copyCustomerDraft(buildEventQuoteCustomerMessage(item, quote, quoteLinks[quote.quote_id], "email"), "quotation", "email")}>
+                                      Copy email draft
+                                    </button>
+                                  )}
+                                  {canSendTransactionalWhatsApp(item) && (
+                                    <button className="outline-button" type="button"
+                                      onClick={() => copyCustomerDraft(buildEventQuoteCustomerMessage(item, quote, quoteLinks[quote.quote_id], "whatsapp"), "quotation", "whatsapp")}>
+                                      Copy WhatsApp draft
+                                    </button>
+                                  )}
+                                </div>
+                                {!canSendTransactionalEmail(item) && !canSendTransactionalWhatsApp(item) && (
+                                  <p className="account-footnote">No eligible transactional channel is recorded for this customer. Do not use a phone number alone as WhatsApp permission.</p>
+                                )}
+                                <p className="account-footnote">These drafts contain no promotion or marketing content. Direct-marketing consent is separate. Copying a draft does not send it or create a notification-outbox entry.</p>
+                              </div>
+                            )}
                           </div>
                         )}
                         {quote.status === "accepted" && !quote.booking && (
@@ -924,6 +1037,33 @@ export function OwnerEventEnquiryWorkspace() {
                             <p>{quote.booking.starts_at ? displayDateTime(quote.booking.starts_at) : "Start time not set"} – {quote.booking.ends_at ? displayDateTime(quote.booking.ends_at) : "End time not set"}</p>
                             <p>Final payment deadline: {quote.booking.payment_deadline_at ? displayDateTime(quote.booking.payment_deadline_at) : "Not set"}</p>
                             {quote.booking.cancellation_reason && <p>Cancellation: {quote.booking.cancellation_reason}</p>}
+                            {quote.booking.status === "confirmed" && (
+                              <div className="owner-event-customer-message">
+                                <h6>Customer booking confirmation message</h6>
+                                <p>Use this only for the confirmed booking shown above. Payment status is not inferred from the booking record.</p>
+                                <label className="field-label">Message preview
+                                  <textarea rows={7} readOnly value={buildEventBookingCustomerMessage(item, quote, "whatsapp")} />
+                                </label>
+                                <div className="inline-links">
+                                  {canSendTransactionalEmail(item) && (
+                                    <button className="outline-button" type="button"
+                                      onClick={() => copyCustomerDraft(buildEventBookingCustomerMessage(item, quote, "email"), "booking confirmation", "email")}>
+                                      Copy email draft
+                                    </button>
+                                  )}
+                                  {canSendTransactionalWhatsApp(item) && (
+                                    <button className="outline-button" type="button"
+                                      onClick={() => copyCustomerDraft(buildEventBookingCustomerMessage(item, quote, "whatsapp"), "booking confirmation", "whatsapp")}>
+                                      Copy WhatsApp draft
+                                    </button>
+                                  )}
+                                </div>
+                                {!canSendTransactionalEmail(item) && !canSendTransactionalWhatsApp(item) && (
+                                  <p className="account-footnote">No eligible transactional channel is recorded for this customer. Do not use a phone number alone as WhatsApp permission.</p>
+                                )}
+                                <p className="account-footnote">This is a transactional booking update, not a promotion or payment receipt. Direct-marketing consent is separate. Copying does not send or queue the message.</p>
+                              </div>
+                            )}
                           </div>
                         )}
                       </section>

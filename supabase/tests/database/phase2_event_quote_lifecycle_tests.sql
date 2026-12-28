@@ -157,6 +157,28 @@ begin
   if v_workspace::text like '%' || v_token_a || '%' then
     raise exception 'Raw acceptance token appeared in the owner workspace';
   end if;
+  if v_row->>'customer_email_transactional_enabled' is distinct from 'true'
+     or v_row->>'customer_whatsapp_transactional_enabled' is distinct from 'false' then
+    raise exception 'Owner workspace did not expose the initial transactional channel permissions correctly: %',v_row;
+  end if;
+  reset role;
+
+  -- Channel permission indicators track transactional settings only and do
+  -- not infer WhatsApp permission from the presence of a phone number.
+  update public.customers
+  set email_transactional_enabled=false,
+      whatsapp_transactional_consent_at=clock_timestamp()
+  where id=v_customer;
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
+  v_workspace := public.cbbs_owner_event_enquiry_workspace(100);
+  select value into v_row
+  from jsonb_array_elements(v_workspace->'enquiries')
+  where value->>'enquiry_id' = v_enquiry::text;
+  if v_row->>'customer_email_transactional_enabled' is distinct from 'false'
+     or v_row->>'customer_whatsapp_transactional_enabled' is distinct from 'true' then
+    raise exception 'Owner workspace did not reflect updated transactional channel permissions: %',v_row;
+  end if;
   reset role;
 
   -- The public quote endpoint's DB projection returns only necessary customer

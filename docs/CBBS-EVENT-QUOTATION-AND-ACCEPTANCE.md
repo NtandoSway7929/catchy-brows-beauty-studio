@@ -67,3 +67,15 @@ The service-role key must never be added to the site bundle or to a repository v
 ## Verification coverage
 
 The PostgreSQL 17 regression suite covers quote item totals, deposit calculations, expiry caps, token hashing and rotation, public and owner privilege boundaries, privacy of the public projection, customer accept/decline, no booking on acceptance, idempotent owner confirmation, booking item copy, full-total D-7 obligation, calendar reservation and overlap rejection. A separate two-session test proves that two competing accepted quotes cannot reserve the same calendar interval concurrently. Deno tests cover origin, trusted IP, Turnstile hostname/action, rate limiting, token hash mapping and safe errors. The website workflow checks lint/type quality and GitHub Pages static export.
+
+
+## Owner-prepared customer service messages
+
+The owner event workspace prepares copyable, fixed-purpose messages at two points in the workflow:
+
+- **Quote issued:** the draft contains the quote reference, event date and private acceptance link. It explains that accepting a quote does not reserve the date and that the studio must confirm the booking separately.
+- **Booking confirmed:** the draft reflects the confirmed event date and time, venue details where recorded, quoted amount and the booking's final payment deadline. It is not a payment receipt and does not infer that an outstanding obligation has been paid.
+
+The workspace exposes the email copy action only when the customer record has an email address and transactional email is enabled. The WhatsApp copy action requires a phone number and the explicit transactional WhatsApp permission timestamp. A phone number alone never enables the WhatsApp action.
+
+These are service messages only; promotional content is excluded. Direct-marketing consent remains purpose-specific and separate from transactional channel settings. The copy buttons only place a draft on the owner's clipboard. They do not send messages, create notification-outbox rows or enable the disabled email/WhatsApp dispatcher. The owner must still paste and send the message through the permitted channel. No production configuration or deployment is performed by this change.
