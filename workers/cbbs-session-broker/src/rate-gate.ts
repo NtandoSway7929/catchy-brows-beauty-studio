@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { BrokerEnv } from "./types";
 
 interface RateGateRow {
+  [key: string]: number;
   last_allowed: number;
   tokens: number;
   capacity: number;

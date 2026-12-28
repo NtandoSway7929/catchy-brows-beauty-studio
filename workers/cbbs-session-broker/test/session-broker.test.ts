@@ -109,7 +109,7 @@ describe("CBBS first-party session broker", () => {
   });
 
   it("stores provider tokens as AES-GCM ciphertext and exposes only the user identity", async () => {
-    const { response, ctx, accessToken, refreshToken, email } = await signIn();
+    const { response, ctx, accessToken, refreshToken, email, userId } = await signIn();
     expect(response.status).toBe(200);
     const cookie = response.headers.get("Set-Cookie") ?? "";
     expect(cookie).toContain("Path=/api");
