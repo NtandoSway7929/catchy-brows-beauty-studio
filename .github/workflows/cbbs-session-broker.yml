@@ -7,12 +7,7 @@ on:
     paths:
       - "workers/cbbs-session-broker/**"
       - ".github/workflows/cbbs-session-broker.yml"
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "workers/cbbs-session-broker/**"
-      - ".github/workflows/cbbs-session-broker.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
