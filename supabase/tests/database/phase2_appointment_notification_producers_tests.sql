@@ -90,7 +90,7 @@ begin
     customer_id,status,requested_start_at,requested_end_at,location_type
   ) values (
     v_customer_whatsapp_id,'requested',clock_timestamp()+interval '2 days',
-    null,'house_call'
+    null,'studio'
   ) returning id into v_declined_appointment_id;
 
   if not exists (
