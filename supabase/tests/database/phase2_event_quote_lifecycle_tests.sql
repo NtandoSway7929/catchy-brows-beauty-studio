@@ -289,7 +289,7 @@ begin
   v_result := public.cbbs_owner_create_event_quote(
     v_decline_enquiry,
     jsonb_build_array(jsonb_build_object('description','Makeup','quantity',1,'unit_amount',200)),
-    20,app_private.cbbs_final_payment_deadline(v_event_date+2)-interval '1 day',
+    20,v_deadline + interval '1 day',
     null,v_token_c
   );
   v_decline_quote := (v_result->>'quote_id')::uuid;
@@ -311,7 +311,7 @@ begin
   v_result := public.cbbs_owner_create_event_quote(
     v_expiry_enquiry,
     jsonb_build_array(jsonb_build_object('description','Lashes','quantity',1,'unit_amount',100)),
-    15,app_private.cbbs_final_payment_deadline(v_event_date+3)-interval '1 day',
+    15,v_deadline + interval '2 days',
     null,v_token_d
   );
   v_expiry_quote := (v_result->>'quote_id')::uuid;
@@ -337,7 +337,7 @@ begin
   v_result := public.cbbs_owner_create_event_quote(
     v_reissue_enquiry,
     jsonb_build_array(jsonb_build_object('description','Brows','quantity',1,'unit_amount',300)),
-    20,app_private.cbbs_final_payment_deadline(v_event_date+4)-interval '1 day',
+    20,v_deadline + interval '3 days',
     null,v_token_e
   );
   v_reissue_quote := (v_result->>'quote_id')::uuid;
