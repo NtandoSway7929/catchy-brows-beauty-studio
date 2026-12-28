@@ -242,7 +242,11 @@ begin
     raise exception 'Paid or owner-review bookings lost their calendar allocations';
   end if;
 
-  select count(*) into outbox_count from public.notification_outbox;
+  -- Appointment lifecycle triggers may also queue unrelated records when this
+  -- shared test fixture creates appointments. Count only this worker's rows.
+  select count(*) into outbox_count
+  from public.notification_outbox
+  where idempotency_key like 'deadline-%';
   if outbox_count <> 10 then
     raise exception 'Expected 9 cancellation notifications and 1 missing-obligation owner alert; found %', outbox_count;
   end if;
@@ -257,8 +261,8 @@ begin
     raise exception 'A second worker pass must not cancel or notify the same booking again';
   end if;
 
-  if (select count(*) from public.notification_outbox) <> outbox_count then
-    raise exception 'Repeated worker execution created duplicate notification rows';
+  if (select count(*) from public.notification_outbox where idempotency_key like 'deadline-%') <> outbox_count then
+    raise exception 'Repeated worker execution created duplicate deadline notification rows';
   end if;
 end;
 $$;
