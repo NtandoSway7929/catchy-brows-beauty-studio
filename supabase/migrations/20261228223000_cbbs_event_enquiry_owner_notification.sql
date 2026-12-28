@@ -1,5 +1,6 @@
 -- CBBS event enquiry owner inbox event.
--- Each successful public submission creates one internal-only owner notification.
+-- Preserve the daily/weekly summary and payment-alert inbox projection while
+-- adding the new event-enquiry notification.
 begin;
 
 create or replace function app_private.cbbs_event_enquiry_owner_notification()
@@ -77,6 +78,11 @@ begin
       when 'appointment.requested' then 'New appointment request'
       when 'event.enquiry_submitted' then 'New event enquiry'
       when 'appointment.reschedule_requested' then 'Appointment reschedule request'
+      when 'training.enrolment_requested' then 'New training enrolment request'
+      when 'training.enrolment_confirmed' then 'Training enrolment confirmed'
+      when 'training.enrolment_declined' then 'Training enrolment declined'
+      when 'studio.daily_summary' then 'Daily studio summary'
+      when 'studio.weekly_summary' then 'Weekly studio summary'
       when 'training.payment_obligation_missing' then 'Training payment obligation missing'
       when 'event.payment_obligation_missing' then 'Event payment obligation missing'
       when 'training.payment_deadline_cancelled' then 'Training booking cancelled at payment deadline'
@@ -89,7 +95,48 @@ begin
     case n.event_type
       when 'appointment.requested' then 'A customer has submitted an appointment request. Review the requested time, services and availability before confirming.'
       when 'event.enquiry_submitted' then 'A customer has submitted an event enquiry. Review the occasion, date, group size and requested services before deciding whether the studio can prepare a quote.'
-      when 'appointment.reschedule_requested' then 'A customer has requested a different appointment time. The original confirmed booking remains in place until you approve the change.'
+      when 'appointment.reschedule_requested' then 'A customer has requested a different appointment time. The original confirmed booking remains in place until the owner approves the change.'
+      when 'training.enrolment_requested' then 'A customer has requested a place on a training session. Review the programme, session and available capacity in Training Management before confirming or declining.'
+      when 'training.enrolment_confirmed' then 'A training enrolment was confirmed. Check the seven-day final payment deadline and payment obligation in Training Management if follow-up is required.'
+      when 'training.enrolment_declined' then 'A training enrolment request was declined. The decision is recorded in Training Management.'
+      when 'studio.daily_summary' then format(
+        'Window %s to %s SAST. Received: %s appointments, %s reschedule requests, %s new customer records, %s training enrolments and %s event enquiries. Open now: %s appointment requests, %s reschedule requests, %s training enrolments and %s event enquiries. Coming up in seven days: %s appointments, %s training seats and %s event bookings. Unread: %s payment alerts and %s owner alerts.',
+        coalesce(n.payload->>'period_start_local','unknown'),
+        coalesce(n.payload->>'period_end_local','unknown'),
+        coalesce(n.payload->>'appointments_created','0'),
+        coalesce(n.payload->>'reschedule_requests_created','0'),
+        coalesce(n.payload->>'new_customer_records','0'),
+        coalesce(n.payload->>'training_enrolments_received','0'),
+        coalesce(n.payload->>'event_enquiries_received','0'),
+        coalesce(n.payload->>'pending_appointment_requests','0'),
+        coalesce(n.payload->>'pending_reschedule_requests','0'),
+        coalesce(n.payload->>'pending_training_enrolments','0'),
+        coalesce(n.payload->>'pending_event_enquiries','0'),
+        coalesce(n.payload->>'upcoming_confirmed_appointments_7d','0'),
+        coalesce(n.payload->>'upcoming_confirmed_training_seats_7d','0'),
+        coalesce(n.payload->>'upcoming_confirmed_event_bookings_7d','0'),
+        coalesce(n.payload->>'unread_payment_alerts','0'),
+        coalesce(n.payload->>'unread_owner_alerts','0')
+      )
+      when 'studio.weekly_summary' then format(
+        'Window %s to %s SAST. Received: %s appointments, %s reschedule requests, %s new customer records, %s training enrolments and %s event enquiries. Open now: %s appointment requests, %s reschedule requests, %s training enrolments and %s event enquiries. Coming up in seven days: %s appointments, %s training seats and %s event bookings. Unread: %s payment alerts and %s owner alerts.',
+        coalesce(n.payload->>'period_start_local','unknown'),
+        coalesce(n.payload->>'period_end_local','unknown'),
+        coalesce(n.payload->>'appointments_created','0'),
+        coalesce(n.payload->>'reschedule_requests_created','0'),
+        coalesce(n.payload->>'new_customer_records','0'),
+        coalesce(n.payload->>'training_enrolments_received','0'),
+        coalesce(n.payload->>'event_enquiries_received','0'),
+        coalesce(n.payload->>'pending_appointment_requests','0'),
+        coalesce(n.payload->>'pending_reschedule_requests','0'),
+        coalesce(n.payload->>'pending_training_enrolments','0'),
+        coalesce(n.payload->>'pending_event_enquiries','0'),
+        coalesce(n.payload->>'upcoming_confirmed_appointments_7d','0'),
+        coalesce(n.payload->>'upcoming_confirmed_training_seats_7d','0'),
+        coalesce(n.payload->>'upcoming_confirmed_event_bookings_7d','0'),
+        coalesce(n.payload->>'unread_payment_alerts','0'),
+        coalesce(n.payload->>'unread_owner_alerts','0')
+      )
       when 'training.payment_obligation_missing' then 'A confirmed training booking has no payment obligation. Review the booking and correct its payment setup before issuing payment instructions.'
       when 'event.payment_obligation_missing' then 'A confirmed event booking has no payment obligation. Review the booking and correct its payment setup before issuing payment instructions.'
       when 'training.payment_deadline_cancelled' then 'A training booking was cancelled when its final payment deadline passed. Review the payment outcome and released calendar allocation.'
@@ -107,6 +154,9 @@ begin
         'training.payment_deadline_verification_required',
         'event.payment_deadline_verification_required'
       ) then 'warning'
+      when n.event_type in ('studio.daily_summary','studio.weekly_summary')
+        and coalesce(n.payload->>'unread_payment_alerts','0') ~ '^[0-9]+$'
+        and (n.payload->>'unread_payment_alerts')::bigint > 0 then 'warning'
       else 'info'
     end::text,
     n.created_at,
