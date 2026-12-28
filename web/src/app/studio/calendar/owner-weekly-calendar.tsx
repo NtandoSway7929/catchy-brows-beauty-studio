@@ -20,6 +20,16 @@ type CalendarItem = {
   calendar_allocation_status: "reserved" | "missing" | "not_applicable";
 };
 
+
+type CalendarBlock = {
+  block_id: string;
+  title: string;
+  reason: string | null;
+  starts_at: string;
+  ends_at: string;
+  is_active: boolean;
+};
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const storageKey = "cbbs.owner.session.v1";
@@ -91,16 +101,17 @@ async function assertOwner(session: Session) {
   }
 }
 
-async function requestCalendarWeek(session: Session, weekStart: string) {
+
+async function callOwnerRpc<T>(session: Session, rpcName: string, body: Record<string, unknown>) {
   let activeSession = session;
-  const request = async (active: Session) => fetch(supabaseUrl + "/rest/v1/rpc/cbbs_owner_week_calendar", {
+  const request = (active: Session) => fetch(supabaseUrl + "/rest/v1/rpc/" + rpcName, {
     method: "POST",
     headers: {
       apikey: anonKey,
       Authorization: "Bearer " + active.access_token,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ p_week_start: weekStart }),
+    body: JSON.stringify(body),
   });
 
   let response = await request(activeSession);
@@ -108,6 +119,9 @@ async function requestCalendarWeek(session: Session, weekStart: string) {
     const refreshed = await authRequest("token?grant_type=refresh_token", {
       refresh_token: activeSession.refresh_token,
     });
+    if (!refreshed.access_token || !refreshed.refresh_token) {
+      throw new Error("Your studio session expired. Sign in again.");
+    }
     activeSession = {
       ...refreshed,
       expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600),
@@ -118,11 +132,98 @@ async function requestCalendarWeek(session: Session, weekStart: string) {
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(data.message || data.details || "Could not load the studio calendar.");
+    throw new Error(data.message || data.details || data.hint || "The studio operation could not be completed.");
   }
+  return { session: activeSession, data: data as T };
+}
+
+async function requestCalendarBlocks(session: Session, offset: number) {
+  const from = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  const to = new Date(Date.now() + 180 * 86_400_000).toISOString();
+  return callOwnerRpc<CalendarBlock[]>(session, "cbbs_owner_list_calendar_blocks", {
+    p_from: from,
+    p_to: to,
+    p_limit: 50,
+    p_offset: offset,
+  });
+}
+
+function studioDateTimeInput(value: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: businessTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+  return part("year") + "-" + part("month") + "-" + part("day") + "T" + part("hour") + ":" + part("minute");
+}
+
+function studioDateTimeToIso(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) {
+    throw new Error("Enter a valid start and end date and time.");
+  }
+  const wallClock = new Date(value + ":00.000Z");
+  if (!Number.isFinite(wallClock.getTime())) throw new Error("Enter a valid start and end date and time.");
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: businessTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(wallClock);
+  const part = (type: string) => Number(parts.find(item => item.type === type)?.value ?? "0");
+  const zonedAsUtc = Date.UTC(
+    part("year"),
+    part("month") - 1,
+    part("day"),
+    part("hour"),
+    part("minute"),
+    part("second"),
+  );
+  const offset = zonedAsUtc - wallClock.getTime();
+  return new Date(wallClock.getTime() - offset).toISOString();
+}
+
+function defaultBlockDateTimes() {
+  const tomorrow = new Date(Date.now() + 86_400_000);
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: businessTimeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(tomorrow);
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+  const date = part("year") + "-" + part("month") + "-" + part("day");
+  return { startsAt: date + "T09:00", endsAt: date + "T10:00" };
+}
+
+function formatBlockDateTime(value: string) {
+  return new Intl.DateTimeFormat("en-ZA", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: businessTimeZone,
+  }).format(new Date(value));
+}
+
+async function requestCalendarWeek(session: Session, weekStart: string) {
+  const result = await callOwnerRpc<CalendarItem[]>(session, "cbbs_owner_week_calendar", {
+    p_week_start: weekStart,
+  });
   return {
-    session: activeSession,
-    items: Array.isArray(data) ? data as CalendarItem[] : [],
+    session: result.session,
+    items: Array.isArray(result.data) ? result.data : [],
   };
 }
 
@@ -230,6 +331,20 @@ function typeLabel(item: CalendarItem) {
 export function OwnerWeeklyCalendar() {
   const [session, setSession] = useState<Session | null>(null);
   const [items, setItems] = useState<CalendarItem[]>([]);
+  const [blocks, setBlocks] = useState<CalendarBlock[]>([]);
+  const [blockHasMore, setBlockHasMore] = useState(false);
+  const [blockOffset, setBlockOffset] = useState(0);
+  const [blockLoadingMore, setBlockLoadingMore] = useState(false);
+  const [blockSaving, setBlockSaving] = useState(false);
+  const [blockWorkingId, setBlockWorkingId] = useState<string | null>(null);
+  const [blockFormOpen, setBlockFormOpen] = useState(false);
+  const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
+  const [blockTitle, setBlockTitle] = useState("");
+  const [blockReason, setBlockReason] = useState("");
+  const [blockStart, setBlockStart] = useState(() => defaultBlockDateTimes().startsAt);
+  const [blockEnd, setBlockEnd] = useState(() => defaultBlockDateTimes().endsAt);
+  const [blockError, setBlockError] = useState("");
+  const [blockStatus, setBlockStatus] = useState("");
   const [weekStart, setWeekStart] = useState(currentWeekStart);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -242,9 +357,13 @@ export function OwnerWeeklyCalendar() {
   const refresh = useCallback(async (active: Session, week: string) => {
     await assertOwner(active);
     const result = await requestCalendarWeek(active, week);
+    const blockResult = await requestCalendarBlocks(result.session, 0);
     setItems(result.items);
+    setBlocks(Array.isArray(blockResult.data) ? blockResult.data : []);
+    setBlockOffset(Array.isArray(blockResult.data) ? blockResult.data.length : 0);
+    setBlockHasMore(Array.isArray(blockResult.data) && blockResult.data.length === 50);
     setError("");
-    return result.session;
+    return blockResult.session;
   }, []);
 
   useEffect(() => {
@@ -314,6 +433,7 @@ export function OwnerWeeklyCalendar() {
       saveSession(null);
       setSession(null);
       setItems([]);
+      setBlocks([]);
       setError(cause instanceof Error ? cause.message : "Could not sign in.");
     } finally {
       setBusy(false);
@@ -336,6 +456,129 @@ export function OwnerWeeklyCalendar() {
     }
   }
 
+  function openNewBlockForm() {
+    const defaults = defaultBlockDateTimes();
+    setEditingBlockId(null);
+    setBlockTitle("");
+    setBlockReason("");
+    setBlockStart(defaults.startsAt);
+    setBlockEnd(defaults.endsAt);
+    setBlockError("");
+    setBlockStatus("");
+    setBlockFormOpen(true);
+  }
+
+  function openEditBlockForm(block: CalendarBlock) {
+    setEditingBlockId(block.block_id);
+    setBlockTitle(block.title);
+    setBlockReason(block.reason ?? "");
+    setBlockStart(studioDateTimeInput(block.starts_at));
+    setBlockEnd(studioDateTimeInput(block.ends_at));
+    setBlockError("");
+    setBlockStatus("");
+    setBlockFormOpen(true);
+  }
+
+  function closeBlockForm() {
+    setBlockFormOpen(false);
+    setEditingBlockId(null);
+    setBlockError("");
+  }
+
+  async function saveCalendarBlock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!session || blockSaving) return;
+    setBlockSaving(true);
+    setBlockError("");
+    setBlockStatus("");
+    try {
+      const startsAt = studioDateTimeToIso(blockStart);
+      const endsAt = studioDateTimeToIso(blockEnd);
+      if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+        throw new Error("The end time must be later than the start time.");
+      }
+      if (!blockTitle.trim() || blockTitle.trim().length > 160) {
+        throw new Error("Enter a title of up to 160 characters.");
+      }
+      if (blockReason.length > 2000) throw new Error("The internal reason must be 2,000 characters or fewer.");
+
+      const isEditing = Boolean(editingBlockId);
+      const result = isEditing
+        ? await callOwnerRpc<string>(session, "cbbs_owner_update_calendar_block", {
+            p_block_id: editingBlockId,
+            p_title: blockTitle.trim(),
+            p_reason: blockReason.trim() || null,
+            p_starts_at: startsAt,
+            p_ends_at: endsAt,
+            p_is_active: blocks.find(block => block.block_id === editingBlockId)?.is_active ?? true,
+          })
+        : await callOwnerRpc<string>(session, "cbbs_owner_create_calendar_block", {
+            p_title: blockTitle.trim(),
+            p_reason: blockReason.trim() || null,
+            p_starts_at: startsAt,
+            p_ends_at: endsAt,
+          });
+
+      saveSession(result.session);
+      const refreshed = await refresh(result.session, weekStart);
+      saveSession(refreshed);
+      setSession(refreshed);
+      setBlockFormOpen(false);
+      setEditingBlockId(null);
+      setBlockStatus(isEditing ? "Calendar block updated." : "Calendar block created.");
+    } catch (cause) {
+      setBlockError(cause instanceof Error ? cause.message : "The calendar block could not be saved.");
+    } finally {
+      setBlockSaving(false);
+    }
+  }
+
+  async function toggleCalendarBlock(block: CalendarBlock) {
+    if (!session || blockWorkingId) return;
+    setBlockWorkingId(block.block_id);
+    setBlockError("");
+    setBlockStatus("");
+    try {
+      const result = await callOwnerRpc<string>(session, "cbbs_owner_update_calendar_block", {
+        p_block_id: block.block_id,
+        p_title: block.title,
+        p_reason: block.reason,
+        p_starts_at: block.starts_at,
+        p_ends_at: block.ends_at,
+        p_is_active: !block.is_active,
+      });
+      saveSession(result.session);
+      const refreshed = await refresh(result.session, weekStart);
+      saveSession(refreshed);
+      setSession(refreshed);
+      setBlockStatus(block.is_active ? "Calendar block deactivated." : "Calendar block reactivated.");
+    } catch (cause) {
+      setBlockError(cause instanceof Error ? cause.message : "The calendar block could not be updated.");
+    } finally {
+      setBlockWorkingId(null);
+    }
+  }
+
+  async function loadMoreCalendarBlocks() {
+    if (!session || blockLoadingMore || !blockHasMore) return;
+    setBlockLoadingMore(true);
+    setBlockError("");
+    try {
+      const result = await requestCalendarBlocks(session, blockOffset);
+      saveSession(result.session);
+      setSession(result.session);
+      const rows = Array.isArray(result.data) ? result.data : [];
+      setBlocks(current => [...current, ...rows]);
+      setBlockOffset(current => current + rows.length);
+      setBlockHasMore(rows.length === 50);
+    } catch (cause) {
+      setBlockError(cause instanceof Error ? cause.message : "Could not load more calendar blocks.");
+    } finally {
+      setBlockLoadingMore(false);
+    }
+  }
+
+
   async function signOut() {
     setBusy(true);
     try {
@@ -349,6 +592,7 @@ export function OwnerWeeklyCalendar() {
       saveSession(null);
       setSession(null);
       setItems([]);
+      setBlocks([]);
       setBusy(false);
     }
   }
@@ -453,6 +697,81 @@ export function OwnerWeeklyCalendar() {
           );
         })}
       </div>
+      <section className="studio-block-manager" aria-labelledby="studio-block-manager-heading">
+        <div className="studio-block-manager-heading">
+          <div>
+            <h2 id="studio-block-manager-heading">Manage calendar blocks</h2>
+            <p>Record periods when the studio is unavailable. Deactivate a block to preserve its history without using it to prevent bookings.</p>
+          </div>
+          <button className="button" type="button" onClick={openNewBlockForm} disabled={blockSaving || Boolean(blockWorkingId)}>
+            Add blocked time
+          </button>
+        </div>
+
+        {blockError && <p className="account-error" role="alert">{blockError}</p>}
+        {blockStatus && <p className="studio-block-status" role="status">{blockStatus}</p>}
+
+        {blockFormOpen && (
+          <form className="studio-block-form" onSubmit={saveCalendarBlock}>
+            <h3>{editingBlockId ? "Edit calendar block" : "Create calendar block"}</h3>
+            <label className="field-label">Title
+              <input value={blockTitle} onChange={event => setBlockTitle(event.target.value)} maxLength={160} required />
+            </label>
+            <label className="field-label">Internal reason (optional)
+              <textarea value={blockReason} onChange={event => setBlockReason(event.target.value)} maxLength={2000} rows={3} />
+            </label>
+            <div className="studio-block-time-fields">
+              <label className="field-label">Starts
+                <input type="datetime-local" value={blockStart} onChange={event => setBlockStart(event.target.value)} required />
+              </label>
+              <label className="field-label">Ends
+                <input type="datetime-local" value={blockEnd} onChange={event => setBlockEnd(event.target.value)} required />
+              </label>
+            </div>
+            <p className="studio-block-time-note">Times are interpreted in the studio’s Africa/Johannesburg timezone.</p>
+            <div className="studio-block-form-actions">
+              <button className="button" type="submit" disabled={blockSaving}>
+                {blockSaving ? "Saving…" : editingBlockId ? "Save changes" : "Create block"}
+              </button>
+              <button className="outline-button" type="button" onClick={closeBlockForm} disabled={blockSaving}>Cancel</button>
+            </div>
+          </form>
+        )}
+
+        {blocks.length === 0 ? (
+          <p className="studio-block-empty">No blocks are recorded in the current management window.</p>
+        ) : (
+          <ul className="studio-block-list">
+            {blocks.map(block => (
+              <li className="studio-block-row" data-active={block.is_active ? "true" : "false"} key={block.block_id}>
+                <div className="studio-block-details">
+                  <div className="studio-block-title-row">
+                    <h3>{block.title}</h3>
+                    <span>{block.is_active ? "Active" : "Inactive"}</span>
+                  </div>
+                  <p>{formatBlockDateTime(block.starts_at)} – {formatBlockDateTime(block.ends_at)}</p>
+                  {block.reason && <p className="studio-block-reason">{block.reason}</p>}
+                </div>
+                <div className="studio-block-row-actions">
+                  <button className="outline-button" type="button" onClick={() => openEditBlockForm(block)} disabled={blockSaving || Boolean(blockWorkingId)}>
+                    Edit
+                  </button>
+                  <button className="outline-button" type="button" onClick={() => void toggleCalendarBlock(block)} disabled={blockSaving || blockWorkingId === block.block_id}>
+                    {blockWorkingId === block.block_id ? "Updating…" : block.is_active ? "Deactivate" : "Reactivate"}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {blockHasMore && (
+          <button className="outline-button studio-block-more" type="button" onClick={loadMoreCalendarBlocks} disabled={blockLoadingMore}>
+            {blockLoadingMore ? "Loading…" : "Load more blocks"}
+          </button>
+        )}
+        <p className="studio-block-footnote">The list covers the previous 30 days and the next 180 days. Changes are audited. Active blocks cannot overlap existing confirmed reservations.</p>
+      </section>
+
       <div className="studio-calendar-footer">
         <Link className="studio-calendar-footer-link" href="/studio/appointments">Review appointment requests</Link>
         <Link className="studio-calendar-footer-link" href="/studio/schedule">Open upcoming appointments</Link>

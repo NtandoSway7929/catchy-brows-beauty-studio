@@ -46,6 +46,7 @@ declare
     'public.cbbs_owner_operational_dashboard_summary()',
     'public.cbbs_owner_upcoming_confirmed_appointments(integer,integer)',
     'public.cbbs_owner_week_calendar(date)',
+    'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)',
     'public.cbbs_owner_mark_notification_read(uuid)',
     'public.cbbs_owner_mark_all_notifications_read()'
   ];
@@ -263,6 +264,7 @@ begin
           'public.cbbs_owner_operational_dashboard_summary()'::regprocedure,
           'public.cbbs_owner_upcoming_confirmed_appointments(integer,integer)'::regprocedure,
           'public.cbbs_owner_week_calendar(date)'::regprocedure,
+          'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)'::regprocedure,
           'public.cbbs_owner_mark_notification_read(uuid)'::regprocedure,
           'public.cbbs_owner_mark_all_notifications_read()'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure

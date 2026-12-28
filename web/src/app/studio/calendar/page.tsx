@@ -11,7 +11,7 @@ export default function StudioCalendarPage() {
       <StudioPageHeading
         label="Studio operations"
         title="Studio calendar"
-        intro="A read-only weekly view of confirmed appointments, confirmed training and event reservations, and active studio blocks."
+        intro="View confirmed appointments and other reservations, then manage the studio’s blocked periods. Booking times remain read-only here; calendar blocks can be created, edited and deactivated."
       />
       <div className="inline-links">
         <Link className="outline-button" href="/studio">Workspace overview</Link>

@@ -85,6 +85,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_direct_dml_boundary_tests.sql
       - name: Verify owner calendar-block RPCs
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_calendar_block_rpc_tests.sql
+      - name: Verify owner calendar-block manager read and privacy boundaries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_calendar_block_list_tests.sql
       - name: Verify owner training programme and session RPCs
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_training_management_rpc_tests.sql
       - name: Verify public and owner access policies
