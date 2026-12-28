@@ -122,6 +122,7 @@ function relatedHref(eventType: string): string | null {
   if (eventType === "appointment.requested") return "/studio/appointments";
   if (eventType === "appointment.reschedule_requested") return "/studio/reschedule-requests";
   if (eventType.startsWith("training.enrolment_")) return "/studio/training";
+  if (eventType === "studio.daily_summary" || eventType === "studio.weekly_summary") return "/studio";
   return null;
 }
 
@@ -363,7 +364,7 @@ export function OwnerNotificationInbox() {
               <p>{item.summary}</p>
               <p>{formatDate(item.created_at)} · Queue: {item.queue_status}</p>
               {item.read_at && <p>Read {formatDate(item.read_at)}</p>}
-              {href && <p><Link href={href}>Open {item.event_type === "appointment.requested" ? "appointment requests" : item.event_type === "appointment.reschedule_requested" ? "reschedule requests" : "training management"}</Link></p>}
+              {href && <p><Link href={href}>Open {item.event_type === "appointment.requested" ? "appointment requests" : item.event_type === "appointment.reschedule_requested" ? "reschedule requests" : item.event_type === "studio.daily_summary" || item.event_type === "studio.weekly_summary" ? "studio overview" : "training management"}</Link></p>}
             </div>
             {!item.read_at && <button className="outline-button" type="button" onClick={() => markRead(item)} disabled={workingId === item.notification_id || busy}>
               {workingId === item.notification_id ? "Saving…" : "Mark as read"}

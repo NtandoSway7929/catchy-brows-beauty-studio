@@ -51,8 +51,10 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Validate notification scheduler workflow YAML
-        run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/cbbs-notification-dispatch.yml")'
+      - name: Validate notification and summary scheduler workflow YAML
+        run: |
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/cbbs-notification-dispatch.yml")'
+          ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/cbbs-owner-summaries.yml")'
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
@@ -65,6 +67,10 @@ jobs:
         run: deno check --config supabase/functions/cbbs-notification-dispatch/deno.json supabase/functions/cbbs-notification-dispatch/index.ts
       - name: Test CBBS notification dispatch worker
         run: deno test supabase/functions/cbbs-notification-dispatch/index_test.ts
+      - name: Type-check CBBS owner summary scheduler Edge Function
+        run: deno check --config supabase/functions/cbbs-owner-summary-scheduler/deno.json supabase/functions/cbbs-owner-summary-scheduler/index.ts
+      - name: Test CBBS owner summary scheduler Edge Function
+        run: deno test supabase/functions/cbbs-owner-summary-scheduler/index_test.ts
       - name: Type-check CBBS notification templates
         run: deno check supabase/functions/cbbs-notification-dispatch/templates.ts
       - name: Test CBBS notification templates
@@ -93,8 +99,10 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_training_workspace_tests.sql
       - name: Verify public and owner access policies
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_rls_access_tests.sql
-      - name: Verify notification outbox leases and retries
+      - name: Verify notification outbox leases and external-channel isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_notification_outbox_lease_tests.sql
+      - name: Verify daily and weekly owner summaries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_operational_summaries_tests.sql
       - name: Verify direct-marketing notification consent enforcement
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_notification_marketing_consent_enforcement_tests.sql
       - name: Verify customer appointment rescheduling

@@ -1,6 +1,6 @@
 # CBBS notification dispatch
 
-The dispatcher is a provider-neutral orchestration layer. Provider delivery remains disabled until a tested adapter and credentials are configured.
+The dispatcher is a provider-neutral orchestration layer. Provider delivery remains disabled until a tested adapter and credentials are configured. Internal owner notifications remain in-app only and are never claimable by this external delivery worker.
 
 ## Message content
 
@@ -12,7 +12,7 @@ The dispatcher is a provider-neutral orchestration layer. Provider delivery rema
 - Training and event payment-verification holds (internal owner only).
 - Late successful checkout review alerts (internal owner only).
 
-The dispatcher runs the strict renderer after the database pre-send authorisation and passes only the rendered subject/text to a transport adapter; it does not pass the raw database payload. Unknown event types, missing required fields, unsupported channels and malformed values return no template and are not sent. These items are deferred as failed under the worker's bounded exponential retry policy rather than exposing unreviewed copy. Appointment request receipts, owner request alerts, customer confirmation and decline, customer reschedule receipt/approval/decline, owner reschedule alerts and six-hour reminders have inspected, versioned templates. Training enrolment request receipts, confirmations and declines are also supported by fixed, versioned templates. Event enquiry responses remain unsupported and are not inferred from payment payloads.
+The dispatcher runs the strict renderer after the database pre-send authorisation and passes only the rendered subject/text to a transport adapter; it does not pass the raw database payload. Unknown event types, missing required fields, unsupported channels and malformed values return no template and are not sent. Internal owner-inbox rows are excluded from claims and cannot be authorised for external delivery. These items are deferred as failed under the worker's bounded exponential retry policy rather than exposing unreviewed copy. Appointment request receipts, owner request alerts, customer confirmation and decline, customer reschedule receipt/approval/decline, owner reschedule alerts and six-hour reminders have inspected, versioned templates. Training enrolment request receipts, confirmations and declines are also supported by fixed, versioned templates. Event enquiry responses remain unsupported and are not inferred from payment payloads.
 
 The templates use fixed copy and selectively render approved database fields. Arbitrary `reason` and `action_required` payload strings are not copied into customer-facing messages. All output is plain text, with date/time values formatted for `Africa/Johannesburg`.
 
