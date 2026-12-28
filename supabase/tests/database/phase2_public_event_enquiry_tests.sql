@@ -175,21 +175,30 @@ begin
   perform public.cbbs_owner_set_event_enquiry_status(
     v_enquiry_id,'under_review','Review availability and requirements'
   );
-  if (select status from public.event_enquiries where id=v_enquiry_id) <> 'under_review'
-     or (select reviewed_by from public.event_enquiries where id=v_enquiry_id) <> v_owner_id then
-    raise exception 'Owner could not mark a submitted event enquiry under review';
-  end if;
 
   perform public.cbbs_owner_set_event_enquiry_status(
     v_enquiry_id,'declined','The studio cannot support this event date.'
   );
+
+  -- The authenticated API role must use the bounded owner projection and RPCs.
+  -- Inspect base-table state only after returning to the privileged test role.
+  reset role;
   if (select status from public.event_enquiries where id=v_enquiry_id) <> 'declined'
+     or (select reviewed_by from public.event_enquiries where id=v_enquiry_id) <> v_owner_id
      or (select owner_response from public.event_enquiries where id=v_enquiry_id)
         <> 'The studio cannot support this event date.'
      or (select declined_at from public.event_enquiries where id=v_enquiry_id) is null then
-    raise exception 'Owner decline decision or internal reason was not recorded';
+    raise exception 'Owner review and decline decision were not recorded correctly';
   end if;
 
+  if (select count(*) from public.audit_events
+      where entity_type='event_enquiry' and entity_id=v_enquiry_id
+        and action in ('event_enquiry.under_review','event_enquiry.declined')) <> 2 then
+    raise exception 'Owner event triage decisions were not audited';
+  end if;
+
+  perform set_config('request.jwt.claim.sub',v_owner_id::text,true);
+  set local role authenticated;
   begin
     perform public.cbbs_owner_set_event_enquiry_status(v_second_id,'quoted',null);
     raise exception 'Triage RPC unexpectedly moved an enquiry into the quote lifecycle';
@@ -201,12 +210,6 @@ begin
     raise exception 'Decline without a reason unexpectedly succeeded';
   exception when invalid_parameter_value then null;
   end;
-
-  if (select count(*) from public.audit_events
-      where entity_type='event_enquiry' and entity_id=v_enquiry_id
-        and action in ('event_enquiry.under_review','event_enquiry.declined')) <> 2 then
-    raise exception 'Owner event triage decisions were not audited';
-  end if;
 
   -- Authenticated owners use the RPC rather than direct table writes.
   begin
