@@ -1,10 +1,9 @@
 "use client";
 
+import { brokerFetch, type CbbsSession } from "@/lib/cbbs-api";
 import { useCallback, useEffect, useState } from "react";
 
-type OwnerSession = {
-  access_token: string;
-};
+type OwnerSession = CbbsSession;
 
 type BacklogRow = {
   notification_id: string;
@@ -39,8 +38,6 @@ type BacklogResponse = {
   expiry_minimum_age_hours: number;
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const emptySummary: BacklogSummary = {
   pending_email: 0,
   failed_email: 0,
@@ -76,22 +73,14 @@ export function NotificationBacklogPanel({ session }: { session: OwnerSession })
   const [message, setMessage] = useState("");
 
   const refresh = useCallback(async () => {
-    if (!supabaseUrl || !anonKey) {
-      setError("Studio database access is not configured.");
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
+        setLoading(true);
     setError("");
     try {
-      const response = await fetch(
-        `${supabaseUrl}/rest/v1/rpc/cbbs_owner_notification_backlog`,
+      const response = await brokerFetch("/api/owner/rpc/cbbs_owner_notification_backlog",
         {
           method: "POST",
           headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${session.access_token}`,
+
             "Content-Type": "application/json",
           },
           body: JSON.stringify({ p_limit: 100 }),
@@ -117,7 +106,7 @@ export function NotificationBacklogPanel({ session }: { session: OwnerSession })
     } finally {
       setLoading(false);
     }
-  }, [session.access_token]);
+  }, [session.user.id]);
 
   useEffect(() => {
     let active = true;
@@ -152,13 +141,11 @@ export function NotificationBacklogPanel({ session }: { session: OwnerSession })
     setError("");
     setMessage("");
     try {
-      const response = await fetch(
-        `${supabaseUrl}/rest/v1/rpc/cbbs_owner_expire_notification_backlog`,
+      const response = await brokerFetch("/api/owner/rpc/cbbs_owner_expire_notification_backlog",
         {
           method: "POST",
           headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${session.access_token}`,
+
             "Content-Type": "application/json",
           },
           body: JSON.stringify({

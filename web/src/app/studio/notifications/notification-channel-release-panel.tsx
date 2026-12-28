@@ -1,8 +1,9 @@
 "use client";
 
+import { brokerFetch, type CbbsSession } from "@/lib/cbbs-api";
 import { useCallback, useEffect, useState } from "react";
 
-type OwnerSession = { access_token: string };
+type OwnerSession = CbbsSession;
 type Channel = "email" | "whatsapp";
 type GateState = "review_required" | "reviewing" | "ready";
 
@@ -48,8 +49,6 @@ type ChannelReview = {
   next_cursor: ReviewCursor | null;
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const channels: Channel[] = ["email", "whatsapp"];
 const emptySnapshot: ReviewSnapshot = {
   pending_count: 0,
@@ -76,22 +75,16 @@ function formatDate(value: string) {
 }
 
 async function callOwnerRpc<T>(
-  accessToken: string,
+  _session: OwnerSession,
   functionName: string,
   args: Record<string, unknown>,
 ): Promise<T> {
-  if (!supabaseUrl || !anonKey) throw new Error("Studio database access is not configured.");
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/${functionName}`, {
+  const response = await brokerFetch("/api/owner/rpc/" + functionName, {
     method: "POST",
-    headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${accessToken}`,
-      "Content-Type": "application/json",
-    },
     body: JSON.stringify(args),
   });
   const data: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(safeErrorMessage(data, "The channel review request failed."));
+  if (!response.ok) throw new Error("The channel review request failed.");
   return data as T;
 }
 
@@ -110,7 +103,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
     append = false,
   ) => {
     const result = await callOwnerRpc<ChannelReview>(
-      session.access_token,
+      session.user.id,
       "cbbs_owner_notification_channel_review",
       {
         p_channel: channel,
@@ -128,7 +121,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
           : result,
       };
     });
-  }, [session.access_token]);
+  }, [session.user.id]);
 
   const refreshAll = useCallback(async () => {
     setLoading(true);
@@ -163,7 +156,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
     setSelectedIds(currentState => ({ ...currentState, [channel]: [] }));
     try {
       await callOwnerRpc<unknown>(
-        session.access_token,
+        session.user.id,
         "cbbs_owner_start_notification_channel_review",
         { p_channel: channel },
       );
@@ -205,7 +198,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
         decided_count?: number;
         skipped_count?: number;
       }>(
-        session.access_token,
+        session.user.id,
         "cbbs_owner_decide_notification_channel_backlog",
         {
           p_channel: channel,
@@ -250,7 +243,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
     setMessage("");
     try {
       await callOwnerRpc<unknown>(
-        session.access_token,
+        session.user.id,
         "cbbs_owner_approve_notification_channel",
         { p_channel: channel, p_reason: cleanReason },
       );

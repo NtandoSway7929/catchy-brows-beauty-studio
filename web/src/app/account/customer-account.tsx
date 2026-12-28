@@ -1,9 +1,10 @@
 "use client";
 
-import { readCustomerSession as readSession, saveCustomerSession as saveSession } from "@/lib/browser-session";
+import { clearCustomerSession } from "@/lib/browser-session";
+import { brokerFetch, customerRpc, getBrokerSession, registerCustomerWithBroker, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type Session = { access_token: string; refresh_token: string; expires_at?: number; user?: { id: string; email?: string; email_confirmed_at?: string | null } };
+type Session = CbbsSession;
 type Appointment = {
   appointment_id: string;
   appointment_status: string;
@@ -19,42 +20,15 @@ type Appointment = {
   reviewed_at: string | null;
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+function configured() { return true; }
 
-function configured() { return Boolean(supabaseUrl && anonKey); }
 
-async function authRequest(path: string, body?: unknown) {
-  const response = await fetch(`${supabaseUrl}/auth/v1/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: anonKey },
-    body: JSON.stringify(body ?? {}),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.msg || data.message || data.error_description || data.error || "Authentication request failed.");
-  return data;
-}
 async function currentSession(): Promise<Session | null> {
-  const saved = readSession();
-  if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
-  if (!saved.refresh_token) { saveSession(null); return null; }
-  try {
-    const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: saved.refresh_token });
-    const next = { ...refreshed, expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600) } as Session;
-    saveSession(next);
-    return next;
-  } catch { saveSession(null); return null; }
+  try { return await getBrokerSession(); } catch { return null; }
 }
-async function loadAppointments(session: Session): Promise<Appointment[]> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_customer_list_appointments`, {
-    method: "POST",
-    headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
-    body: "{}",
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.details || "Could not load your appointments.");
-  return Array.isArray(data) ? data as Appointment[] : [];
+async function loadAppointments(_session: Session): Promise<Appointment[]> {
+  const data = await customerRpc<Appointment[]>("cbbs_customer_list_appointments", {});
+  return Array.isArray(data) ? data : [];
 }
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-ZA", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Johannesburg" }).format(new Date(value));
@@ -100,14 +74,12 @@ export function CustomerAccount() {
     try {
       if (!configured()) throw new Error("Customer account access is not configured yet. Please contact the studio.");
       if (mode === "signup") {
-        await authRequest("signup", { email: email.trim(), password, options: { emailRedirectTo: window.location.href } });
+        await registerCustomerWithBroker(email.trim(), password);
         setMessage("Registration received. Check your email and confirm your address before signing in. The studio must then link your verified account to your existing customer record.");
         setMode("signin"); setPassword("");
       } else {
-        const result = await authRequest("token?grant_type=password", { email: email.trim(), password });
-        if (!result.access_token || !result.refresh_token) throw new Error("Sign-in did not return a session. Confirm your email address and try again.");
-        const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
-        saveSession(next); setSession(next); setPassword("");
+        const next = await signInWithBroker(email.trim(), password);
+        clearCustomerSession(); setSession(next); setPassword("");
         await refreshAppointments(next);
         setMessage("You are signed in.");
       }
@@ -127,9 +99,9 @@ export function CustomerAccount() {
     const proposedEnd = new Date(proposedStart.getTime() + duration);
     setRescheduleBusy(item.appointment_id); setError(""); setMessage("");
     try {
-      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_customer_request_appointment_reschedule`, {
+      const response = await brokerFetch("/api/customer/rpc/cbbs_customer_request_appointment_reschedule", {
         method: "POST",
-        headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           p_appointment_id: item.appointment_id,
           p_proposed_start_at: proposedStart.toISOString(),
@@ -148,13 +120,16 @@ export function CustomerAccount() {
   }
 
   async function signOut() {
-    setBusy(true); setError(""); setMessage("");
-    try {
-      if (session) await fetch(`${supabaseUrl}/auth/v1/logout`, { method: "POST", headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}` } });
-    } finally {
-      saveSession(null); setSession(null); setAppointments([]); setBusy(false); setMessage("You have signed out.");
-    }
+  setBusy(true); setError(""); setMessage("");
+  try { await signOutWithBroker(); }
+  finally {
+    clearCustomerSession();
+    setSession(null);
+    setAppointments([]);
+    setBusy(false);
+    setMessage("You have signed out.");
   }
+}
 
   if (!ready) return <div className="account-panel" aria-live="polite">Loading your account…</div>;
 

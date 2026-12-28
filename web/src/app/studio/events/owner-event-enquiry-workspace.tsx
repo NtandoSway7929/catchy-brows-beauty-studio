@@ -1,14 +1,10 @@
 "use client";
 
-import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
+import { clearOwnerSession } from "@/lib/browser-session";
+import { brokerFetch, getBrokerSession, getOwnerMfaStatus, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
-type Session = {
-  access_token: string;
-  refresh_token: string;
-  expires_at?: number;
-  user?: { id: string; email?: string };
-};
+type Session = CbbsSession;
 
 type QuoteItem = { description: string; quantity: number; unit_amount: number; line_total: number };
 type EventBooking = {
@@ -55,9 +51,7 @@ type EventEnquiry = {
 type Workspace = { enquiries: EventEnquiry[] };
 type Filter = "all" | "submitted" | "under_review" | "declined" | "quoted" | "accepted" | "withdrawn";
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const configured = Boolean(supabaseUrl && anonKey);
+const configured = true;
 const timeZone = "Africa/Johannesburg";
 
 function formatLocalInputSast(timestamp: number) {
@@ -110,90 +104,27 @@ function money(value: number) {
 }
 
 
-async function authRequest(path: string, body?: unknown) {
-  const response = await fetch(supabaseUrl + "/auth/v1/" + path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: anonKey },
-    body: JSON.stringify(body ?? {}),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.msg || data.message || data.error_description || data.error || "Authentication request failed.");
-  }
-  return data;
-}
+
 
 async function currentSession(): Promise<Session | null> {
-  const saved = readSession();
-  if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
-  if (!saved.refresh_token) {
-    saveSession(null);
-    return null;
-  }
-  try {
-    const refreshed = await authRequest("token?grant_type=refresh_token", {
-      refresh_token: saved.refresh_token,
-    });
-    const next = {
-      ...refreshed,
-      expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600),
-    } as Session;
-    saveSession(next);
-    return next;
-  } catch {
-    saveSession(null);
-    return null;
+  try { return await getBrokerSession(); } catch { return null; }
+}
+
+async function assertOwner(_session: Session) {
+  const status = await getOwnerMfaStatus();
+  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
+    throw new Error("This account does not currently have verified studio owner access.");
   }
 }
 
-async function assertOwner(session: Session) {
-  const query = new URLSearchParams({
-    select: "user_id",
-    user_id: "eq." + (session.user?.id || ""),
-    role: "eq.owner",
-  });
-  const response = await fetch(supabaseUrl + "/rest/v1/user_roles?" + query, {
-    headers: { apikey: anonKey, Authorization: "Bearer " + session.access_token },
-  });
-  if (!response.ok) throw new Error("Could not verify studio access. Please sign in again.");
-  const roles = await response.json().catch(() => []);
-  if (!Array.isArray(roles) || roles.length !== 1) {
-    throw new Error("This account does not have studio owner access.");
-  }
-}
-
-async function rpc<T>(session: Session, name: string, args: Record<string, unknown>) {
-  let active = session;
-  const request = (value: Session) => fetch(supabaseUrl + "/rest/v1/rpc/" + name, {
+async function rpc<T>(_session: Session, name: string, args: Record<string, unknown>) {
+  const response = await brokerFetch("/api/owner/rpc/" + name, {
     method: "POST",
-    headers: {
-      apikey: anonKey,
-      Authorization: "Bearer " + value.access_token,
-      "Content-Type": "application/json",
-    },
     body: JSON.stringify(args),
   });
-  let response = await request(active);
-  if (response.status === 401 && active.refresh_token) {
-    const refreshed = await authRequest("token?grant_type=refresh_token", {
-      refresh_token: active.refresh_token,
-    });
-    if (!refreshed.access_token || !refreshed.refresh_token) {
-      throw new Error("Your studio session expired. Sign in again.");
-    }
-    active = {
-      ...refreshed,
-      expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600),
-    } as Session;
-    saveSession(active);
-    response = await request(active);
-  }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.message || data.details || data.hint || "The studio operation could not be completed.");
-  }
-  return { session: active, data: data as T };
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error("The studio operation could not be completed.");
+  return { session: _session, data: data as T };
 }
 
 function displayDate(value: string) {
@@ -342,7 +273,7 @@ export function OwnerEventEnquiryWorkspace() {
           const next = await refresh(saved);
           if (mounted) setSession(next);
         } catch (cause) {
-          saveSession(null);
+          clearOwnerSession();
           if (mounted) {
             setWorkspace({ enquiries: [] });
             setError(cause instanceof Error ? cause.message : "Studio access could not be verified.");
@@ -379,25 +310,15 @@ export function OwnerEventEnquiryWorkspace() {
     setError("");
     setNotice("");
     try {
-      if (!configured) throw new Error("Studio access is not configured. Contact the site administrator.");
-      const result = await authRequest("token?grant_type=password", {
-        email: email.trim(),
-        password,
-      });
-      if (!result.access_token || !result.refresh_token) {
-        throw new Error("Sign-in did not return a valid session.");
-      }
-      const next = {
-        ...result,
-        expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600),
-      } as Session;
+      
+      const next = await signInWithBroker(email.trim(), password);
       await assertOwner(next);
       const refreshed = await refresh(next);
-      saveSession(refreshed);
+      clearOwnerSession();
       setSession(refreshed);
       setPassword("");
     } catch (cause) {
-      saveSession(null);
+      clearOwnerSession();
       setSession(null);
       setWorkspace({ enquiries: [] });
       setError(cause instanceof Error ? cause.message : "Could not sign in.");
@@ -407,21 +328,15 @@ export function OwnerEventEnquiryWorkspace() {
   }
 
   async function signOut() {
-    setBusy(true);
-    try {
-      if (session) {
-        await fetch(supabaseUrl + "/auth/v1/logout", {
-          method: "POST",
-          headers: { apikey: anonKey, Authorization: "Bearer " + session.access_token },
-        });
-      }
-    } finally {
-      saveSession(null);
-      setSession(null);
-      setWorkspace({ enquiries: [] });
-      setBusy(false);
-    }
+  setBusy(true);
+  try { await signOutWithBroker(); }
+  finally {
+    clearOwnerSession();
+    setSession(null);
+    setWorkspace({ enquiries: [] });
+    setBusy(false);
   }
+}
 
   async function refreshNow() {
     if (!session || busy || loading) return;

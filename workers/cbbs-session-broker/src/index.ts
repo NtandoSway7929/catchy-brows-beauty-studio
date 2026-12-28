@@ -221,7 +221,11 @@ const RATE_POLICIES = {
   mfaEnroll: { capacity: 3, refillIntervalMs: 1_200_000 },
   mfaChallenge: { capacity: 8, refillIntervalMs: 60_000 },
   mfaVerify: { capacity: 5, refillIntervalMs: 300_000 },
-  mfaRemove: { capacity: 5, refillIntervalMs: 3_600_000 }
+  mfaRemove: { capacity: 5, refillIntervalMs: 3_600_000 },
+  ownerApi: { capacity: 90, refillIntervalMs: 1_000 },
+  customerApi: { capacity: 60, refillIntervalMs: 1_000 },
+  customerSignUpIp: { capacity: 5, refillIntervalMs: 3_600_000 },
+  customerSignUpAccount: { capacity: 3, refillIntervalMs: 3_600_000 }
 } as const;
 
 export interface BrokerHandler {
@@ -992,6 +996,246 @@ async function mfaRequest(
   return jsonResponse({ error: "not_found" }, 404);
 }
 
+
+
+// Every browser-callable owner RPC has a stable route name and a fixed
+// upstream target. The client cannot choose a schema, URL, HTTP method, or
+// arbitrary function name. Database RLS/AAL2 checks remain authoritative.
+const OWNER_RPC_ALLOWLIST = new Set([
+  "cbbs_owner_set_appointment_schedule",
+  "cbbs_owner_confirm_appointment",
+  "cbbs_owner_decline_appointment",
+  "cbbs_owner_list_calendar_blocks",
+  "cbbs_owner_week_calendar",
+  "cbbs_owner_update_calendar_block",
+  "cbbs_owner_create_calendar_block",
+  "cbbs_owner_list_customers_pending_account_link",
+  "cbbs_owner_link_customer_account_by_verified_email",
+  "cbbs_owner_search_customers",
+  "cbbs_owner_customer_appointment_history",
+  "cbbs_owner_customer_audit_history",
+  "cbbs_owner_customer_possible_matches",
+  "cbbs_owner_customer_consent_history",
+  "cbbs_owner_record_customer_marketing_consent",
+  "cbbs_owner_update_customer_profile",
+  "cbbs_owner_event_enquiry_workspace",
+  "cbbs_owner_set_event_enquiry_status",
+  "cbbs_owner_create_event_quote",
+  "cbbs_owner_reissue_event_quote_link",
+  "cbbs_owner_confirm_event_booking",
+  "cbbs_owner_notification_backlog",
+  "cbbs_owner_expire_notification_backlog",
+  "cbbs_owner_notification_channel_review",
+  "cbbs_owner_start_notification_channel_review",
+  "cbbs_owner_decide_notification_channel_backlog",
+  "cbbs_owner_approve_notification_channel",
+  "cbbs_owner_notification_inbox",
+  "cbbs_owner_mark_notification_read",
+  "cbbs_owner_mark_all_notifications_read",
+  "cbbs_owner_unread_notification_count",
+  "cbbs_owner_list_appointment_reschedule_requests",
+  "cbbs_owner_review_appointment_reschedule",
+  "cbbs_owner_upcoming_confirmed_appointments",
+  "cbbs_owner_operational_dashboard_summary",
+  "cbbs_owner_training_workspace",
+  "cbbs_owner_update_training_programme",
+  "cbbs_owner_create_training_programme",
+  "cbbs_owner_update_training_session",
+  "cbbs_owner_create_training_session",
+  "cbbs_owner_confirm_training_enrolment",
+  "cbbs_owner_decline_training_enrolment",
+  "cbbs_owner_complete_booking"
+]);
+
+const CUSTOMER_RPC_ALLOWLIST = new Set([
+  "cbbs_customer_list_appointments",
+  "cbbs_customer_request_appointment_reschedule"
+]);
+
+function safeUpstreamFailure(status: number, operation: string): Response {
+  if (status === 401) return jsonResponse({ error: "not_authenticated" }, 401);
+  if (status === 403) return jsonResponse({ error: "operation_not_allowed" }, 403);
+  if (status === 404) return jsonResponse({ error: "not_found" }, 404);
+  if (status === 409) return jsonResponse({ error: "operation_conflict" }, 409);
+  if (status === 400 || status === 422) return jsonResponse({ error: "invalid_request" }, 400);
+  if (status === 429) return jsonResponse({ error: "temporarily_limited" }, 429);
+  return jsonResponse({ error: operation + "_unavailable" }, 502);
+}
+
+async function requireOwnerAal2(
+  env: BrokerEnv,
+  session: ProviderSession
+): Promise<OwnerMfaStatus | null> {
+  const status = await readOwnerMfaStatus(env, session);
+  return status && status.is_owner && status.access_granted && status.current_aal === "aal2"
+    ? status
+    : null;
+}
+
+async function ownerRpcRequest(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver,
+  rpcName: string
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+  }
+  if (!OWNER_RPC_ALLOWLIST.has(rpcName)) return jsonResponse({ error: "not_found" }, 404);
+  const sessionLimit = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "owner:api", RATE_POLICIES.ownerApi
+  );
+  if (sessionLimit) return sessionLimit;
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
+  if (!loaded.ok) return loaded.response;
+  const ownerLimit = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
+  );
+  if (ownerLimit) return ownerLimit;
+  if (!await requireOwnerAal2(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  }
+  const contentTypeError = requireJson(request);
+  if (contentTypeError) return contentTypeError;
+  const body = await readJsonLimited(request);
+  if (!body) return jsonResponse({ error: "invalid_request" }, 400);
+
+  const result = await callSupabase(
+    env, loaded.value.session, "/rest/v1/rpc/" + rpcName, "POST", body
+  );
+  if (!result.ok) return safeUpstreamFailure(result.status, "owner_operation");
+  return jsonResponse(result.data);
+}
+
+async function ownerPendingAppointments(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver
+): Promise<Response> {
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+  }
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "read");
+  if (!loaded.ok) return loaded.response;
+  const limited = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
+  );
+  if (limited) return limited;
+  if (!await requireOwnerAal2(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  }
+
+  const query = new URLSearchParams({
+    select: "id,status,requested_start_at,requested_end_at,location_type,address,customer_message,created_at,customers(full_name,email,phone),appointment_items(service_name_snapshot,price_label_snapshot,minimum_amount_snapshot,maximum_amount_snapshot,quantity)",
+    status: "in.(requested,awaiting_review)",
+    order: "created_at.asc"
+  });
+  const result = await callSupabase(
+    env, loaded.value.session, "/rest/v1/appointments?" + query.toString(), "GET"
+  );
+  if (!result.ok) return safeUpstreamFailure(result.status, "appointment_queue");
+  return jsonResponse(Array.isArray(result.data) ? result.data : []);
+}
+
+async function customerRpcRequest(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver,
+  rpcName: string
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+  }
+  if (!CUSTOMER_RPC_ALLOWLIST.has(rpcName)) return jsonResponse({ error: "not_found" }, 404);
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
+  if (!loaded.ok) return loaded.response;
+  const limited = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "customer:api", loaded.value.session.user.id, RATE_POLICIES.customerApi
+  );
+  if (limited) return limited;
+  const contentTypeError = requireJson(request);
+  if (contentTypeError) return contentTypeError;
+  const body = await readJsonLimited(request);
+  if (!body) return jsonResponse({ error: "invalid_request" }, 400);
+
+  const result = await callSupabase(
+    env, loaded.value.session, "/rest/v1/rpc/" + rpcName, "POST", body
+  );
+  if (!result.ok) return safeUpstreamFailure(result.status, "customer_operation");
+  return jsonResponse(result.data);
+}
+
+async function customerSignUp(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveRateGate: RateGateResolver
+): Promise<Response> {
+  if (!hasExactOrigin(request, env) || request.headers.get("Sec-Fetch-Site") === "cross-site") {
+    return jsonResponse({ error: "origin_not_allowed" }, 403);
+  }
+  const contentTypeError = requireJson(request);
+  if (contentTypeError) return contentTypeError;
+  const body = await readJsonLimited(request);
+  const email = typeof body?.email === "string" ? body.email.trim() : "";
+  const password = typeof body?.password === "string" ? body.password : "";
+  if (!email || email.length > 254 || !email.includes("@") ||
+      password.length < 8 || password.length > 4096) {
+    return jsonResponse({ error: "invalid_registration" }, 400);
+  }
+
+  const ip = request.headers.get("CF-Connecting-IP")?.trim() ?? "";
+  if (!ip || ip.length > 64 || /[\s,]/.test(ip)) {
+    return jsonResponse({ error: "client_ip_unavailable" }, 503);
+  }
+  const ipLimit = await enforceRateLimit(
+    env, ctx, resolveRateGate, "signup:ip", ip, RATE_POLICIES.customerSignUpIp
+  );
+  if (ipLimit) return ipLimit;
+  const accountLimit = await enforceRateLimit(
+    env, ctx, resolveRateGate, "signup:account",
+    email.normalize("NFKC").toLowerCase(), RATE_POLICIES.customerSignUpAccount
+  );
+  if (accountLimit) return accountLimit;
+
+  let response: Response;
+  try {
+    response = await fetch(supabaseEndpoint(env, "/auth/v1/signup"), {
+      method: "POST",
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        "Content-Type": "application/json",
+        Accept: "application/json"
+      },
+      body: JSON.stringify({
+        email,
+        password,
+        options: { emailRedirectTo: new URL("/account", env.APP_ORIGIN).toString() }
+      }),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "error"
+    });
+  } catch {
+    return jsonResponse({ error: "registration_unavailable" }, 503);
+  }
+  if (!response.ok) {
+    if (response.status === 429) return jsonResponse({ error: "registration_temporarily_limited" }, 429);
+    if (response.status >= 500) return jsonResponse({ error: "registration_unavailable" }, 503);
+    // Do not relay provider text that could disclose whether an address exists.
+    return jsonResponse({ error: "registration_not_accepted" }, 400);
+  }
+
+  // Signup never creates a browser session here. The customer must confirm
+  // the email and sign in explicitly before the customer-scoped API is used.
+  return jsonResponse({ registered: true }, 202);
+}
+
 async function signOut(
   request: Request,
   env: BrokerEnv,
@@ -1040,7 +1284,7 @@ export function createSessionBroker(
       executionContext: ExecutionContext
     ): Promise<Response> {
       const url = new URL(request.url);
-      if (!url.pathname.startsWith("/api/session")) {
+      if (!url.pathname.startsWith("/api/")) {
         return jsonResponse({ error: "not_found" }, 404);
       }
       if (!isConfigured(env)) {
@@ -1056,6 +1300,25 @@ export function createSessionBroker(
       }
       if (url.pathname.startsWith("/api/session/mfa/")) {
         return mfaRequest(request, env, ctx, resolveVault, resolveRateGate, url.pathname);
+      }
+      if (url.pathname === "/api/customer/register") {
+        if (request.method !== "POST") return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+        return customerSignUp(request, env, ctx, resolveRateGate);
+      }
+      if (url.pathname === "/api/owner/appointments/pending") {
+        return ownerPendingAppointments(request, env, ctx, resolveVault, resolveRateGate);
+      }
+      const ownerPrefix = "/api/owner/rpc/";
+      if (url.pathname.startsWith(ownerPrefix)) {
+        const rpcName = url.pathname.slice(ownerPrefix.length);
+        if (!/^[a-z0-9_]{1,100}$/.test(rpcName)) return jsonResponse({ error: "not_found" }, 404);
+        return ownerRpcRequest(request, env, ctx, resolveVault, resolveRateGate, rpcName);
+      }
+      const customerPrefix = "/api/customer/rpc/";
+      if (url.pathname.startsWith(customerPrefix)) {
+        const rpcName = url.pathname.slice(customerPrefix.length);
+        if (!/^[a-z0-9_]{1,100}$/.test(rpcName)) return jsonResponse({ error: "not_found" }, 404);
+        return customerRpcRequest(request, env, ctx, resolveVault, resolveRateGate, rpcName);
       }
       return jsonResponse({ error: "not_found" }, 404);
     }

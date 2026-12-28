@@ -1,10 +1,11 @@
 "use client";
 
-import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
+import { clearOwnerSession } from "@/lib/browser-session";
+import { brokerFetch, getBrokerSession, getOwnerMfaStatus, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type Session = { access_token: string; refresh_token: string; expires_at?: number; user?: { id: string; email?: string } };
+type Session = CbbsSession;
 type Programme = {
   programme_id: string; slug: string; name: string; description: string | null;
   requirements: string | null; materials_description: string | null;
@@ -29,57 +30,28 @@ type Enrolment = {
 };
 type Workspace = { programmes: Programme[]; sessions: TrainingSession[]; enrolments: Enrolment[] };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const configured = Boolean(supabaseUrl && anonKey);
+const configured = true;
 const timeZone = "Africa/Johannesburg";
 
 
-async function authRequest(path: string, body?: unknown) {
-  const response = await fetch(supabaseUrl + "/auth/v1/" + path, {
-    method: "POST", headers: { "Content-Type": "application/json", apikey: anonKey }, body: JSON.stringify(body ?? {}),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.msg || data.message || data.error_description || data.error || "Authentication request failed.");
-  return data;
-}
+
 async function currentSession(): Promise<Session | null> {
-  const saved = readSession();
-  if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
-  if (!saved.refresh_token) { saveSession(null); return null; }
-  try {
-    const result = await authRequest("token?grant_type=refresh_token", { refresh_token: saved.refresh_token });
-    const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
-    saveSession(next); return next;
-  } catch { saveSession(null); return null; }
+  try { return await getBrokerSession(); } catch { return null; }
 }
-async function assertOwner(session: Session) {
-  const query = new URLSearchParams({ select: "user_id", user_id: "eq." + (session.user?.id || ""), role: "eq.owner" });
-  const response = await fetch(supabaseUrl + "/rest/v1/user_roles?" + query, {
-    headers: { apikey: anonKey, Authorization: "Bearer " + session.access_token },
-  });
-  if (!response.ok) throw new Error("Could not verify studio access. Please sign in again.");
-  const roles = await response.json().catch(() => []);
-  if (!Array.isArray(roles) || roles.length !== 1) throw new Error("This account does not have studio owner access.");
+async function assertOwner(_session: Session) {
+  const status = await getOwnerMfaStatus();
+  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
+    throw new Error("This account does not currently have verified studio owner access.");
+  }
 }
-async function rpc<T>(session: Session, name: string, args: Record<string, unknown>) {
-  let active = session;
-  const request = (s: Session) => fetch(supabaseUrl + "/rest/v1/rpc/" + name, {
+async function rpc<T>(_session: Session, name: string, args: Record<string, unknown>) {
+  const response = await brokerFetch("/api/owner/rpc/" + name, {
     method: "POST",
-    headers: { apikey: anonKey, Authorization: "Bearer " + s.access_token, "Content-Type": "application/json" },
     body: JSON.stringify(args),
   });
-  let response = await request(active);
-  if (response.status === 401 && active.refresh_token) {
-    const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: active.refresh_token });
-    if (!refreshed.access_token || !refreshed.refresh_token) throw new Error("Your studio session expired. Sign in again.");
-    active = { ...refreshed, expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600) } as Session;
-    saveSession(active); response = await request(active);
-  }
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.details || data.hint || "The studio operation could not be completed.");
-  return { session: active, data: data as T };
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error("The studio operation could not be completed.");
+  return { session: _session, data: data as T };
 }
 function studioDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(date);
@@ -177,7 +149,7 @@ export function OwnerTrainingWorkspace() {
         setLoading(true);
         try { const next = await refresh(saved); if (mounted) setSession(next); }
         catch (cause) {
-          saveSession(null);
+          clearOwnerSession();
           if (mounted) { setWorkspace({ programmes: [], sessions: [], enrolments: [] }); setError(cause instanceof Error ? cause.message : "Studio access could not be verified."); }
         } finally { if (mounted) setLoading(false); }
       }
@@ -199,23 +171,25 @@ export function OwnerTrainingWorkspace() {
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setBusy(true); setError("");
     try {
-      if (!configured) throw new Error("Studio access is not configured. Contact the site administrator.");
-      const result = await authRequest("token?grant_type=password", { email: email.trim(), password });
-      if (!result.access_token || !result.refresh_token) throw new Error("Sign-in did not return a valid session.");
-      const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
+      
+      const next = await signInWithBroker(email.trim(), password);
       await assertOwner(next);
-      const refreshed = await refresh(next); saveSession(refreshed); setSession(refreshed); setPassword("");
+      const refreshed = await refresh(next); clearOwnerSession(); setSession(refreshed); setPassword("");
     } catch (cause) {
-      saveSession(null); setSession(null); setWorkspace({ programmes: [], sessions: [], enrolments: [] });
+      clearOwnerSession(); setSession(null); setWorkspace({ programmes: [], sessions: [], enrolments: [] });
       setError(cause instanceof Error ? cause.message : "Could not sign in.");
     } finally { setBusy(false); }
   }
   async function signOut() {
-    setBusy(true);
-    try {
-      if (session) await fetch(supabaseUrl + "/auth/v1/logout", { method: "POST", headers: { apikey: anonKey, Authorization: "Bearer " + session.access_token } });
-    } finally { saveSession(null); setSession(null); setWorkspace({ programmes: [], sessions: [], enrolments: [] }); setBusy(false); }
+  setBusy(true);
+  try { await signOutWithBroker(); }
+  finally {
+    clearOwnerSession();
+    setSession(null);
+    setWorkspace({ programmes: [], sessions: [], enrolments: [] });
+    setBusy(false);
   }
+}
 
   function openProgramme(item?: Programme) {
     if (!item) { setProgrammeId(null); setProgramme(blankProgramme()); }
@@ -245,7 +219,7 @@ export function OwnerTrainingWorkspace() {
         p_is_published: programme.published, p_is_active: programme.active,
       };
       const result = await rpc<string>(session, editing ? "cbbs_owner_update_training_programme" : "cbbs_owner_create_training_programme", args);
-      const next = await refresh(result.session); saveSession(next); setSession(next);
+      const next = await refresh(result.session); clearOwnerSession(); setSession(next);
       setProgrammeFormOpen(false); setProgrammeId(null); setNotice(editing ? "Training programme updated." : "Training programme created.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save the training programme."); }
     finally { setSaving(false); }
@@ -292,7 +266,7 @@ export function OwnerTrainingWorkspace() {
         p_status: sessionForm.status,
       };
       const result = await rpc<string>(session, editing ? "cbbs_owner_update_training_session" : "cbbs_owner_create_training_session", args);
-      const next = await refresh(result.session); saveSession(next); setSession(next);
+      const next = await refresh(result.session); clearOwnerSession(); setSession(next);
       setSessionFormOpen(false); setSessionId(null); setNotice(editing ? "Training session updated." : "Training session created.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save the training session."); }
     finally { setSaving(false); }
@@ -304,7 +278,7 @@ export function OwnerTrainingWorkspace() {
       const result = action === "confirm"
         ? await rpc<string>(session, "cbbs_owner_confirm_training_enrolment", { p_enrolment_id: enrolment.enrolment_id })
         : await rpc<string>(session, "cbbs_owner_decline_training_enrolment", { p_enrolment_id: enrolment.enrolment_id, p_owner_response: declineText.trim() || null });
-      const next = await refresh(result.session); saveSession(next); setSession(next);
+      const next = await refresh(result.session); clearOwnerSession(); setSession(next);
       setDecliningId(null); setDeclineText("");
       setNotice(action === "confirm" ? "Enrolment confirmed and seats reserved." : "Enrolment declined.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not review the training enrolment."); }
@@ -315,7 +289,7 @@ export function OwnerTrainingWorkspace() {
     setWorkingEnrolment(enrolment.enrolment_id); setError(""); setNotice("");
     try {
       const result = await rpc<string>(session, "cbbs_owner_complete_booking", { p_booking_type: "training", p_booking_id: enrolment.enrolment_id });
-      const next = await refresh(result.session); saveSession(next); setSession(next);
+      const next = await refresh(result.session); clearOwnerSession(); setSession(next);
       setNotice("Enrolment marked complete and its reserved calendar seats released.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not complete the enrolment."); }
     finally { setWorkingEnrolment(null); }

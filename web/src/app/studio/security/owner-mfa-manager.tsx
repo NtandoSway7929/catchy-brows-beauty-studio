@@ -1,15 +1,20 @@
 "use client";
 
-import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
+import {
+  createMfaChallenge,
+  enrolTotpFactor,
+  getBrokerSession,
+  getOwnerMfaStatus,
+  listMfaFactors,
+  removePendingMfaFactor,
+  signInWithBroker,
+  signOutWithBroker,
+  verifyMfaChallenge,
+} from "@/lib/cbbs-api";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type Session = {
-  access_token: string;
-  refresh_token: string;
-  expires_at?: number;
-  user?: { id: string; email?: string };
-};
+type Session = { user: { id: string; email?: string } };
 
 type MfaFactor = {
   id: string;
@@ -25,115 +30,64 @@ type MfaStatus = {
   access_granted: boolean;
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const configured = Boolean(supabaseUrl && anonKey);
+const configured = true;
 
 function asSession(value: Record<string, unknown>, previous?: Session): Session {
-  const accessToken = value.access_token;
-  const refreshToken = value.refresh_token;
-  if (typeof accessToken !== "string" || typeof refreshToken !== "string") {
-    throw new Error("Supabase Auth did not return a complete session.");
+  const user = value.user && typeof value.user === "object"
+    ? value.user as Session["user"]
+    : previous?.user;
+  if (!user || typeof user.id !== "string") {
+    throw new Error("The secure CBBS service did not return a valid account identity.");
   }
-  const expiresIn = typeof value.expires_in === "number" ? value.expires_in : 3600;
-  return {
-    ...previous,
-    ...value,
-    access_token: accessToken,
-    refresh_token: refreshToken,
-    expires_at: Math.floor(Date.now() / 1000) + expiresIn,
-    user: (value.user as Session["user"]) ?? previous?.user,
-  } as Session;
+  return { user };
 }
 
+async function currentSession(): Promise<Session | null> {
+  return getBrokerSession();
+}
 
+async function readMfaStatus(): Promise<MfaStatus> {
+  return getOwnerMfaStatus();
+}
+
+async function readFactors(): Promise<MfaFactor[]> {
+  const data = await listMfaFactors();
+  return data.all;
+}
 
 async function authRequest(
   path: string,
   method: "GET" | "POST" | "DELETE" = "POST",
   body?: unknown,
-  accessToken?: string,
 ): Promise<Record<string, unknown>> {
-  const headers: Record<string, string> = { apikey: anonKey };
-  if (accessToken) headers.Authorization = "Bearer " + accessToken;
-  if (body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(supabaseUrl + "/auth/v1/" + path, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = data.msg || data.message || data.error_description || data.error;
-    throw new Error(typeof message === "string" ? message : "Supabase Auth request failed.");
+  if (path === "token?grant_type=password" && method === "POST") {
+    return await signInWithBroker(
+      String((body as Record<string, unknown> | undefined)?.email ?? ""),
+      String((body as Record<string, unknown> | undefined)?.password ?? ""),
+    ) as unknown as Record<string, unknown>;
   }
-  return data as Record<string, unknown>;
-}
-
-async function currentSession(): Promise<Session | null> {
-  const saved = readSession();
-  if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
-  if (!saved.refresh_token) {
-    saveSession(null);
-    return null;
+  if (path === "factors" && method === "GET") {
+    return await listMfaFactors() as unknown as Record<string, unknown>;
   }
-  try {
-    const refreshed = await authRequest("token?grant_type=refresh_token", "POST", {
-      refresh_token: saved.refresh_token,
-    });
-    const next = asSession(refreshed, saved);
-    saveSession(next);
-    return next;
-  } catch {
-    saveSession(null);
-    return null;
+  if (path === "factors" && method === "POST") {
+    return await enrolTotpFactor(String((body as Record<string, unknown> | undefined)?.friendly_name ?? "CBBS studio owner")) as unknown as Record<string, unknown>;
   }
-}
-
-async function readMfaStatus(session: Session): Promise<MfaStatus> {
-  const response = await fetch(supabaseUrl + "/rest/v1/rpc/cbbs_owner_mfa_status", {
-    method: "POST",
-    headers: {
-      apikey: anonKey,
-      Authorization: "Bearer " + session.access_token,
-      "Content-Type": "application/json",
-    },
-    body: "{}",
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = data.message || data.details;
-    throw new Error(typeof message === "string" ? message : "Could not verify this signed-in account.");
-  }
-  if (
-    !data || typeof data.is_owner !== "boolean"
-    || typeof data.current_aal !== "string"
-    || typeof data.required_aal !== "string"
-    || typeof data.access_granted !== "boolean"
-  ) {
-    throw new Error("The studio returned an invalid MFA status response.");
-  }
-  return data as MfaStatus;
-}
-
-async function readFactors(session: Session): Promise<MfaFactor[]> {
-  const data = await authRequest("factors", "GET", undefined, session.access_token);
-  const all = Array.isArray(data.all)
-    ? data.all
-    : [
-      ...(Array.isArray(data.totp) ? data.totp : []),
-      ...(Array.isArray(data.phone) ? data.phone : []),
-    ];
-  const byId = new Map<string, MfaFactor>();
-  for (const item of all) {
-    if (!item || typeof item !== "object") continue;
-    const factor = item as MfaFactor;
-    if (typeof factor.id === "string" && typeof factor.factor_type === "string") {
-      byId.set(factor.id, factor);
+  const factorRoute = path.match(/^factors\/([^/]+)(?:\/(challenge|verify))?$/);
+  if (factorRoute) {
+    const [, factorId, action] = factorRoute;
+    if (action === "challenge" && method === "POST") {
+      return await createMfaChallenge(factorId) as unknown as Record<string, unknown>;
+    }
+    if (action === "verify" && method === "POST") {
+      const values = body as Record<string, unknown> | undefined;
+      return await verifyMfaChallenge(factorId, String(values?.challenge_id ?? ""), String(values?.code ?? "")) as unknown as Record<string, unknown>;
+    }
+    if (!action && method === "DELETE") {
+      await removePendingMfaFactor(factorId);
+      return {};
     }
   }
-  return [...byId.values()];
+  throw new Error("This authentication operation is not available through the CBBS session broker.");
 }
 
 export function OwnerMfaManager() {
@@ -153,8 +107,8 @@ export function OwnerMfaManager() {
   const [message, setMessage] = useState("");
 
   const loadAccountState = useCallback(async (active: Session) => {
-    const nextStatus = await readMfaStatus(active);
-    const nextFactors = await readFactors(active);
+    const nextStatus = await readMfaStatus();
+    const nextFactors = await readFactors();
     setStatus(nextStatus);
     setFactors(nextFactors);
     const verifiedTotp = nextFactors.find((factor) => factor.factor_type === "totp" && factor.status === "verified");
@@ -164,7 +118,6 @@ export function OwnerMfaManager() {
         : verifiedTotp?.id ?? "",
     );
     setSession(active);
-    saveSession(active);
     return nextStatus;
   }, []);
 
@@ -182,8 +135,7 @@ export function OwnerMfaManager() {
         try {
           await loadAccountState(saved);
         } catch (cause) {
-          saveSession(null);
-          if (active) {
+              if (active) {
             setSession(null);
             setStatus(null);
             setFactors([]);
@@ -218,7 +170,6 @@ export function OwnerMfaManager() {
             ? "Account verified. Complete authenticator setup before an administrator assigns owner access."
             : "Owner identity verified. Complete the authenticator step below to unlock studio access.");
     } catch (cause) {
-      saveSession(null);
       setSession(null);
       setStatus(null);
       setFactors([]);
@@ -259,7 +210,7 @@ export function OwnerMfaManager() {
         factor_type: "totp",
         friendly_name: "CBBS studio owner",
         issuer: "Catchy Brows Beauty Studio",
-      }, session.access_token);
+      });
       const factorId = result.id;
       const totp = result.totp as { qr_code?: string; secret?: string } | undefined;
       if (typeof factorId !== "string" || !totp || typeof totp.qr_code !== "string" || typeof totp.secret !== "string") {
@@ -291,12 +242,12 @@ export function OwnerMfaManager() {
     setError("");
     setMessage("");
     try {
-      const challenge = await authRequest("factors/" + factorId + "/challenge", "POST", {}, session.access_token);
+      const challenge = await authRequest("factors/" + factorId + "/challenge", "POST", {});
       if (typeof challenge.id !== "string") throw new Error("Supabase Auth did not return a valid MFA challenge.");
       const result = await authRequest("factors/" + factorId + "/verify", "POST", {
         challenge_id: challenge.id,
         code,
-      }, session.access_token);
+      });
       const upgraded = asSession(result, session);
       const nextStatus = await loadAccountState(upgraded);
       if (nextStatus.current_aal !== "aal2") {
@@ -321,7 +272,7 @@ export function OwnerMfaManager() {
     setBusy(true);
     setError("");
     try {
-      await authRequest("factors/" + factor.id, "DELETE", undefined, session.access_token);
+      await authRequest("factors/" + factor.id, "DELETE");
       const next = await readFactors(session);
       setFactors(next);
       setMessage("Unfinished authenticator setup removed. You can now start a new setup.");
@@ -337,10 +288,9 @@ export function OwnerMfaManager() {
     setBusy(true);
     try {
       if (session) {
-        await authRequest("logout", "POST", undefined, session.access_token).catch(() => undefined);
+        await signOutWithBroker().catch(() => undefined);
       }
     } finally {
-      saveSession(null);
       setSession(null);
       setStatus(null);
       setFactors([]);

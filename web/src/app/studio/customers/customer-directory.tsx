@@ -1,14 +1,10 @@
 "use client";
 
-import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
+import { clearOwnerSession } from "@/lib/browser-session";
+import { brokerFetch, getBrokerSession, getOwnerMfaStatus, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type Session = {
-  access_token: string;
-  refresh_token: string;
-  expires_at?: number;
-  user?: { id: string; email?: string };
-};
+type Session = CbbsSession;
 
 type Customer = {
   customer_id: string;
@@ -80,70 +76,27 @@ type AppointmentHistory = {
   service_items: ServiceItem[];
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const configured = Boolean(supabaseUrl && anonKey);
+const configured = true;
 
 
-async function authRequest(path: string, body?: unknown) {
-  const response = await fetch(`${supabaseUrl}/auth/v1/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: anonKey },
-    body: JSON.stringify(body ?? {}),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.msg || data.message || data.error_description || data.error || "Authentication request failed.");
-  }
-  return data;
-}
+
 
 async function currentSession(): Promise<Session | null> {
-  const saved = readSession();
-  if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
-  if (!saved.refresh_token) {
-    saveSession(null);
-    return null;
-  }
-  try {
-    const refreshed = await authRequest("token?grant_type=refresh_token", {
-      refresh_token: saved.refresh_token,
-    });
-    const next = {
-      ...refreshed,
-      expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600),
-    } as Session;
-    saveSession(next);
-    return next;
-  } catch {
-    saveSession(null);
-    return null;
-  }
+  try { return await getBrokerSession(); } catch { return null; }
 }
 
-async function assertOwner(session: Session) {
-  const query = new URLSearchParams({
-    select: "user_id",
-    user_id: `eq.${session.user?.id || ""}`,
-    role: "eq.owner",
-  });
-  const response = await fetch(`${supabaseUrl}/rest/v1/user_roles?${query.toString()}`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}` },
-  });
-  if (!response.ok) throw new Error("Could not verify studio access. Please sign in again.");
-  const roles = await response.json().catch(() => []);
-  if (!Array.isArray(roles) || roles.length !== 1) {
-    throw new Error("This account does not have studio owner access.");
+async function assertOwner(_session: Session) {
+  const status = await getOwnerMfaStatus();
+  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
+    throw new Error("This account does not currently have verified studio owner access.");
   }
 }
 
 async function searchCustomers(session: Session, query: string): Promise<Customer[]> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_search_customers`, {
+  const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_search_customers`, {
     method: "POST",
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
+
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ p_search: query || null, p_limit: 50 }),
@@ -156,11 +109,10 @@ async function searchCustomers(session: Session, query: string): Promise<Custome
 }
 
 async function loadAppointmentHistory(session: Session, customerId: string): Promise<AppointmentHistory[]> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_appointment_history`, {
+  const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_customer_appointment_history`, {
     method: "POST",
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
+
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ p_customer_id: customerId, p_limit: 100 }),
@@ -173,11 +125,10 @@ async function loadAppointmentHistory(session: Session, customerId: string): Pro
 }
 
 async function loadCustomerAuditHistory(session: Session, customerId: string): Promise<CustomerAuditEvent[]> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_audit_history`, {
+  const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_customer_audit_history`, {
     method: "POST",
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
+
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ p_customer_id: customerId, p_limit: 50 }),
@@ -190,11 +141,10 @@ async function loadCustomerAuditHistory(session: Session, customerId: string): P
 }
 
 async function loadCustomerPossibleMatches(session: Session, customerId: string): Promise<CustomerPossibleMatch[]> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_possible_matches`, {
+  const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_customer_possible_matches`, {
     method: "POST",
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
+
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ p_customer_id: customerId, p_limit: 20 }),
@@ -207,11 +157,10 @@ async function loadCustomerPossibleMatches(session: Session, customerId: string)
 }
 
 async function loadCustomerConsentHistory(session: Session, customerId: string): Promise<CustomerConsentEvent[]> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_customer_consent_history`, {
+  const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_customer_consent_history`, {
     method: "POST",
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
+
       "Content-Type": "application/json",
     },
     body: JSON.stringify({ p_customer_id: customerId, p_limit: 50 }),
@@ -228,11 +177,10 @@ async function recordCustomerMarketingConsent(
   customerId: string,
   choice: { channel: string; decision: string; source: string; noticeVersion: string },
 ) {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_record_customer_marketing_consent`, {
+  const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_record_customer_marketing_consent`, {
     method: "POST",
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
+
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -294,11 +242,10 @@ async function updateCustomerProfile(
   session: Session, customerId: string,
   profile: { full_name: string; email: string; phone: string; status: string },
 ): Promise<CustomerProfileUpdate> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_update_customer_profile`, {
+  const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_update_customer_profile`, {
     method: "POST",
     headers: {
-      apikey: anonKey,
-      Authorization: `Bearer ${session.access_token}`,
+
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -441,7 +388,7 @@ export function CustomerDirectory() {
             setSession(saved);
           }
         } catch (reason) {
-          saveSession(null);
+          clearOwnerSession();
           if (active) setError(reason instanceof Error ? reason.message : "Studio access could not be verified.");
         }
       }
@@ -458,25 +405,15 @@ export function CustomerDirectory() {
     setError("");
     setMessage("");
     try {
-      if (!configured) throw new Error("Studio access is not configured. Contact the site administrator.");
-      const result = await authRequest("token?grant_type=password", {
-        email: email.trim(),
-        password,
-      });
-      if (!result.access_token || !result.refresh_token) {
-        throw new Error("Sign-in did not return a valid session.");
-      }
-      const next = {
-        ...result,
-        expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600),
-      } as Session;
+      
+      const next = await signInWithBroker(email.trim(), password);
       await refresh(next, "");
-      saveSession(next);
+      clearOwnerSession();
       setSession(next);
       setPassword("");
       setMessage("Studio access verified.");
     } catch (reason) {
-      saveSession(null);
+      clearOwnerSession();
       setSession(null);
       setCustomers([]);
       setError(reason instanceof Error ? reason.message : "Could not sign in.");
@@ -568,36 +505,15 @@ export function CustomerDirectory() {
   }
 
   async function signOut() {
-    setBusy(true);
-    try {
-      if (session) {
-        await fetch(`${supabaseUrl}/auth/v1/logout`, {
-          method: "POST",
-          headers: {
-            apikey: anonKey,
-            Authorization: `Bearer ${session.access_token}`,
-          },
-        });
-      }
-    } finally {
-      saveSession(null);
-      setSession(null);
-      setCustomers([]);
-      setHistory([]);
-      setAuditHistory([]);
-      setPossibleMatches([]);
-      setConsentEvents([]);
-      setPossibleMatchesBusy(false);
-      setConsentBusy(false);
-      setConsentChannel("");
-      setConsentDecision("");
-      setConsentSource("");
-      setConsentNoticeVersion("");
-      setSelected(null);
-      setBusy(false);
-      setMessage("You have signed out.");
-    }
+  setBusy(true);
+  try { await signOutWithBroker(); }
+  finally {
+    clearOwnerSession();
+    setSession(null);
+    setCustomers([]);
+    setBusy(false);
   }
+}
 
   if (!ready) return <div className="account-panel" aria-live="polite">Checking studio access…</div>;
 

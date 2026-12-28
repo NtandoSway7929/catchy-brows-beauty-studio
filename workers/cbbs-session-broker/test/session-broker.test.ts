@@ -743,4 +743,177 @@ describe("CBBS first-party session broker", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
+
+
+describe("CBBS allowlisted application API", () => {
+  it("forwards an owner RPC only after the cookie session and AAL2 owner status are verified", async () => {
+    const { response: login } = await signIn({ email: "owner@example.test" });
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/rest/v1/rpc/cbbs_owner_mfa_status")) {
+        return Response.json({
+          is_owner: true,
+          current_aal: "aal2",
+          required_aal: "aal2",
+          access_granted: true
+        });
+      }
+      if (url.includes("/rest/v1/rpc/cbbs_owner_confirm_appointment")) {
+        return Response.json({ confirmed: true });
+      }
+      throw new Error("Unexpected owner API upstream: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/owner/rpc/cbbs_owner_confirm_appointment", {
+        method: "POST",
+        headers: {
+          Cookie: "__Secure-cbbs_session=" + sid,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ p_appointment_id: "30000000-0000-4000-8000-000000000001" })
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ confirmed: true });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(String(fetchMock.mock.calls[1][0])).toContain("/rest/v1/rpc/cbbs_owner_confirm_appointment");
+  });
+
+  it("blocks owner RPC execution for AAL1 even when the account has the owner role", async () => {
+    const { response: login } = await signIn({ email: "owner-aal1@example.test" });
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("/rest/v1/rpc/cbbs_owner_mfa_status");
+      return Response.json({
+        is_owner: true,
+        current_aal: "aal1",
+        required_aal: "aal2",
+        access_granted: false
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/owner/rpc/cbbs_owner_confirm_appointment", {
+        method: "POST",
+        headers: {
+          Cookie: "__Secure-cbbs_session=" + sid,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ p_appointment_id: "30000000-0000-4000-8000-000000000001" })
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: "owner_aal2_required" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not forward an arbitrary owner RPC name to Supabase", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await worker.fetch(
+      makeRequest("/api/owner/rpc/cbbs_owner_drop_all_tables", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("routes customer reads through the customer allowlist and cookie session", async () => {
+    const { response: login } = await signIn({ email: "customer-api@example.test" });
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("/rest/v1/rpc/cbbs_customer_list_appointments");
+      return Response.json([{ appointment_id: "30000000-0000-4000-8000-000000000002" }]);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/customer/rpc/cbbs_customer_list_appointments", {
+        method: "POST",
+        headers: {
+          Cookie: "__Secure-cbbs_session=" + sid,
+          "Content-Type": "application/json"
+        },
+        body: "{}"
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual([
+      { appointment_id: "30000000-0000-4000-8000-000000000002" }
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not forward an arbitrary customer RPC name to Supabase", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await worker.fetch(
+      makeRequest("/api/customer/rpc/cbbs_customer_read_all_customers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("registers customers server-side with a fixed CBBS return URL and no browser tokens", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/auth/v1/signup");
+      const body = JSON.parse(String(init?.body)) as {
+        email: string;
+        password: string;
+        options: { emailRedirectTo: string };
+      };
+      expect(body.email).toBe("new-customer@example.test");
+      expect(body.password).toBe("synthetic-password");
+      expect(body.options.emailRedirectTo).toBe(new URL("/account", testEnv.APP_ORIGIN).toString());
+      expect(body.options.emailRedirectTo).not.toBe("https://attacker.example/steal-session");
+      return Response.json({ user: { id: "customer-signup-id" } });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/customer/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "new-customer@example.test",
+          password: "synthetic-password",
+          emailRedirectTo: "https://attacker.example/steal-session"
+        })
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(202);
+    expect(await response.json()).toEqual({ registered: true });
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
+

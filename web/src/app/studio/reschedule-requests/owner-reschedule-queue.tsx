@@ -1,14 +1,10 @@
 "use client";
 
-import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
+import { clearOwnerSession } from "@/lib/browser-session";
+import { brokerFetch, getBrokerSession, getOwnerMfaStatus, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
-type Session = {
-  access_token: string;
-  refresh_token: string;
-  expires_at?: number;
-  user?: { id: string; email?: string };
-};
+type Session = CbbsSession;
 type RescheduleRequest = {
   request_id: string;
   appointment_id: string;
@@ -25,49 +21,26 @@ type RescheduleRequest = {
   request_created_at: string;
 };
 
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
-const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const configured = Boolean(supabaseUrl && anonKey);
+const configured = true;
 
 
-async function authRequest(path: string, body?: unknown) {
-  const response = await fetch(`${supabaseUrl}/auth/v1/${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", apikey: anonKey },
-    body: JSON.stringify(body ?? {}),
-  });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.msg || data.message || data.error_description || data.error || "Authentication request failed.");
-  return data;
-}
+
 async function getCurrentSession(): Promise<Session | null> {
-  const saved = readSession();
-  if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
-  if (!saved.refresh_token) { saveSession(null); return null; }
-  try {
-    const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: saved.refresh_token });
-    const next = { ...refreshed, expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600) } as Session;
-    saveSession(next);
-    return next;
-  } catch { saveSession(null); return null; }
+  return getBrokerSession();
 }
-async function assertOwner(session: Session) {
-  const response = await fetch(`${supabaseUrl}/rest/v1/user_roles?select=user_id&user_id=eq.${encodeURIComponent(session.user?.id || "")}&role=eq.owner`, {
-    headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}` },
-  });
-  if (!response.ok) throw new Error("Could not verify studio access. Please sign in again.");
-  const roles = await response.json().catch(() => []);
-  if (!Array.isArray(roles) || roles.length !== 1) throw new Error("This account does not have studio owner access.");
+async function assertOwner(_session: Session) {
+  const status = await getOwnerMfaStatus();
+  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
+    throw new Error("This account does not currently have verified studio owner access.");
+  }
 }
-async function loadQueue(session: Session): Promise<RescheduleRequest[]> {
-  const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_list_appointment_reschedule_requests`, {
+async function loadQueue(_session: Session): Promise<RescheduleRequest[]> {
+  const response = await brokerFetch("/api/owner/rpc/cbbs_owner_list_appointment_reschedule_requests", {
     method: "POST",
-    headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
     body: "{}",
   });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.message || data.details || "Could not load reschedule requests.");
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error("Could not load reschedule requests.");
   return Array.isArray(data) ? data as RescheduleRequest[] : [];
 }
 function formatDate(value: string | null) {
@@ -104,7 +77,7 @@ export function OwnerRescheduleQueue() {
           await refresh(saved);
           if (active) setSession(saved);
         } catch (e) {
-          saveSession(null);
+          clearOwnerSession();
           if (active) setError(e instanceof Error ? e.message : "Studio access could not be verified.");
         }
       }
@@ -117,16 +90,14 @@ export function OwnerRescheduleQueue() {
     event.preventDefault();
     setBusy(true); setError(""); setMessage("");
     try {
-      if (!configured) throw new Error("Studio access is not configured. Contact the site administrator.");
-      const result = await authRequest("token?grant_type=password", { email: email.trim(), password });
-      if (!result.access_token || !result.refresh_token) throw new Error("Sign-in did not return a valid session.");
-      const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
+      
+      const next = await signInWithBroker(email.trim(), password);
       await assertOwner(next);
-      saveSession(next); setSession(next); setPassword("");
+      clearOwnerSession(); setSession(next); setPassword("");
       await refresh(next);
       setMessage("Studio access verified.");
     } catch (e) {
-      saveSession(null); setSession(null);
+      clearOwnerSession(); setSession(null);
       setError(e instanceof Error ? e.message : "Could not sign in.");
     } finally { setBusy(false); }
   }
@@ -135,9 +106,9 @@ export function OwnerRescheduleQueue() {
     if (!session) return;
     setReviewing(item.request_id); setError(""); setMessage("");
     try {
-      const response = await fetch(`${supabaseUrl}/rest/v1/rpc/cbbs_owner_review_appointment_reschedule`, {
+      const response = await brokerFetch(`/api/owner/rpc/cbbs_owner_review_appointment_reschedule`, {
         method: "POST",
-        headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           p_request_id: item.request_id,
           p_decision: decision,
@@ -155,16 +126,17 @@ export function OwnerRescheduleQueue() {
   }
 
   async function signOut() {
-    setBusy(true);
-    try {
-      if (session) await fetch(`${supabaseUrl}/auth/v1/logout`, {
-        method: "POST",
-        headers: { apikey: anonKey, Authorization: `Bearer ${session.access_token}` },
-      });
-    } finally {
-      saveSession(null); setSession(null); setRequests([]); setBusy(false); setMessage("You have signed out.");
-    }
+  setBusy(true);
+  try {
+    await signOutWithBroker();
+  } finally {
+    clearOwnerSession();
+    setSession(null);
+    setRequests([]);
+    setBusy(false);
+    setMessage("You have signed out.");
   }
+}
 
   if (!ready) return <div className="account-panel" aria-live="polite">Checking studio access…</div>;
 
