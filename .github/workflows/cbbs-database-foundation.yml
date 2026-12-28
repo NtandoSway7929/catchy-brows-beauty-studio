@@ -113,6 +113,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_notification_inbox_tests.sql
       - name: Verify owner operational dashboard aggregate and access boundaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_operational_dashboard_tests.sql
+      - name: Verify owner confirmed appointment agenda and privacy boundaries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_confirmed_appointment_agenda_tests.sql
       - name: Verify public appointment request intake and idempotency
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_public_appointment_intake_tests.sql
       - name: Verify owner-only appointment reschedule review queue

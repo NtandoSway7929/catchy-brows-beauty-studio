@@ -14,6 +14,7 @@ export default function StudioWorkspacePage() {
         intro="A single view of the work that needs attention across appointments, rescheduling, customers and operational alerts. Each workflow stays in its dedicated workspace."
       />
       <div className="inline-links">
+        <Link className="outline-button" href="/studio/schedule">Upcoming schedule</Link>
         <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
         <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
         <Link className="outline-button" href="/studio/customers">Customer directory</Link>
