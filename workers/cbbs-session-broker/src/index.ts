@@ -207,7 +207,7 @@ async function passwordSignIn(
   if (request.headers.get("Sec-Fetch-Site") === "cross-site") {
     return jsonResponse({ error: "origin_not_allowed" }, 403);
   }
-  if (!request.headers.get("Content-Type")?.toLowerCase().startsWith("application/json")) {
+  if (request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
     return jsonResponse({ error: "json_required" }, 415);
   }
 
@@ -233,7 +233,8 @@ async function passwordSignIn(
         Accept: "application/json"
       },
       body: JSON.stringify({ email, password }),
-      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "error"
     });
   } catch {
     return jsonResponse({ error: "authentication_unavailable" }, 503);
@@ -310,7 +311,8 @@ async function readBrowserSession(
           Accept: "application/json"
         },
         body: JSON.stringify({ refresh_token: session.refreshToken }),
-        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "error"
       });
     } catch {
       await vault.releaseRefresh();
@@ -386,7 +388,8 @@ async function signOut(
             apikey: env.SUPABASE_ANON_KEY,
             Authorization: "Bearer " + session.accessToken
           },
-          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS)
+          signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "error"
         });
       } catch {
         // The local session is already destroyed; provider logout is best-effort.

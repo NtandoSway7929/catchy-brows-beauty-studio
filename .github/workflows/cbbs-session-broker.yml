@@ -34,6 +34,6 @@ jobs:
           cache: npm
           cache-dependency-path: workers/cbbs-session-broker/package.json
       - name: Install pinned project dependencies
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
       - name: Build, type-check and test in the local Workers runtime
         run: npm run check
