@@ -15,7 +15,8 @@ export default defineConfig({
       SESSION_ENCRYPTION_KEY: bindings.secret()
     },
     exports: {
-      SessionVault: cfExports.durableObject({ storage: "sqlite" })
+      SessionVault: cfExports.durableObject({ storage: "sqlite" }),
+      RateGate: cfExports.durableObject({ storage: "sqlite" })
     }
   }
 });
