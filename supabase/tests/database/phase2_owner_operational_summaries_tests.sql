@@ -127,10 +127,12 @@ begin
   where notification_id = v_summary_notification_id;
 
   if v_row.title <> 'Daily studio summary'
-     or v_row.summary not like '%Received: 1 appointments%'
-     or v_row.summary not like '%1 new customer records%'
+     or v_row.summary not like ('%Received: ' || (v_appointments_before + 1)::text || ' appointments%')
+     or v_row.summary not like ('%' || (v_customers_before + 1)::text || ' new customer records%')
+     or v_row.summary not like ('%' || (v_training_before + 1)::text || ' training enrolments%')
+     or v_row.summary not like ('%' || (v_events_before + 1)::text || ' event enquiries%')
      or v_row.summary like '%Private Summary Customer%' then
-    raise exception 'Owner summary inbox projection was missing or leaked private customer data';
+    raise exception 'Owner summary inbox projection was missing, miscounted or leaked private customer data: %', v_row.summary;
   end if;
 
   begin
