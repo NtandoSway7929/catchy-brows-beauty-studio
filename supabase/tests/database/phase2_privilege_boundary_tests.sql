@@ -54,7 +54,9 @@ declare
     'public.cbbs_owner_confirm_event_booking(uuid,timestamp with time zone,timestamp with time zone)',
     'public.cbbs_owner_set_event_enquiry_status(uuid,text,text)',
     'public.cbbs_owner_mark_notification_read(uuid)',
-    'public.cbbs_owner_mark_all_notifications_read()'
+    'public.cbbs_owner_mark_all_notifications_read()',
+    'public.cbbs_owner_notification_backlog(integer)',
+    'public.cbbs_owner_expire_notification_backlog(uuid[],text)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
