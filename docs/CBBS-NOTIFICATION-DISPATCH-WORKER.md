@@ -1,0 +1,36 @@
+# CBBS notification dispatch worker
+
+**Status:** Dispatch orchestration and automated tests are in draft PR #25. The endpoint is not deployed and message delivery is deliberately disabled.
+
+## Processing contract
+
+The worker is designed to use the existing service-role-only database RPCs in this order:
+
+1. Claim a bounded batch through `cbbs_claim_notification_batch(integer,integer)`.
+2. Call `cbbs_authorize_notification_send(uuid,uuid)` for each lease.
+3. Stop when the authorisation RPC does not return `authorized = true`.
+4. Pass the authorised message to the configured transport adapter.
+5. Acknowledge the provider result through `cbbs_complete_notification_attempt(...)`.
+
+This order is important. The claim RPC deliberately withholds direct-marketing recipient details and message payloads. The final authorisation RPC checks the current lease and, for marketing, current customer status, channel-specific consent and the stored destination. The worker does not hand a message to a provider unless that RPC succeeds.
+
+The current batch limit is 10 with a 120-second lease. Provider failures use bounded exponential retry delays beginning at 60 seconds and capped at six hours. The notification UUID is passed as the provider idempotency key. This is an at-least-once queue: a provider may accept a message while the database acknowledgement fails, so the future provider adapter must use idempotency where supported and operators must monitor unacknowledged handoffs.
+
+## Security boundary
+
+- The endpoint accepts POST only and requires a dedicated bearer secret named `CBBS_NOTIFICATION_WORKER_SECRET`, with at least 32 characters.
+- The secret must be stored only as a Supabase Edge Function secret and by the trusted scheduler/invoker. It must never be placed in browser code or the public repository.
+- Supabase JWT gateway verification is disabled for this function because it uses its own bearer-secret check in the handler. Do not remove that check.
+- Database calls use the function's server-side Supabase admin client. The service-role key is never returned to a caller or included in logs.
+- The response contains counters only. It excludes recipient details, message bodies, secrets and raw provider errors.
+- Direct-marketing recipient and payload fields are taken only from the final authorisation RPC, never from the claim response.
+
+## Why delivery remains disabled
+
+No email or WhatsApp provider has been selected, configured or tested for CBBS. The production entry point therefore supplies a disabled transport adapter. The handler returns `503 delivery_provider_not_configured` before it calls the claim RPC. This means it does not lease messages, increment attempt counters, create retries or invoke a provider.
+
+A later provider integration must implement and test a real adapter for the channels it will handle, provider idempotency, bounded timeouts, error classification, secret storage and delivery receipt handling. Do not set a readiness flag without shipping that adapter. Customer-facing marketing consent capture, approved privacy notice wording and operational scheduling are separate gates; this worker does not resolve them.
+
+## Operational boundary
+
+No cron schedule, provider account, provider credentials, live function, production database object or customer notification was created or changed by this implementation. There is no claim that CBBS can currently send email or WhatsApp messages, and no POPIA-compliance determination is made.
