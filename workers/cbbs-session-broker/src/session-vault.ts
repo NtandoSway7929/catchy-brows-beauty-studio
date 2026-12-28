@@ -6,6 +6,7 @@ const ABSOLUTE_TIMEOUT_MS = 12 * 60 * 60 * 1000;
 const REFRESH_LEASE_MS = 15 * 1000;
 
 interface SessionRow {
+  [key: string]: string | number;
   nonce: string;
   ciphertext: string;
   last_seen_at: number;
@@ -24,6 +25,12 @@ function decodeBase64Url(value: string): Uint8Array {
   const padded = normalised + "=".repeat((4 - (normalised.length % 4)) % 4);
   const binary = atob(padded);
   return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+}
+
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
 }
 
 export class SessionVault extends DurableObject<BrokerEnv> {
@@ -146,7 +153,7 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     if (raw.byteLength !== 32) {
       throw new Error("Session encryption key must decode to exactly 32 bytes.");
     }
-    return crypto.subtle.importKey("raw", raw, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+    return crypto.subtle.importKey("raw", toArrayBuffer(raw), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
   }
 
   private associatedData(): Uint8Array {
@@ -158,9 +165,13 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     const key = await this.cryptoKey();
     const plaintext = new TextEncoder().encode(JSON.stringify(session));
     const ciphertext = await crypto.subtle.encrypt(
-      { name: "AES-GCM", iv: nonce, additionalData: this.associatedData() },
+      {
+        name: "AES-GCM",
+        iv: toArrayBuffer(nonce),
+        additionalData: toArrayBuffer(this.associatedData())
+      },
       key,
-      plaintext
+      toArrayBuffer(plaintext)
     );
     return {
       nonce: encodeBase64Url(nonce),
@@ -173,11 +184,11 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     const plaintext = await crypto.subtle.decrypt(
       {
         name: "AES-GCM",
-        iv: decodeBase64Url(nonceValue),
-        additionalData: this.associatedData()
+        iv: toArrayBuffer(decodeBase64Url(nonceValue)),
+        additionalData: toArrayBuffer(this.associatedData())
       },
       key,
-      decodeBase64Url(ciphertextValue)
+      toArrayBuffer(decodeBase64Url(ciphertextValue))
     );
     const parsed = JSON.parse(new TextDecoder().decode(plaintext)) as Partial<ProviderSession>;
     if (

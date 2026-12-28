@@ -13,15 +13,15 @@ type SessionVaultStub = Pick<
   "createSession" | "readSession" | "finishRefresh" | "releaseRefresh" | "deleteSession"
 >;
 
-export interface BrokerExecutionContext extends ExecutionContext {
-  exports: {
+export type BrokerExecutionContext = Omit<ExecutionContext, "exports"> & {
+  exports: ExecutionContext["exports"] & {
     SessionVault: {
       jurisdiction(region: "eu"): {
         getByName(name: string): SessionVaultStub;
       };
     };
   };
-}
+};
 
 interface SupabaseAuthResponse {
   access_token?: unknown;
