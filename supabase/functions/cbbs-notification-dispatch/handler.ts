@@ -223,6 +223,7 @@ export function createHandler(dependencies: DispatcherDependencies) {
       unauthorized: 0,
       malformed: 0,
       preflightErrors: 0,
+      templateErrors: 0,
       completionErrors: 0,
       providerAcceptedUnacknowledged: 0,
     };
