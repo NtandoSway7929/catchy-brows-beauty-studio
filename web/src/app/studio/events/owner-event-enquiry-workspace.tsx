@@ -445,6 +445,7 @@ export function OwnerEventEnquiryWorkspace() {
                     <label className="field-label">Internal note
                       <textarea
                         rows={2}
+                        maxLength={2000}
                         value={notes[item.enquiry_id] ?? item.owner_response ?? ""}
                         onChange={event => setNotes(current => ({ ...current, [item.enquiry_id]: event.target.value }))}
                         placeholder="Private note for the studio team"
@@ -475,6 +476,7 @@ export function OwnerEventEnquiryWorkspace() {
                         <label className="field-label">Reason
                           <textarea
                             rows={3}
+                            maxLength={2000}
                             value={notes[item.enquiry_id] ?? item.owner_response ?? ""}
                             onChange={event => setNotes(current => ({ ...current, [item.enquiry_id]: event.target.value }))}
                             placeholder="Why can the studio not support this event enquiry?"
