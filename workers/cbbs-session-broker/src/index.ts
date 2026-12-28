@@ -274,19 +274,87 @@ async function passwordSignIn(
   );
 }
 
-async function readBrowserSession(
+interface LoadedSession {
+  session: ProviderSession;
+  vault: SessionVaultStub;
+}
+
+type SessionLoadResult = { ok: true; value: LoadedSession } | { ok: false; response: Response };
+
+type ProviderResult =
+  | { ok: true; data: unknown; status: number }
+  | { ok: false; status: number };
+
+interface OwnerMfaStatus {
+  is_owner: boolean;
+  current_aal: string;
+  required_aal: string;
+  access_granted: boolean;
+}
+
+const FACTOR_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const CHALLENGE_ID_PATTERN = FACTOR_ID_PATTERN;
+
+function validFactorId(value: string): boolean {
+  return FACTOR_ID_PATTERN.test(value);
+}
+
+function providerError(status: number, operation: string): Response {
+  if (status === 401) return jsonResponse({ error: "not_authenticated" }, 401);
+  if (status === 403) return jsonResponse({ error: "operation_not_allowed" }, 403);
+  if (status === 404) return jsonResponse({ error: "factor_not_found" }, 404);
+  if (status === 409) return jsonResponse({ error: "factor_conflict" }, 409);
+  if (status === 422 || status === 400) return jsonResponse({ error: "invalid_mfa_request" }, 400);
+  if (status === 429) return jsonResponse({ error: operation + "_temporarily_limited" }, 429);
+  return jsonResponse({ error: operation + "_unavailable" }, 502);
+}
+
+async function callSupabase(
+  env: BrokerEnv,
+  session: ProviderSession,
+  path: string,
+  method: "GET" | "POST" | "DELETE",
+  body?: unknown
+): Promise<ProviderResult> {
+  try {
+    const response = await fetch(supabaseEndpoint(env, path), {
+      method,
+      headers: {
+        apikey: env.SUPABASE_ANON_KEY,
+        Authorization: "Bearer " + session.accessToken,
+        Accept: "application/json",
+        ...(body !== undefined ? { "Content-Type": "application/json" } : {})
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+      redirect: "error"
+    });
+    if (!response.ok) return { ok: false, status: response.status };
+    if (response.status === 204) return { ok: true, data: null, status: response.status };
+    const data = await response.json().catch(() => null);
+    return { ok: true, data, status: response.status };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+
+async function loadAuthenticatedSession(
   request: Request,
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
-  resolveVault: SessionVaultResolver
-): Promise<Response> {
-  if (!isSafeReadRequest(request, env)) {
-    return jsonResponse({ error: "origin_not_allowed" }, 403);
+  resolveVault: SessionVaultResolver,
+  access: "read" | "write"
+): Promise<SessionLoadResult> {
+  const allowed = access === "write"
+    ? hasExactOrigin(request, env) && request.headers.get("Sec-Fetch-Site") !== "cross-site"
+    : isSafeReadRequest(request, env);
+  if (!allowed) {
+    return { ok: false, response: jsonResponse({ error: "origin_not_allowed" }, 403) };
   }
 
   const sid = decodeCookie(request);
   if (!sid) {
-    return jsonResponse({ error: "not_authenticated" }, 401);
+    return { ok: false, response: jsonResponse({ error: "not_authenticated" }, 401) };
   }
 
   const vault = resolveVault(ctx, await hashSessionId(sid));
@@ -294,18 +362,24 @@ async function readBrowserSession(
   try {
     lookup = await vault.readSession(Date.now());
   } catch {
-    return jsonResponse({ error: "session_unavailable" }, 503);
+    return { ok: false, response: jsonResponse({ error: "session_unavailable" }, 503) };
   }
 
   if (lookup.status === "missing") {
-    return jsonResponse(
-      { error: "not_authenticated" },
-      401,
-      { "Set-Cookie": clearSessionCookie() }
-    );
+    return {
+      ok: false,
+      response: jsonResponse(
+        { error: "not_authenticated" },
+        401,
+        { "Set-Cookie": clearSessionCookie() }
+      )
+    };
   }
   if (lookup.status === "refreshing") {
-    return jsonResponse({ error: "session_refreshing" }, 503, { "Retry-After": "1" });
+    return {
+      ok: false,
+      response: jsonResponse({ error: "session_refreshing" }, 503, { "Retry-After": "1" })
+    };
   }
 
   let session = lookup.session;
@@ -321,24 +395,27 @@ async function readBrowserSession(
         },
         body: JSON.stringify({ refresh_token: session.refreshToken }),
         signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      redirect: "error"
+        redirect: "error"
       });
     } catch {
       await vault.releaseRefresh();
-      return jsonResponse({ error: "session_refresh_unavailable" }, 503);
+      return { ok: false, response: jsonResponse({ error: "session_refresh_unavailable" }, 503) };
     }
 
     if (!upstream.ok) {
       if (upstream.status >= 500 || upstream.status === 429) {
         await vault.releaseRefresh();
-        return jsonResponse({ error: "session_refresh_unavailable" }, 503);
+        return { ok: false, response: jsonResponse({ error: "session_refresh_unavailable" }, 503) };
       }
       await vault.deleteSession();
-      return jsonResponse(
-        { error: "not_authenticated" },
-        401,
-        { "Set-Cookie": clearSessionCookie() }
-      );
+      return {
+        ok: false,
+        response: jsonResponse(
+          { error: "not_authenticated" },
+          401,
+          { "Set-Cookie": clearSessionCookie() }
+        )
+      };
     }
 
     const providerData = await upstream.json().catch(() => null) as SupabaseAuthResponse | null;
@@ -347,30 +424,362 @@ async function readBrowserSession(
       : null;
     if (!refreshed) {
       await vault.deleteSession();
-      return jsonResponse(
-        { error: "not_authenticated" },
-        401,
-        { "Set-Cookie": clearSessionCookie() }
-      );
+      return {
+        ok: false,
+        response: jsonResponse(
+          { error: "not_authenticated" },
+          401,
+          { "Set-Cookie": clearSessionCookie() }
+        )
+      };
     }
 
     try {
       const saved = await vault.finishRefresh(refreshed, Date.now());
       if (!saved) {
-        return jsonResponse(
-          { error: "not_authenticated" },
-          401,
-          { "Set-Cookie": clearSessionCookie() }
-        );
+        return {
+          ok: false,
+          response: jsonResponse(
+            { error: "not_authenticated" },
+            401,
+            { "Set-Cookie": clearSessionCookie() }
+          )
+        };
       }
       session = refreshed;
     } catch {
       await vault.releaseRefresh();
-      return jsonResponse({ error: "session_refresh_unavailable" }, 503);
+      return { ok: false, response: jsonResponse({ error: "session_refresh_unavailable" }, 503) };
     }
   }
 
-  return jsonResponse({ user: session.user });
+  return { ok: true, value: { session, vault } };
+}
+
+async function readOwnerMfaStatus(
+  env: BrokerEnv,
+  session: ProviderSession
+): Promise<OwnerMfaStatus | null> {
+  const result = await callSupabase(
+    env,
+    session,
+    "/rest/v1/rpc/cbbs_owner_mfa_status",
+    "POST",
+    {}
+  );
+  if (!result.ok || !result.data || typeof result.data !== "object") return null;
+  const value = result.data as Record<string, unknown>;
+  if (
+    typeof value.is_owner !== "boolean" ||
+    typeof value.current_aal !== "string" ||
+    typeof value.required_aal !== "string" ||
+    typeof value.access_granted !== "boolean"
+  ) return null;
+  return {
+    is_owner: value.is_owner,
+    current_aal: value.current_aal,
+    required_aal: value.required_aal,
+    access_granted: value.access_granted
+  };
+}
+
+interface SafeFactor {
+  id: string;
+  factor_type: "totp" | "phone";
+  status: "verified" | "unverified";
+  friendly_name?: string;
+}
+
+function safeFactors(value: unknown): SafeFactor[] {
+  if (!value || typeof value !== "object") return [];
+  const source = value as Record<string, unknown>;
+  const all = Array.isArray(source.all)
+    ? source.all
+    : [
+      ...(Array.isArray(source.totp) ? source.totp : []),
+      ...(Array.isArray(source.phone) ? source.phone : [])
+    ];
+  const result: SafeFactor[] = [];
+  const seen = new Set<string>();
+  for (const item of all) {
+    if (!item || typeof item !== "object") continue;
+    const factor = item as Record<string, unknown>;
+    if (
+      typeof factor.id !== "string" ||
+      !validFactorId(factor.id) ||
+      (factor.factor_type !== "totp" && factor.factor_type !== "phone") ||
+      (factor.status !== "verified" && factor.status !== "unverified") ||
+      seen.has(factor.id)
+    ) continue;
+    seen.add(factor.id);
+    result.push({
+      id: factor.id,
+      factor_type: factor.factor_type,
+      status: factor.status,
+      ...(typeof factor.friendly_name === "string" && factor.friendly_name.length <= 120
+        ? { friendly_name: factor.friendly_name }
+        : {})
+    });
+  }
+  return result;
+}
+
+async function listMfaFactors(env: BrokerEnv, session: ProviderSession): Promise<SafeFactor[] | Response> {
+  const result = await callSupabase(env, session, "/auth/v1/factors", "GET");
+  if (!result.ok) return providerError(result.status, "factor_list");
+  if (!result.data || typeof result.data !== "object") {
+    return jsonResponse({ error: "factor_list_unavailable" }, 502);
+  }
+  return safeFactors(result.data);
+}
+
+async function readBrowserSession(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver
+): Promise<Response> {
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "read");
+  if (!loaded.ok) return loaded.response;
+  return jsonResponse({ user: loaded.value.session.user });
+}
+
+async function readMfaStatus(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver
+): Promise<Response> {
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "read");
+  if (!loaded.ok) return loaded.response;
+
+  const status = await readOwnerMfaStatus(env, loaded.value.session);
+  if (!status) return jsonResponse({ error: "owner_status_unavailable" }, 503);
+  return jsonResponse(status);
+}
+
+async function readMfaFactors(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver
+): Promise<Response> {
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "read");
+  if (!loaded.ok) return loaded.response;
+
+  const factors = await listMfaFactors(env, loaded.value.session);
+  return factors instanceof Response ? factors : jsonResponse({ all: factors });
+}
+
+function requireJson(request: Request): Response | null {
+  return request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() === "application/json"
+    ? null
+    : jsonResponse({ error: "json_required" }, 415);
+}
+
+async function enrolTotpFactor(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver
+): Promise<Response> {
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
+  if (!loaded.ok) return loaded.response;
+  const contentTypeError = requireJson(request);
+  if (contentTypeError) return contentTypeError;
+
+  const body = await readJsonLimited(request);
+  if (!body || (body.factor_type !== undefined && body.factor_type !== "totp")) {
+    return jsonResponse({ error: "totp_only" }, 400);
+  }
+  const friendlyName = typeof body.friendly_name === "string" ? body.friendly_name.trim() : "CBBS studio owner";
+  if (!friendlyName || friendlyName.length > 80) return jsonResponse({ error: "invalid_friendly_name" }, 400);
+  if (body.issuer !== undefined && body.issuer !== "Catchy Brows Beauty Studio") {
+    return jsonResponse({ error: "invalid_issuer" }, 400);
+  }
+
+  const result = await callSupabase(env, loaded.value.session, "/auth/v1/factors", "POST", {
+    factor_type: "totp",
+    friendly_name: friendlyName,
+    issuer: "Catchy Brows Beauty Studio"
+  });
+  if (!result.ok) return providerError(result.status, "factor_enrolment");
+  if (!result.data || typeof result.data !== "object") {
+    return jsonResponse({ error: "factor_enrolment_unavailable" }, 502);
+  }
+
+  const factor = result.data as Record<string, unknown>;
+  const totp = factor.totp && typeof factor.totp === "object"
+    ? factor.totp as Record<string, unknown>
+    : null;
+  if (
+    typeof factor.id !== "string" ||
+    !validFactorId(factor.id) ||
+    !totp ||
+    typeof totp.qr_code !== "string" ||
+    typeof totp.secret !== "string" ||
+    typeof totp.uri !== "string"
+  ) return jsonResponse({ error: "factor_enrolment_unavailable" }, 502);
+
+  // The TOTP seed is returned only to the signed-in user over this no-store,
+  // same-origin response. It is never written to the Durable Object or logs.
+  return jsonResponse({
+    id: factor.id,
+    type: "totp",
+    friendly_name: typeof factor.friendly_name === "string" ? factor.friendly_name : friendlyName,
+    totp: { qr_code: totp.qr_code, secret: totp.secret, uri: totp.uri }
+  });
+}
+
+async function createMfaChallenge(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  factorId: string
+): Promise<Response> {
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
+  if (!loaded.ok) return loaded.response;
+  if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
+  const contentTypeError = requireJson(request);
+  if (contentTypeError) return contentTypeError;
+  const body = await readJsonLimited(request);
+  if (!body || Object.keys(body).length !== 0) return jsonResponse({ error: "invalid_request" }, 400);
+
+  const result = await callSupabase(
+    env,
+    loaded.value.session,
+    "/auth/v1/factors/" + factorId + "/challenge",
+    "POST",
+    {}
+  );
+  if (!result.ok) return providerError(result.status, "mfa_challenge");
+  const challenge = result.data && typeof result.data === "object"
+    ? result.data as Record<string, unknown>
+    : null;
+  if (!challenge || typeof challenge.id !== "string" || !CHALLENGE_ID_PATTERN.test(challenge.id)) {
+    return jsonResponse({ error: "mfa_challenge_unavailable" }, 502);
+  }
+  return jsonResponse({ id: challenge.id });
+}
+
+async function verifyMfaChallenge(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  factorId: string
+): Promise<Response> {
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
+  if (!loaded.ok) return loaded.response;
+  if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
+  const contentTypeError = requireJson(request);
+  if (contentTypeError) return contentTypeError;
+  const body = await readJsonLimited(request);
+  if (
+    !body ||
+    typeof body.challenge_id !== "string" ||
+    !CHALLENGE_ID_PATTERN.test(body.challenge_id) ||
+    typeof body.code !== "string" ||
+    !/^\d{6}$/.test(body.code)
+  ) return jsonResponse({ error: "invalid_mfa_code" }, 400);
+
+  const result = await callSupabase(
+    env,
+    loaded.value.session,
+    "/auth/v1/factors/" + factorId + "/verify",
+    "POST",
+    { challenge_id: body.challenge_id, code: body.code }
+  );
+  if (!result.ok) return providerError(result.status, "mfa_verification");
+  if (!result.data || typeof result.data !== "object") {
+    return jsonResponse({ error: "mfa_verification_unavailable" }, 502);
+  }
+
+  const upgraded = sessionFromProvider(
+    result.data as SupabaseAuthResponse,
+    Date.now(),
+    loaded.value.session.user
+  );
+  if (!upgraded) return jsonResponse({ error: "mfa_session_unavailable" }, 502);
+
+  // Verification returns a newly elevated session. Replace the encrypted
+  // server-side token pair before checking the database's authoritative status.
+  try {
+    const persisted = await loaded.value.vault.finishRefresh(upgraded, Date.now());
+    if (!persisted) return jsonResponse({ error: "mfa_session_unavailable" }, 503);
+  } catch {
+    return jsonResponse({ error: "mfa_session_unavailable" }, 503);
+  }
+
+  const status = await readOwnerMfaStatus(env, upgraded);
+  if (!status) return jsonResponse({ error: "owner_status_unavailable" }, 503);
+  if (status.current_aal !== "aal2") {
+    return jsonResponse({ error: "assurance_level_not_upgraded" }, 409);
+  }
+  return jsonResponse({ user: upgraded.user, status });
+}
+
+async function removePendingTotpFactor(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  factorId: string
+): Promise<Response> {
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
+  if (!loaded.ok) return loaded.response;
+  if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
+
+  const factors = await listMfaFactors(env, loaded.value.session);
+  if (factors instanceof Response) return factors;
+  const factor = factors.find((item) => item.id === factorId);
+  if (!factor) return jsonResponse({ error: "factor_not_found" }, 404);
+  if (factor.factor_type !== "totp" || factor.status !== "unverified") {
+    return jsonResponse({ error: "only_pending_totp_factors_can_be_removed" }, 409);
+  }
+
+  const result = await callSupabase(
+    env,
+    loaded.value.session,
+    "/auth/v1/factors/" + factorId,
+    "DELETE"
+  );
+  if (!result.ok) return providerError(result.status, "factor_removal");
+  return emptyResponse(204);
+}
+
+async function mfaRequest(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  path: string
+): Promise<Response> {
+  if (path === "/api/session/mfa/status" && request.method === "GET") {
+    return readMfaStatus(request, env, ctx, resolveVault);
+  }
+  if (path === "/api/session/mfa/factors" && request.method === "GET") {
+    return readMfaFactors(request, env, ctx, resolveVault);
+  }
+  if (path === "/api/session/mfa/factors" && request.method === "POST") {
+    return enrolTotpFactor(request, env, ctx, resolveVault);
+  }
+
+  const factorRoute = path.match(/^\/api\/session\/mfa\/factors\/([^/]+)\/(challenge|verify)$/);
+  if (factorRoute && request.method === "POST") {
+    const [, factorId, action] = factorRoute;
+    return action === "challenge"
+      ? createMfaChallenge(request, env, ctx, resolveVault, factorId)
+      : verifyMfaChallenge(request, env, ctx, resolveVault, factorId);
+  }
+
+  const removeRoute = path.match(/^\/api\/session\/mfa\/factors\/([^/]+)$/);
+  if (removeRoute && request.method === "DELETE") {
+    return removePendingTotpFactor(request, env, ctx, resolveVault, removeRoute[1]);
+  }
+
+  return jsonResponse({ error: "not_found" }, 404);
 }
 
 async function signOut(
@@ -399,8 +808,8 @@ async function signOut(
             Authorization: "Bearer " + session.accessToken
           },
           signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
-      redirect: "error"
-        });
+        redirect: "error"
+      });
       } catch {
         // The local session is already destroyed; provider logout is best-effort.
       }
@@ -420,7 +829,7 @@ export function createSessionBroker(
       executionContext: ExecutionContext
     ): Promise<Response> {
       const url = new URL(request.url);
-      if (url.pathname !== "/api/session") {
+      if (!url.pathname.startsWith("/api/session")) {
         return jsonResponse({ error: "not_found" }, 404);
       }
       if (!isConfigured(env)) {
@@ -428,10 +837,16 @@ export function createSessionBroker(
       }
 
       const ctx = executionContext as BrokerExecutionContext;
-      if (request.method === "POST") return passwordSignIn(request, env, ctx, resolveVault);
-      if (request.method === "GET") return readBrowserSession(request, env, ctx, resolveVault);
-      if (request.method === "DELETE") return signOut(request, env, ctx, resolveVault);
-      return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET, POST, DELETE" });
+      if (url.pathname === "/api/session") {
+        if (request.method === "POST") return passwordSignIn(request, env, ctx, resolveVault);
+        if (request.method === "GET") return readBrowserSession(request, env, ctx, resolveVault);
+        if (request.method === "DELETE") return signOut(request, env, ctx, resolveVault);
+        return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET, POST, DELETE" });
+      }
+      if (url.pathname.startsWith("/api/session/mfa/")) {
+        return mfaRequest(request, env, ctx, resolveVault, url.pathname);
+      }
+      return jsonResponse({ error: "not_found" }, 404);
     }
   };
 }

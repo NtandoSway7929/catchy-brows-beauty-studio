@@ -61,8 +61,8 @@ The cookie is host-only (no \`Domain\` attribute), \`Secure\`, \`HttpOnly\`, \`S
 
 ## Known limitations
 
-- There is no platform rate-limit binding or request budget enforcement yet. Do not attach a public route until this is implemented and verified.
-- MFA factor enrolment/challenge/verification and owner status checks are not routed through this Worker yet.
+- There is no Worker-side platform rate-limit binding or request budget enforcement yet. Supabase's own challenge/verify rate limits are not a substitute for an explicit broker abuse-control design. Do not attach a public route until Worker-side rate limiting and sign-in abuse controls are implemented and verified.
+- The Worker has allowlisted TOTP enrolment, factor listing, challenge, verification, pending-factor removal and owner-status routes, but the GitHub Pages frontend still calls Supabase directly. Do not claim that the browser migration is complete.
 - Existing frontend components still call Supabase directly. Do not change their auth/session behavior until the remaining data routes and the complete browser integration are designed and tested.
 - Session refresh uses a short SQLite lease to avoid parallel refresh-token reuse. A failed provider 5xx/network operation is retried after the lease is released; invalid/revoked refresh credentials clear the local session.
 - Logout always destroys the local server-side session first; upstream provider logout is best-effort.

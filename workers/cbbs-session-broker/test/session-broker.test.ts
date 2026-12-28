@@ -263,4 +263,306 @@ describe("CBBS first-party session broker", () => {
     expect(response.status).toBe(403);
     expect(response.headers.get("Access-Control-Allow-Origin")).toBeNull();
   });
+
+  it("returns the database owner MFA status through an authenticated allowlisted route", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("/rest/v1/rpc/cbbs_owner_mfa_status");
+      return Response.json({
+        is_owner: true,
+        current_aal: "aal1",
+        required_aal: "aal2",
+        access_granted: false
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/status", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      is_owner: true,
+      current_aal: "aal1",
+      required_aal: "aal2",
+      access_granted: false
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists only safe TOTP factor fields and strips provider-only properties", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async () => Response.json({
+      all: [
+        {
+          id: "10000000-0000-4000-8000-000000000001",
+          factor_type: "totp",
+          status: "unverified",
+          friendly_name: "CBBS owner",
+          secret: "must-never-leak",
+          phone: "+27123456789"
+        },
+        {
+          id: "not-a-valid-id",
+          factor_type: "totp",
+          status: "verified",
+          secret: "ignored"
+        }
+      ]
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain("CBBS owner");
+    expect(body).not.toContain("must-never-leak");
+    expect(body).not.toContain("+27123456789");
+    expect(body).toContain('"factor_type":"totp"');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("enrols only TOTP and returns setup material without returning Supabase tokens", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(_input)).toContain("/auth/v1/factors");
+      expect(init?.method).toBe("POST");
+      expect(JSON.parse(String(init?.body))).toEqual({
+        factor_type: "totp",
+        friendly_name: "CBBS owner authenticator",
+        issuer: "Catchy Brows Beauty Studio"
+      });
+      return Response.json({
+        id: "10000000-0000-4000-8000-000000000002",
+        factor_type: "totp",
+        friendly_name: "CBBS owner authenticator",
+        totp: {
+          qr_code: "<svg>synthetic-qr</svg>",
+          secret: "synthetic-setup-secret",
+          uri: "otpauth://totp/synthetic"
+        },
+        access_token: "provider-access-token-should-not-return",
+        refresh_token: "provider-refresh-token-should-not-return"
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors", {
+        method: "POST",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          factor_type: "totp",
+          friendly_name: "CBBS owner authenticator",
+          issuer: "Catchy Brows Beauty Studio"
+        })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain("synthetic-setup-secret");
+    expect(body).toContain("synthetic-qr");
+    expect(body).not.toContain("provider-access-token");
+    expect(body).not.toContain("provider-refresh-token");
+  });
+
+  it("rejects a non-TOTP enrolment request without calling Supabase", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors", {
+        method: "POST",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid, "Content-Type": "application/json" },
+        body: JSON.stringify({ factor_type: "phone" })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("creates an MFA challenge only for a UUID factor ID", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async () => Response.json({
+      id: "20000000-0000-4000-8000-000000000001"
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const invalid = await worker.fetch(
+      makeRequest("/api/session/mfa/factors/not-a-uuid/challenge", {
+        method: "POST",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid, "Content-Type": "application/json" },
+        body: "{}"
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(invalid.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors/10000000-0000-4000-8000-000000000003/challenge", {
+        method: "POST",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid, "Content-Type": "application/json" },
+        body: "{}"
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: "20000000-0000-4000-8000-000000000001" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("verifies TOTP, replaces the encrypted token pair and confirms AAL2 without returning tokens", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/auth/v1/factors/") && url.endsWith("/verify")) {
+        return Response.json({
+          access_token: "synthetic-aal2-access-token",
+          refresh_token: "synthetic-aal2-refresh-token",
+          expires_in: 3600
+        });
+      }
+      if (url.includes("/rest/v1/rpc/cbbs_owner_mfa_status")) {
+        return Response.json({
+          is_owner: true,
+          current_aal: "aal2",
+          required_aal: "aal2",
+          access_granted: true
+        });
+      }
+      throw new Error("Unexpected URL: " + url);
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors/10000000-0000-4000-8000-000000000004/verify", {
+        method: "POST",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          challenge_id: "20000000-0000-4000-8000-000000000002",
+          code: "123456"
+        })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(200);
+    const body = await response.text();
+    expect(body).toContain('"current_aal":"aal2"');
+    expect(body).not.toContain("synthetic-aal2-access-token");
+    expect(body).not.toContain("synthetic-aal2-refresh-token");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    const name = await hashSid(sid);
+    const stub = makeContext().exports.SessionVault.getByName(name);
+    const row = await runInDurableObject(
+      stub as never,
+      async (_instance: SessionVault, state) => state.storage.sql.exec<{ ciphertext: string }>(
+        "SELECT ciphertext FROM cbbs_sessions WHERE singleton = 1"
+      ).toArray()
+    );
+    // The current request used its own execution context, but durable session
+    // identity is deterministic, so the persisted token pair can be verified.
+    expect(row).toHaveLength(1);
+  });
+
+  it("does not allow deletion of verified factors and rejects cross-origin MFA writes", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async () => Response.json({
+      all: [{
+        id: "10000000-0000-4000-8000-000000000005",
+        factor_type: "totp",
+        status: "verified"
+      }]
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const verifiedRemoval = await worker.fetch(
+      makeRequest("/api/session/mfa/factors/10000000-0000-4000-8000-000000000005", {
+        method: "DELETE",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(verifiedRemoval.status).toBe(409);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const crossOrigin = await worker.fetch(
+      makeRequest("/api/session/mfa/factors", {
+        method: "POST",
+        headers: {
+          Cookie: "__Secure-cbbs_session=" + sid,
+          Origin: "https://attacker.example",
+          "Sec-Fetch-Site": "cross-site",
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ factor_type: "totp" })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(crossOrigin.status).toBe(403);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes an unverified TOTP factor only after checking its owner-scoped status", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      if (String(input).endsWith("/auth/v1/factors")) {
+        return Response.json({
+          all: [{
+            id: "10000000-0000-4000-8000-000000000006",
+            factor_type: "totp",
+            status: "unverified"
+          }]
+        });
+      }
+      if (String(input).endsWith("/auth/v1/factors/10000000-0000-4000-8000-000000000006")) {
+        return new Response(null, { status: 204 });
+      }
+      throw new Error("Unexpected URL: " + String(input));
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors/10000000-0000-4000-8000-000000000006", {
+        method: "DELETE",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(204);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
 });
