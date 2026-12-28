@@ -11,11 +11,11 @@ The dispatcher is a provider-neutral orchestration layer. Provider delivery rema
 - Training and event payment-verification holds (internal owner only).
 - Late successful checkout review alerts (internal owner only).
 
-Unknown event types, missing required fields, unsupported channels and malformed values return no template. Appointment confirmation, appointment rescheduling, appointment reminders, training enrolment confirmations and event enquiry responses do not yet have outbox producers/templates. They must not be inferred from the payment event payloads.
+The dispatcher runs the strict renderer after the database pre-send authorisation and passes only the rendered subject/text to a transport adapter; it does not pass the raw database payload. Unknown event types, missing required fields, unsupported channels and malformed values return no template and are not sent. These items are deferred as failed with a fixed retry delay policy rather than exposing unreviewed copy. Appointment confirmation, appointment rescheduling, appointment reminders, training enrolment confirmations and event enquiry responses do not yet have outbox producers/templates. They must not be inferred from the payment event payloads.
 
 The templates use fixed copy and selectively render approved database fields. Arbitrary `reason` and `action_required` payload strings are not copied into customer-facing messages. All output is plain text, with date/time values formatted for `Africa/Johannesburg`.
 
-The email subject and plain-text body are returned separately. A future provider adapter must map these fields to its API without adding extra content or logging personal details.
+The email subject and plain-text body are returned separately. A future provider adapter must map these fields to its API without adding extra content or logging personal details. Direct-marketing event names such as `marketing.campaign` intentionally have no template yet; consent authorisation by itself does not approve arbitrary marketing copy.
 
 ## Tests
 
