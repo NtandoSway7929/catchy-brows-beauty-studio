@@ -116,6 +116,7 @@ begin
     v_token_a
   );
   v_quote := (v_result->>'quote_id')::uuid;
+  reset role;
 
   if v_result->>'status' <> 'sent'
      or (v_result->>'total_amount')::numeric <> 1500
@@ -130,7 +131,19 @@ begin
     raise exception 'Itemised quote lines were not stored correctly';
   end if;
 
+  -- Inspect protected base tables as the privileged test runner. The API
+  -- role has intentionally no direct SELECT on event enquiries or quote items.
+  if (select status from public.event_enquiries where id=v_enquiry) <> 'quoted' then
+    raise exception 'Event enquiry did not transition to quoted';
+  end if;
+  if (select count(*) from public.event_quote_items where quote_id=v_quote) <> 2
+     or (select sum(line_total) from public.event_quote_items where quote_id=v_quote) <> 1500 then
+    raise exception 'Itemised quote lines were not stored correctly';
+  end if;
+
   -- Owner projection returns quote details and itemisation without the token itself.
+  set local role authenticated;
+  perform set_config('request.jwt.claim.sub',v_owner::text,true);
   v_workspace := public.cbbs_owner_event_enquiry_workspace(100);
   select value into v_row
   from jsonb_array_elements(v_workspace->'enquiries')
@@ -144,7 +157,6 @@ begin
   if v_workspace::text like '%' || v_token_a || '%' then
     raise exception 'Raw acceptance token appeared in the owner workspace';
   end if;
-
   reset role;
 
   -- The public quote endpoint's DB projection returns only necessary customer

@@ -82,74 +82,85 @@ export function EventQuoteClient() {
   const [notice, setNotice] = useState("");
 
   useEffect(() => {
-    const value = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
-    if (!/^[0-9a-f]{64}$/i.test(value)) {
-      setError("This quote link is incomplete or invalid. Contact Catchy Brows Beauty Studio for a new link.");
-      return;
-    }
-    setToken(value.toLowerCase());
-    setChallengeAction("view");
+    let active = true;
+    const timer = window.setTimeout(() => {
+      if (!active) return;
+      const value = new URLSearchParams(window.location.hash.slice(1)).get("token") ?? "";
+      if (!/^[0-9a-f]{64}$/i.test(value)) {
+        setError("This quote link is incomplete or invalid. Contact Catchy Brows Beauty Studio for a new link.");
+        return;
+      }
+      setToken(value.toLowerCase());
+      setChallengeAction("view");
+    }, 0);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
     if (!challengeAction || !challengeToken || busy || !token) return;
     const action = challengeAction;
     const tokenValue = challengeToken;
-    setChallengeToken("");
-    setBusy(true);
-    setError("");
-    setNotice("");
+    const timer = window.setTimeout(() => {
+      setChallengeToken("");
+      setBusy(true);
+      setError("");
+      setNotice("");
 
-    void (async () => {
-      try {
-        const response = await fetch(supabaseUrl + "/functions/v1/cbbs-public-event-quote", {
-          method: "POST",
-          headers: { apikey: anonKey, "Content-Type": "application/json" },
-          body: JSON.stringify({
-            action,
-            token,
-            decision: action === "respond" ? decision : undefined,
-            customerNote: action === "respond" ? (customerNote.trim() || null) : null,
-            turnstileToken: tokenValue,
-          }),
-        });
-        const data = await response.json().catch(() => null);
-        if (!response.ok) {
-          throw new Error(data?.message || "The quote could not be retrieved. Contact the studio for assistance.");
-        }
+      void (async () => {
+        try {
+          const response = await fetch(supabaseUrl + "/functions/v1/cbbs-public-event-quote", {
+            method: "POST",
+            headers: { apikey: anonKey, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action,
+              token,
+              decision: action === "respond" ? decision : undefined,
+              customerNote: action === "respond" ? (customerNote.trim() || null) : null,
+              turnstileToken: tokenValue,
+            }),
+          });
+          const data = await response.json().catch(() => null);
+          if (!response.ok) {
+            throw new Error(data?.message || "The quote could not be retrieved. Contact the studio for assistance.");
+          }
 
-        if (action === "view") {
-          const next = data?.quote as PublicQuote | undefined;
-          if (!next || typeof next.status !== "string") {
-            throw new Error("This quote link is unavailable or has expired.");
+          if (action === "view") {
+            const next = data?.quote as PublicQuote | undefined;
+            if (!next || typeof next.status !== "string") {
+              throw new Error("This quote link is unavailable or has expired.");
+            }
+            setQuote(next);
+            if (next.status === "expired" || next.status === "unavailable") {
+              setError(next.status === "expired"
+                ? "This quote has expired. Contact the studio to request an updated quote."
+                : "This quote link is no longer available. Contact the studio for assistance.");
+            }
+          } else {
+            const result = data?.result;
+            if (!result || (result.status !== "accepted" && result.status !== "declined" && result.status !== "expired")) {
+              throw new Error("The studio could not confirm that your response was recorded.");
+            }
+            setQuote(current => current ? { ...current, status: result.status } : current);
+            setNotice(result.status === "accepted"
+              ? "Your acceptance has been recorded. The studio must still confirm availability and create the event booking. No date is reserved yet."
+              : result.status === "declined"
+                ? "Your decision has been recorded. The studio can review your response and discuss alternatives."
+                : "This quote has expired. Contact the studio if you still need the services.");
+            setDecision(null);
           }
-          setQuote(next);
-          if (next.status === "expired" || next.status === "unavailable") {
-            setError(next.status === "expired"
-              ? "This quote has expired. Contact the studio to request an updated quote."
-              : "This quote link is no longer available. Contact the studio for assistance.");
-          }
-        } else {
-          const result = data?.result;
-          if (!result || (result.status !== "accepted" && result.status !== "declined" && result.status !== "expired")) {
-            throw new Error("The studio could not confirm that your response was recorded.");
-          }
-          setQuote(current => current ? { ...current, status: result.status } : current);
-          setNotice(result.status === "accepted"
-            ? "Your acceptance has been recorded. The studio must still confirm availability and create the event booking. No date is reserved yet."
-            : result.status === "declined"
-              ? "Your decision has been recorded. The studio can review your response and discuss alternatives."
-              : "This quote has expired. Contact the studio if you still need the services.");
-          setDecision(null);
+        } catch (cause) {
+          setError(cause instanceof Error ? cause.message : "The quote service is unavailable.");
+        } finally {
+          setBusy(false);
+          setChallengeAction(null);
+          setChallengeReset(value => value + 1);
         }
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : "The quote service is unavailable.");
-      } finally {
-        setBusy(false);
-        setChallengeAction(null);
-        setChallengeReset(value => value + 1);
-      }
-    })();
+      })();
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [challengeAction, challengeToken, busy, token, decision, customerNote]);
 
   function requestDecision(value: "accepted" | "declined") {
