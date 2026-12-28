@@ -11,64 +11,83 @@
 
 The connected CBBS project reports `ACTIVE_HEALTHY`. Direct catalogue inspection confirms:
 
-- No application tables or views exist in `public`.
+- No CBBS application tables or views exist in `public`.
 - The `app_private` and `supabase_migrations` schemas do not exist.
 - The `supabase_migrations.schema_migrations` history table is absent and Supabase reports zero tracked migrations.
-- No Edge Functions are currently deployed.
+- No Supabase Edge Functions are deployed.
 - Supabase Vault is installed (`0.3.2`). `pg_cron` and `pg_net` are available in the extension catalogue but are not installed.
 - The existing `ensure_rls` event trigger is enabled and references `public.rls_auto_enable()`.
 
-This establishes that the CBBS application schema and functions in PR #25 have not yet been installed in this project. The project is healthy but not application-release-ready.
+The CBBS application schema and functions in PR #25 are therefore source-only. The managed project is healthy but not application-release-ready.
 
 ## Current Security Advisor findings
 
-The Security Advisor currently reports two warnings for the same existing function:
+The Security Advisor reports two warnings for the existing function:
 
 1. `anon` can execute `public.rls_auto_enable()`.
 2. `authenticated` can execute `public.rls_auto_enable()`.
 
-The catalogue confirms the function is `SECURITY DEFINER`, its `search_path` is pinned to `pg_catalog`, and its current ACL grants execution to `PUBLIC`, `anon` and `authenticated`. The function is also registered as the enabled `ensure_rls` event trigger.
+The catalogue confirms this function is `SECURITY DEFINER`, has a pinned `search_path` of `pg_catalog`, and currently grants execution to `PUBLIC`, `anon` and `authenticated`. It is also registered as the enabled `ensure_rls` event trigger.
 
-The initial migration, `20261221180000_cbbs_database_foundation.sql`, contains:
+The initial migration, `20261221180000_cbbs_database_foundation.sql`, revokes direct execution from those API roles while retaining the event-trigger mechanism:
 
 ```sql
 revoke all on function public.rls_auto_enable() from public, anon, authenticated;
 ```
 
-That is the intended remediation and preserves the PostgreSQL event-trigger mechanism. After applying the initial migration, rerun the Security Advisor and verify that both warnings have cleared. Do not mark this item resolved until the live advisor confirms it.
+This is a proposed remediation only. After applying the migration in an approved validation environment, verify the actual managed event trigger still functions and rerun the Security Advisor. Do not mark the finding resolved until the live advisor confirms it.
 
-The current `get_issues` scan reports no additional performance or health findings; security checks are complete and show the two warnings above.
+The read-only issue scan reported no additional performance or health findings at the time of review.
 
 ## Release order
 
-1. **Review and merge PR #25.** It is currently open, draft and mergeable. Do not apply its migrations while it remains an unmerged draft.
-2. **Capture a pre-release backup/restore point** and confirm the target project ID is `bvqelwkeoqfzdacaoerp`.
-3. **Apply the repository migrations in timestamp order.** The initial migration creates the CBBS database foundation and removes the direct API grants on `rls_auto_enable()`. Subsequent migrations add the business workflows, policies, notification queues and owner operations.
-4. **Verify the deployed schema.** Check that the expected public tables, `app_private` objects, RLS policies, indexes and function grants exist; confirm migration history is populated and direct table access remains closed to API roles.
-5. **Rerun Supabase Security, Performance and Health checks.** Confirm both `rls_auto_enable()` warnings are resolved and review any newly surfaced findings rather than suppressing them.
-6. **Deploy the Edge Functions** declared in `supabase/config.toml`: `cbbs-public-appointment-intake`, `cbbs-notification-dispatch` and `cbbs-owner-summary-scheduler`. Configure their dedicated secrets only after their associated migrations are present. Never put a service-role key in GitHub Pages or browser code.
-7. **Run controlled smoke tests** for public appointment intake, owner sign-in and RLS boundaries, notification inbox, training management and the summary scheduler. Confirm that internal owner inbox records cannot be claimed by the external email/WhatsApp worker.
-8. **Keep scheduled owner summaries disabled** until the summary migration and Edge Function are deployed and GitHub's `CBBS_OWNER_SUMMARY_WORKER_URL` and `CBBS_OWNER_SUMMARY_WORKER_SECRET` secrets plus `CBBS_OWNER_SUMMARIES_ENABLED=true` are configured. The schedule runs daily and weekly at 20:00 South Africa time.
-9. **Keep email/WhatsApp provider delivery and payment gateways disabled** until the relevant provider, secrets, delivery-consent configuration and independent tests are approved.
+1. **Complete source review of PR #25.** It is currently open and draft. It must be reviewed and merged before applying its migrations.
+2. **Confirm recovery posture.** Verify the target is `bvqelwkeoqfzdacaoerp`, establish an approved backup/restore point and document the rollback/recovery plan. Backup/PITR entitlement and restore readiness have not yet been verified.
+3. **Apply migrations in timestamp order** using the approved Supabase migration process. Do not edit applied migrations; any correction must be a new forward-only migration.
+4. **Verify the deployed schema and permissions.** Check the expected public tables, `app_private` objects, RLS policies, indexes, sequence/function grants and migration history. Confirm API roles cannot access internal tables/functions directly.
+5. **Resolve the existing trigger finding.** Verify that the real `ensure_rls` event trigger continues to work after revoking API execution of `public.rls_auto_enable()`; rerun Security, Performance and Health checks and review all new findings.
+6. **Deploy the six Supabase Edge Functions** declared in `supabase/config.toml`:
+   - `cbbs-public-appointment-intake`
+   - `cbbs-public-event-enquiry`
+   - `cbbs-public-event-quote`
+   - `cbbs-notification-dispatch`
+   - `cbbs-owner-summary-scheduler`
+   - `cbbs-brevo-webhook`
+
+   Configure each dedicated secret only after its migration and handler are present. Keep service-role keys and webhook/worker bearer secrets on trusted server-side paths only. The Cloudflare session broker is a separate Worker and is not one of these Supabase Edge Functions.
+7. **Provision the first owner through the controlled runbook.** Verify the intended Auth identity out-of-band, complete TOTP, then assign the owner role with an administrator-only operation. Do not create a public self-elevation path.
+8. **Run controlled smoke and access-isolation tests** for public appointment/event intake, customer registration and verified linking, owner sign-in/MFA, appointment/reschedule approval, training and event management, notification inbox, payment reconciliation and owner-only RPC/RLS boundaries.
+9. **Keep the owner-summary schedule disabled** until its migration and Edge Function are deployed and `CBBS_OWNER_SUMMARY_WORKER_URL`, `CBBS_OWNER_SUMMARY_WORKER_SECRET` and `CBBS_OWNER_SUMMARIES_ENABLED=true` have been deliberately configured. Daily and weekly summaries run at 20:00 `Africa/Johannesburg`.
+10. **Keep customer message delivery disabled** until a provider is approved, channel release gates have been reconciled by the owner, credentials and sender identity are configured, and customer consent/template requirements are tested. Email and WhatsApp are independent gates.
+11. **Keep the deadline worker disabled** until its scheduler, service-role authentication, idempotency, missed-run recovery and notification handling are deployed and tested. Its database logic is present in the migrations; an operational schedule is not confirmed.
+12. **Do not enable payment gateway activity** until the selected provider, webhook verification, checkout flow, EFT process, refund/reversal controls and operational reconciliation have been approved and tested.
 
 ## Scheduling and extension decision
 
-The owner summary implementation uses GitHub Actions at 18:00 UTC (20:00 SAST), with separate concurrency groups for the Sunday daily and weekly invocations. It does not require `pg_cron` or `pg_net`. Do not install extensions solely for these summaries.
+The owner-summary implementation uses GitHub Actions at 18:00 UTC (20:00 SAST), with separate concurrency groups for Sunday's daily and weekly invocations. It does not require `pg_cron` or `pg_net`. Do not install extensions solely for these summaries.
 
-## Verification evidence
+The seven-day payment-deadline worker is a separate operational process. It requires its own approved schedule and monitored execution; do not assume that the owner-summary schedule runs it.
 
-PR #25 commit `b98e185a634ea92c8d44ce0f8b28453b6eb3d19b` passed:
+## Latest source verification
 
-- [PostgreSQL 17 database foundation and regression suite](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52317135927)
-- [Website lint and GitHub Pages static export](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52317136041)
+The latest pull-request head before the documentation-only close-out was `cab622059ed058d8cbaa6415535d71e12ad7ec8a`. All three pull-request workflows completed successfully:
 
-These runs validate the repository implementation against disposable PostgreSQL 17 and the website build. They do not indicate that the live CBBS Supabase project has been migrated or deployed.
+- [PostgreSQL 17 database migrations, Edge Function checks/tests and regressions](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211346)
+- [Cloudflare Worker build, TypeScript and synthetic tests](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211441)
+- [Website lint and GitHub Pages static export](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211315)
 
+The database workflow uses disposable PostgreSQL 17 and mocked/local Edge Function tests. The Worker test uses the local Workers runtime with mocked Supabase calls. The website workflow tests lint and a static export. These are repository-source checks, not evidence that any managed migration, function, Worker, website, provider, DNS record or schedule has been deployed.
 
 ## Notification provider readiness
 
-The current provider decision and technical release gates are documented in [CBBS-NOTIFICATION-PROVIDER-READINESS.md](CBBS-NOTIFICATION-PROVIDER-READINESS.md).
+The current provider decision and technical controls are documented in [CBBS-NOTIFICATION-PROVIDER-READINESS.md](CBBS-NOTIFICATION-PROVIDER-READINESS.md).
 
-The research recommends Brevo Transactional Email as the first email candidate (free tier with 300 sends/day, with a visible provider sticker) and Meta direct WhatsApp Cloud API as the WhatsApp candidate (per-delivered-message pricing, approved utility templates and explicit recipient opt-in). This is not a provider account approval or deployment instruction.
+The source includes independently gated email and WhatsApp release controls, owner backlog reconciliation, a Brevo transactional email adapter and delivery webhook/reconciliation. Both channels remain disabled until separately approved. Brevo account credentials, sender-domain DNS authentication and a webhook secret have not been configured. WhatsApp Cloud API is a candidate only; its provider adapter, approved utility templates and credentials are not implemented.
 
-The current dispatcher remains disabled. It has one all-or-nothing transport-ready flag, and the event quote raw bearer token cannot be recovered from the database because only its hash is stored. Both issues must be addressed before automated provider delivery is enabled. POPIA section 72 and provider DPAs/subprocessors require an independent review.
+The raw event-quote bearer token is generated client-side and only its hash is stored in the database. Automatic delivery of quote links therefore remains manual until a secure one-time server-side handoff is designed and tested.
+
+## Cross-border and privacy controls
+
+The Supabase project is in `eu-west-1`; the proposed Cloudflare Durable Object namespaces for session and authentication rate-limit storage are restricted to the EU jurisdiction in Worker source configuration. This is cross-border processing for a South African business and requires a CBBS-specific POPIA section 72 assessment and contractual safeguards. The Worker is source-only and has not been deployed.
+
+Before production, review data location, provider DPAs/subprocessors, retention/deletion, data-subject request handling, breach response, minimum data disclosed to each provider, and the GitHub Pages sensitive-transaction guidance. No legal-compliance conclusion is made by this technical review.

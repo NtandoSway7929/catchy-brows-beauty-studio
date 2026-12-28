@@ -1,172 +1,103 @@
-# CBBS Phase 2 — Database Foundation
+# CBBS Phase 2 — Backend foundation and operational workflows
 
-**Status:** Draft implementation on an isolated feature branch. Not applied to any Supabase database.
-**Branch:** `feat/phase-2-database-foundation`
-**Base:** `main` at `1547dd7bf282d1b346da79dd67e217e4bea27a51`
-**Supabase project inspected:** `bvqelwkeoqfzdacaoerp` (CBBS dedicated project, eu-west-1, PostgreSQL 17; organisation plan verified as Free). Backup/PITR entitlement and restore readiness are not verified.
+**Status:** Source implementation consolidated in [PR #25](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/pull/25). The latest database, website and session-broker CI workflows passed on 28 December 2026. This is **not** a production deployment or a declaration that all commercial operations are complete.
 
-## Scope
+**Repository:** `NtandoSway7929/catchy-brows-beauty-studio`  
+**Working branch:** `reconcile/phase-2-on-current-main-20261223`  
+**Reviewed head before this documentation update:** `cab622059ed058d8cbaa6415535d71e12ad7ec8a`  
+**Supabase project:** `bvqelwkeoqfzdacaoerp`, region `eu-west-1`, PostgreSQL 17.
 
-The initial forward-only migration establishes the relational foundation for:
+## 1. What Phase 2 now implements
 
-- service categories, services, historical price versions and a separately priced Matsulu house-call add-on;
-- customer contact records without forcing customer account creation;
-- owner-reviewed appointment requests and line-item price snapshots;
-- training programmes, sessions, enrolment requests and capacity fields;
-- event enquiries, quotations and confirmed event bookings;
-- payment obligations, transactions and allocations, with transactional allocation limits and immutable ledger rows;
-- calendar blocks and allocations;
-- append-only audit events;
-- a notification outbox and delivery-attempt history; and
-- a seven-day final-payment deadline cancellation worker for confirmed training enrolments and event bookings.
+### Database and access-control foundation
 
-The migration also restricts direct execution of the pre-existing `public.rls_auto_enable()` function to the PostgreSQL event-trigger path, while retaining the existing `ensure_rls` trigger. The migrations now include owner-only appointment confirmation and training enrolment confirmation RPCs, including calendar conflict checks, training seat locking, atomic seat allocation, payment deadline calculation and initial training fee obligations. A further migration adds owner-only decline operations for unconfirmed appointment and training requests, with audit events. The owner-completion RPC now supports appointments, training enrolments and event bookings after their scheduled end time. The migrations do not implement event quote acceptance, payment webhooks, deadline scheduling, notification dispatch, customer account policies, Storage buckets or the Next.js integration.
+- Forward-only migrations establish the CBBS application schema, constraints, indexes, append-only audit history, private helper schema, row-level security (RLS), and explicit table/function grants.
+- Public access is restricted to the intended published service catalogue and narrow verified intake operations. Customer and operational records are not exposed through general anonymous table access.
+- Owner-only mutations are performed through audited, fixed-purpose database functions. The owner role cannot be self-assigned through the Data API.
+- The central owner predicate requires the provisioned owner role and a JWT assurance level of AAL2. Missing assurance is treated as insufficient.
+- The migration suite includes checks for SECURITY DEFINER search paths, private-schema boundaries, direct-DML restrictions, internal helper execution, and service-role-only worker permissions.
 
-## Confirmed catalogue seed
+### Appointments and customers
 
-The seed values are taken from the CBBS flyer dated 11 December 2024:
+- Public appointment requests validate contact data, minimum notice, house-call address and the published database catalogue. Price and service snapshots are read from the database, not trusted from browser input.
+- Public intake is protected by exact-origin checks, Cloudflare Turnstile verification, bounded request validation and pseudonymous rate limiting in the Edge Function.
+- Guest requests create separate customer records; unverified matching contact details do not merge into existing profiles.
+- Customer registration/sign-in and verified-email account linking are implemented in the source. Customer appointment reads are scoped to the linked customer identity.
+- Owners can review, confirm or decline requests, set an explicit agreed appointment window, inspect reschedule requests, and approve a reschedule only after the destination slot is checked again.
+- Calendar reservations and calendar blocks are checked and serialized inside database transactions. Johannesburg-local date boundaries and cross-midnight locking are covered by concurrency tests.
+- Service duration is not inferred. Appointment confirmation requires an explicit end time.
 
-| Category | Service | Price |
-|---|---|---:|
-| Nails | Nails | R120–R220 |
-| Nails | Mani & Pedi | R250 |
-| Nails | Gel | R80 |
-| Nails | Buff & Shine | R80 |
-| Nails | Footscrub & Gel | R200 |
-| Nails | Kiddies Gel | R50 |
-| Semi-permanent eyebrows | Microblading | R800 |
-| Semi-permanent eyebrows | Microshading | R1,000 |
-| Semi-permanent eyebrows | Combination | R1,300 |
-| Professional makeup | Professional make-up | R200–R650 |
-| Eyelashes | Individual eyelashes | R100–R350 |
-| Travel add-on | House call around Matsulu | R150 |
+### Training
 
-The three semi-permanent eyebrow services carry the approved 30% deposit setting. The service categories are seeded unpublished. This prevents unreviewed catalogue data from becoming public automatically; owner approval is required before publication. No service duration, operating hours, course fee, training schedule, event package or capacity is invented.
+- Owner workspaces support programme and session management, enrolment review, capacity control, confirmation/decline, completion and safe session closure.
+- Confirmation locks the session, checks reserved seats and calendar conflicts, and creates the required seat allocation and payment obligation atomically.
+- The final-payment deadline is seven calendar days before the session date, using the agreed `Africa/Johannesburg` boundary and no grace period.
 
-## Security decisions
+### Events
 
-- RLS is explicitly enabled on every application table.
-- Anonymous access is read-only and limited to published categories, active services and currently effective prices/add-ons.
-- All other application-table access is owner-only at this stage.
-- The owner role is stored in `public.user_roles`; it must be provisioned only after the owner's Auth identity has been verified through a controlled administrative process. The RLS regression suite now explicitly attempts non-owner self-elevation and confirms that the insert is rejected.
-- `app_private.is_owner()` is a narrowly scoped SECURITY DEFINER predicate with a fixed search path. It only answers whether the current authenticated user has the owner role. It does not perform privileged business mutations.
-- The existing `public.rls_auto_enable()` event-trigger function is retained, but direct execution is revoked from PUBLIC, anon and authenticated. PostgreSQL continues to invoke it through the existing `ensure_rls` event trigger. Verify the trigger after migration.
-- No customer self-service policies are enabled. Guest submissions must use validated server-side operations until customer accounts are explicitly enabled.
-- Service-role credentials must never be exposed to the browser.
+- Public event enquiry intake and owner triage are implemented with origin, Turnstile, rate-limit and request-validation controls.
+- Owners can create itemised quotations with an expiry and explicit deposit terms. Customers can accept or decline through a protected quote flow.
+- Acceptance does not itself create a booking. The owner must enter the actual event times and confirm; the database rechecks calendar conflicts and creates the event booking, reservation and payment obligation together.
+- Event capacity/seat-allocation rules have not been defined or implemented.
 
-## Payment and deadline semantics
+### Payments and financial integrity
 
-The current architecture decision defines the cutoff precisely:
+- The database models payment obligations, provider event evidence, checkout attempts, transactions and payment allocations.
+- Allocation checks prevent over-allocation and mismatched currency/status, and serialize competing writes. Allocated ledger evidence is immutable.
+- Checkout verification holds and owner-controlled allocation/reconciliation operations are covered by regression tests.
+- The seven-day deadline worker handles outstanding training and event obligations, releases calendar allocations transactionally and queues idempotent notifications. It does not cancel records with no obligation when the balance cannot be determined.
+- This is payment-domain infrastructure, **not a completed payment-gateway integration**. PayFast/Yoco adapters, live webhooks and credentials, a complete manual EFT verification operation, refunds, reversals and a correction ledger remain outside the completed scope. Allocated payments cannot currently be refunded or reversed.
+- Confirmed-appointment cancellation and refund rules remain unimplemented pending the studio's approved business policy. The seven-day automatic cancellation rule applies to the defined training/event obligations only.
 
-- due date = scheduled training/event local date minus seven calendar days;
-- deadline = 23:59:59 Africa/Johannesburg on that due date;
-- cancellation = 00:00:00 Africa/Johannesburg on the following date if a verified balance remains outstanding;
-- no grace period;
-- payment completed by the deadline remains timely even if its authenticated provider webhook arrives later;
-- EFT is timely only when cleared funds are independently verified and recorded by the cutoff;
-- late payment does not automatically reinstate a cancelled booking.
+### Owner operations and notifications
 
-The deadline worker is implemented and tested, but it is not scheduled. The training confirmation RPC now calculates and stores the deadline and creates a payment obligation. Event booking creation still needs a separately approved quote-acceptance flow that populates the deadline and obligation.
+- Owner workspaces cover the operational dashboard, confirmed appointment agenda, weekly calendar, calendar-block management, customer account linking, customer directory/history, events, training and the internal notification inbox.
+- Daily and weekly aggregate owner summaries are generated for 20:00 `Africa/Johannesburg`; the schedule remains disabled until deployment and secret provisioning.
+- Notification producers and an outbox support appointment, reschedule, training, event and payment-related operational events. Leases, idempotency, consent checks, safe projections and delivery reconciliation are tested.
+- Email has a source-level Brevo adapter and delivery webhook/reconciliation path. Email and WhatsApp release gates start closed and require owner review of the existing backlog before a channel can be released.
+- Brevo is not configured or enabled. WhatsApp Cloud API is not implemented. No external message is being sent by this source branch.
 
-## Payment allocation integrity (Phase 2b)
+### Owner authentication and session security
 
-The follow-up migration `20261221194500_cbbs_payment_allocation_integrity.sql` adds database-level safeguards:
+- Database owner operations enforce AAL2, and the Studio routes share an owner/MFA gate.
+- The source-only Cloudflare Worker implements password sign-in, opaque HttpOnly cookie sessions, encrypted server-side Supabase token storage, TOTP enrolment/challenge/verification, sign-out, owner self-status and authentication rate limiting.
+- Rate-limit identifiers are pseudonymous HMACs, buckets use SQLite-backed Durable Objects, and authentication/MFA operations fail closed when the limiter is unavailable.
+- The Worker has not been deployed and the frontend is **not yet migrated to it**. The existing website still makes direct Supabase Auth/REST/RPC requests; the tab-scoped `sessionStorage` work is only an interim persistence reduction. The Worker does not expose a generic Supabase proxy and does not yet provide the complete allowlisted application API needed to replace every current browser operation.
 
-- An allocation can reference only a successful payment and an obligation in the same currency.
-- Cash payments are rejected for training and event obligations; the appointment workflow can still record cash where permitted.
-- Parent payment and obligation rows are locked before aggregate checks, serialising competing allocations against the same parent.
-- Allocations cannot exceed either the source payment amount or the obligation amount.
-- Allocation rows are immutable. Payment amounts/status/currency and obligation amounts/currency cannot be changed in ways that contradict existing allocations.
-- Refunds or corrections after allocation are deliberately blocked until a separate reversal ledger and refund workflow are designed. This is a safety restriction, not a complete refund implementation.
+## 2. Automated verification
 
-The CI test suite exercises over-allocation, failed-payment allocation, allocation mutation/deletion and contradictory parent updates.
+The current source head before this documentation-only close-out passed all three latest pull-request workflows:
 
-## Owner confirmation and training capacity (Phase 2d)
+| Workflow | Result | Run |
+|---|---|---|
+| PostgreSQL 17 database migrations, Edge Function checks/tests and regression suite | Passed | [52371211346](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211346) |
+| Cloudflare Worker build, TypeScript and synthetic tests | Passed | [52371211441](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211441) |
+| Website lint and GitHub Pages static export | Passed | [52371211315](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211315) |
 
-The owner-confirmation migration adds two authenticated owner-only RPCs:
+The database workflow applied the full migration set to disposable PostgreSQL 17 and passed the included function/privilege, RLS, owner, customer, appointment, calendar, training, event, payment-allocation, notification, consent, MFA and concurrency regression steps. It also type-checked and tested the source Edge Functions.
 
-- Appointment confirmation requires a future requested start, configured end time and at least one active service item. It serializes confirmations by Johannesburg business date, checks active calendar blocks and overlapping reservations, then inserts the calendar allocation and confirms the appointment in one transaction.
-- Training enrolment confirmation locks the session row, requires a scheduled future session with configured start/end times and a fee, serializes same-day calendar confirmations, checks remaining seat capacity and calendar conflicts, then inserts the seat allocation, confirms the enrolment, stores the seven-day payment deadline and creates the training fee obligation atomically.
-- Repeated confirmation of an already-confirmed record is idempotent only when its active allocation still exists; missing allocations require owner review.
-- The RPCs do not calculate appointment duration or infer service compatibility because service durations and operating rules have not been approved.
+The Worker workflow builds and tests against the local Workers runtime with Supabase requests mocked. The website workflow verifies lint and a static export.
 
-The SQL test suite passed in GitHub Actions run #51 on disposable PostgreSQL 17.12, including appointment confirmation, calendar conflict rejection, training seat allocation and over-capacity rejection. A subsequent hardening update expanded the owner-decline tests to verify non-owner rejection, unchanged records after rejected attempts, persisted owner response/reviewer metadata and idempotent retries; the complete updated suite passed in run #53.
+**These checks prove the tested source behavior in the stated test environments. They do not prove compatibility with the managed Supabase platform, EU data residency in production, browser-to-Worker end-to-end behavior, or a production deployment.**
 
-## Owner decline operations (Phase 2e)
+## 3. Explicitly outstanding before production
 
-A separate migration adds owner-only decline RPCs for appointment and training requests that have not yet been confirmed. They update the request state, record the owner's optional response and reviewer metadata, and append an audit event. Repeated decline calls are idempotent. These operations cannot cancel confirmed bookings; cancellation/refund rules remain separate and require approved business policy.
+1. **Review and merge PR #25** only after independent source review. It remains a draft; no merge is implied by this document.
+2. **Managed Supabase compatibility:** validate the migration sequence against the actual managed Supabase Auth schema, event-trigger behavior, grants, extensions and platform settings. The current project has no application migrations/tables/functions installed.
+3. **Existing Security Advisor finding:** the managed project currently reports that `anon` and `authenticated` can execute the existing `public.rls_auto_enable()` SECURITY DEFINER function. The first foundation migration revokes those API-role grants while preserving the event-trigger path. Apply only after a recoverable pre-release backup and verify the actual trigger and Security Advisor result afterward.
+4. **First-owner bootstrap:** independently verify the intended Auth identity, complete TOTP, then use the controlled administrator-only owner provisioning procedure. No owner identity is currently provisioned.
+5. **Frontend authentication cutover:** confirm CBBS domain ownership and DNS, deploy the Worker behind the same first-party HTTPS host, then migrate the Studio security page and gate. Migrate every owner/customer data operation to explicit allowlisted Worker handlers before removing browser-held Supabase tokens. Do not use a generic REST/RPC relay or silently fall back to direct browser requests.
+6. **Privacy/security acceptance:** complete the POPIA section 72 assessment for Supabase/Cloudflare EU processing, provider agreements/subprocessors, retention, data-subject handling, breach response, and GitHub Pages sensitive-transaction review. The Worker source configuration intentionally has no production hostname, Supabase values or encryption secret.
+7. **Operational functions:** after their migrations and secrets are ready, deploy the six Supabase Edge Functions declared in `supabase/config.toml`: appointment intake, event enquiry intake, event quote handling, notification dispatch, owner-summary scheduling and Brevo delivery webhook. Their provider and bearer secrets must remain server-side.
+8. **Payment and cancellation completion:** decide the payment provider and configure its approved adapter/webhook; finish EFT verification, refund/reversal/correction handling and confirmed-appointment cancellation rules before offering those operations.
+9. **Notifications:** approve a provider, complete sender-domain authentication and consent testing for email; implement and approve a WhatsApp template adapter before enabling WhatsApp. Review existing outbox items through the owner release-gate workflow first.
+10. **Scheduling and recovery:** deploy and verify the deadline worker schedule, owner-summary schedule and notification retry/dispatch controls. Confirm backups, restore testing, monitoring, alerts, key rotation and incident ownership.
+11. **End-to-end acceptance:** test customer registration/verification, customer data isolation, public appointment/event intake, owner MFA, owner approval, calendar concurrency, training/event payment deadlines, notification channel gates and failure recovery against the actual managed services.
 
-## Owner completion transitions (Phase 2f)
+## 4. Current production boundary
 
-A new owner-only RPC, `public.cbbs_owner_complete_booking(type, id)`, supports appointment, training-enrolment and event-booking completion. It only accepts confirmed records after their recorded scheduled end time, releases the matching reserved calendar allocation, and writes an audit event. Repeated completion is idempotent. A missing active allocation blocks completion and requires owner review. The RPC does not infer attendance, override payment balances, or implement cancellation/refund behavior.
+The latest read-only managed-project inspection (28 December 2026) found the CBBS Supabase project healthy but with no application tables/views, no tracked migrations and no deployed Edge Functions. Two Security Advisor warnings relate to the existing `public.rls_auto_enable()` function.
 
-The PostgreSQL test covers all three entity types, non-owner rejection, state transitions, calendar release, audit records and idempotent retry. The full migration and test suite passed in GitHub Actions run #61 on disposable PostgreSQL 17. [View successful run #61](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50713896702). The later RLS self-elevation regression and complete suite also passed in run #70. [View successful run #70](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714607402).
+No application migration, owner account, MFA factor, storage bucket, Edge Function, schedule, provider secret, Cloudflare Worker, custom-domain route, DNS record, merge or production website deployment was created by the Phase 2 source work.
 
-## Seven-day payment deadline cancellation (Phase 2c)
-
-The follow-up migration `20261221203000_cbbs_payment_deadline_cancellation.sql` adds:
-
-- `app_private.cbbs_final_payment_deadline(date)`, which calculates 23:59:59 Africa/Johannesburg on the date seven calendar days before the scheduled date.
-- A trusted worker, `public.process_expired_payment_deadlines(batch_size)`, callable only by `service_role` or the database owner/cron context. It uses row locks and `SKIP LOCKED` to avoid duplicate processing across concurrent workers.
-- Training and event bookings with an expired deadline are cancelled only when the full obligation amount was not evidenced as paid by the deadline.
-- Provider payments are judged by `provider_completed_at`; EFT and other manually verified payments are judged by `verified_at`. This preserves a payment completed by cutoff even if its webhook is received later.
-- Reserved calendar allocations are released in the same transaction as cancellation.
-- Customer email and consented WhatsApp messages, plus an owner-facing internal notification, are inserted into the outbox with idempotency keys.
-- A confirmed booking with no payment obligation is **not** auto-cancelled; an internal owner alert is queued because the system cannot safely determine its required balance.
-- A later payment does not restore a cancelled booking.
-
-The worker queues notifications; it does not send them. No cron schedule is installed by this migration. A scheduler and outbox delivery worker must be configured and tested before the cancellation process is considered operational.
-
-## Important implementation limitations to resolve before production use
-
-1. Training capacity is enforced by an owner-only confirmation RPC that locks the session row, serializes same-day calendar confirmations, checks reserved seat units and writes the seat allocation and payment obligation in one transaction. Event capacity rules remain unresolved and are not implemented.
-2. Refunds, reversals and payment corrections need a separately designed ledger/workflow. Allocated payment rows are immutable and cannot yet be refunded or reversed.
-3. Event booking creation must verify that the accepted quote belongs to the same customer/enquiry and that its quoted amount/deposit are preserved. This remains unimplemented pending approved event scheduling and capacity rules.
-4. Appointment confirmation now requires a configured end time and at least one active service item, serializes same-day confirmations, checks owner calendar blocks and existing reservations, then writes a calendar allocation and confirmation state atomically. Service-duration calculation and any additional service-specific compatibility rules remain unimplemented because durations/operating rules have not been approved.
-5. Appointment and training confirmation and decline transitions are now exposed through owner-only RPCs. Reschedule, confirmed-booking cancellation/refund and event quote acceptance still need dedicated owner-only operations; direct status edits must not be exposed in the admin UI. Completion is implemented through the owner-only completion RPC described above.
-6. The audit log has a database append-only trigger; controlled archival and retrieval still need to be implemented before production.
-7. The deadline cancellation worker is implemented but not scheduled. Notification outbox dispatch still requires lease/claim semantics, retry/backoff and provider delivery evidence. Owner access is read-only in this foundation.
-8. Storage policies and appointment reference-image deletion are not part of this migration.
-9. The 30% eyebrow deposit is stored as a service-level setting; payment obligation creation must apply it only after the applicable booking terms are approved.
-10. Appointment and training confirmation now check active calendar blocks and overlapping allocations inside their database transactions. Event scheduling conflict checks remain unimplemented.
-11. The owner bootstrap procedure must be documented and tested before enabling admin access.
-
-## Owner bootstrap and security review
-
-A separate runbook documents the controlled first-owner bootstrap procedure and the source-level security review: [Owner Bootstrap and Database Security Review](OWNER-BOOTSTRAP-AND-SECURITY-REVIEW.md).
-
-A read-only inspection of the connected Supabase project on 21 December 2026 found zero public tables and zero applied migrations, plus a Security Advisor warning that the pre-existing `public.rls_auto_enable()` SECURITY DEFINER function is executable by `anon` and `authenticated`. The foundation migration includes a revoke for those API roles, but it has not been applied. Managed event-trigger compatibility must be verified in an approved disposable Supabase environment before this change is considered resolved.
-
-The first owner must be provisioned manually by an authorized database administrator after independent Auth identity verification and MFA enrolment. No self-service owner-role assignment is provided.
-
-## Migration and release controls
-
-- Do not apply this migration to the connected Supabase project until its intended development/staging role, plan and backup/recovery posture are confirmed.
-- Do not apply to production.
-- Do not link the production website to this database yet.
-- The current migration filename was drafted in the remote branch; before treating it as CLI-managed migration history, generate the canonical timestamped file with the installed Supabase CLI (`supabase migration new cbbs_database_foundation`) and move the SQL body into that generated file.
-- Initialise the local Supabase workspace with the installed CLI and inspect `supabase --help` and `supabase db --help` before choosing commands. Supabase CLI v3 targets the local stack by default; hosted database changes require the explicit remote path and confirmation.
-- Run the migration against an isolated local Supabase/PostgreSQL 17 test database first.
-- Run the accompanying SQL assertions after migration.
-- Inspect the schema, grants, RLS policies and Supabase security advisor findings.
-- Verify rollback/recovery using a disposable database; production migrations remain forward-only.
-- The repository's current local working tree has not been inspected, so preserve any local changes before fetching or switching to this branch.
-
-## Post-draft static corrections
-
-A source-level review identified and corrected two defects before any database execution:
-
-- The audit append-only trigger function now uses valid PostgreSQL dollar-quote delimiters.
-- Explicit RLS activation now covers the four protected tables that use dedicated read-only owner policies: `user_roles`, `audit_events`, `notification_outbox` and `notification_attempts`.
-
-A follow-up source check confirmed 24 application-table definitions, matching coverage in the RLS assertion list, and balanced dollar-quote delimiters. The subsequent PostgreSQL 17.12 CI execution and behavior tests are recorded below.
-
-## Verification status
-
-**Previously passed in CI:** GitHub Actions run #23 applied the initial three migrations successfully to a disposable PostgreSQL 17.12 database, ran the foundation assertions, completed the anonymous/non-owner/owner RLS access tests, passed the payment allocation integrity tests, including the rule that training and event obligations cannot be paid in cash, and passed the seven-day deadline cancellation tests for timely provider payments, timely EFT verification, late payments, partial balances, calendar release, notification idempotency and missing-obligation owner alerts. The owner-confirmation and owner-decline migrations and test suites have since been added. The full CI run #61 completed successfully, applying all six migrations and passing the foundation, RLS, payment allocation, deadline cancellation, owner confirmation/training capacity, strengthened owner decline and owner completion suites. A subsequent RLS self-elevation test update initially exposed a test-harness permission gap; the harness was corrected to grant simulated API roles access to `auth.uid()` without exposing `auth.users`. The complete suite then passed in run #70, including the self-elevation rejection test. [View successful GitHub Actions run #70](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50714607402). [View successful GitHub Actions run #51](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50713230571). The assertion output confirmed 24 RLS-protected tables, 11 seeded service prices and one seeded add-on price. [View successful GitHub Actions run #23](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50712095189).
-
-The latest full CI run, [run #82](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/50715323392), completed successfully on disposable PostgreSQL 17. It applied all migrations and passed the foundation assertions, expanded schema/function privilege-boundary tests, RLS/self-elevation tests, payment allocation integrity, deadline cancellation, owner confirmation/training capacity, owner decline and owner completion tests. The privilege-boundary tests verify private-schema access, intended owner predicate/RPC execution, denial of internal helper execution to API roles, no anonymous application-table write access, no API-role object creation in the public schema, no direct API-role access to identity sequences, and service-role-only execution of the deadline worker. The catalog-level regression assertion requiring all `SECURITY DEFINER` functions in `public` and `app_private` to pin `search_path` to `pg_catalog` also passed. All workflow cleanup steps completed successfully.
-
-The CI database uses a minimal compatibility harness for Supabase Auth (`auth.users` and `auth.uid()`). The simulated API roles receive `USAGE` on the `auth` schema and `EXECUTE` on `auth.uid()` only; they receive no direct access to `auth.users`. CI also uses a no-op stand-in for the existing `public.rls_auto_enable()` event-trigger function. Therefore, this verifies PostgreSQL syntax, schema creation, seed data, RLS policy behavior under simulated Supabase roles, function/schema privilege boundaries, payment allocation integrity, and the migration's handling of the event-trigger object. It does **not** verify compatibility with the actual managed Supabase Auth schema, the production event-trigger function's runtime behavior, Supabase-specific extensions/settings, or the connected project's grants and security-advisor results.
-
-The migrations remain un-applied to the connected Supabase project. Before any hosted database change, perform a disposable Supabase-project validation, verify the real `ensure_rls` event trigger still functions after the privilege change, review grants/RLS/security-advisor findings, implement event quote acceptance, finish remaining owner state transitions, and configure/test scheduling and outbox delivery. The cancellation worker itself has passed the disposable PostgreSQL tests but is not yet scheduled. No production website deployment or database migration has occurred.
+**Phase 2 source implementation is consolidated and its automated checks are green. Production release is still blocked by the integration, policy, provisioning and end-to-end gates above.**
