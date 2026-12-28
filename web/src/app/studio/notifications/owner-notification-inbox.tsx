@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { NotificationBacklogPanel } from "./notification-backlog-panel";
+import { NotificationChannelReleasePanel } from "./notification-channel-release-panel";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type Session = {
@@ -382,6 +383,7 @@ export function OwnerNotificationInbox() {
           ? "There are no unread internal notifications."
           : "New appointment and operational alerts will appear here when their database events are recorded."}</p>
       </div>}
+      <NotificationChannelReleasePanel session={session} />
       <NotificationBacklogPanel session={session} />
     </section> : <section className="account-panel">
       <p className="eyebrow">Restricted studio access</p>

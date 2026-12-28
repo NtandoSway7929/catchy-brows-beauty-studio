@@ -56,7 +56,11 @@ declare
     'public.cbbs_owner_mark_notification_read(uuid)',
     'public.cbbs_owner_mark_all_notifications_read()',
     'public.cbbs_owner_notification_backlog(integer)',
-    'public.cbbs_owner_expire_notification_backlog(uuid[],text)'
+    'public.cbbs_owner_expire_notification_backlog(uuid[],text)',
+    'public.cbbs_owner_start_notification_channel_review(text)',
+    'public.cbbs_owner_notification_channel_review(text,integer,timestamp with time zone,uuid)',
+    'public.cbbs_owner_decide_notification_channel_backlog(text,uuid[],text,text)',
+    'public.cbbs_owner_approve_notification_channel(text,text)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -283,6 +287,10 @@ begin
           'public.cbbs_owner_mark_all_notifications_read()'::regprocedure,
           'public.cbbs_owner_notification_backlog(integer)'::regprocedure,
           'public.cbbs_owner_expire_notification_backlog(uuid[],text)'::regprocedure,
+          'public.cbbs_owner_start_notification_channel_review(text)'::regprocedure,
+          'public.cbbs_owner_notification_channel_review(text,integer,timestamp with time zone,uuid)'::regprocedure,
+          'public.cbbs_owner_decide_notification_channel_backlog(text,uuid[],text,text)'::regprocedure,
+          'public.cbbs_owner_approve_notification_channel(text,text)'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',

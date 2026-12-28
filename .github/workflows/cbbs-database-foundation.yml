@@ -123,6 +123,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_brevo_delivery_reconciliation_tests.sql
       - name: Verify owner notification backlog review and expiry
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_notification_backlog_tests.sql
+      - name: Verify owner notification channel release gates
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_notification_channel_release_gate_tests.sql
       - name: Verify daily and weekly owner summaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_operational_summaries_tests.sql
       - name: Verify direct-marketing notification consent enforcement
