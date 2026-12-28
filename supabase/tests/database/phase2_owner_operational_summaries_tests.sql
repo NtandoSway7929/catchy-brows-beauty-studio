@@ -92,6 +92,9 @@ begin
     raise exception 'Summary was not recorded as internal-only';
   end if;
 
+  if has_table_privilege('service_role','public.appointment_reschedule_requests','SELECT') is not true then
+    raise exception 'Summary service role is missing read access to the operational reschedule queue';
+  end if;
   if has_function_privilege('anon','public.cbbs_enqueue_owner_operational_summary(text)','EXECUTE')
      or has_function_privilege('authenticated','public.cbbs_enqueue_owner_operational_summary(text)','EXECUTE') then
     raise exception 'Untrusted API roles can execute the summary enqueue RPC';
@@ -125,6 +128,11 @@ begin
   begin
     perform public.cbbs_enqueue_owner_operational_summary('monthly');
     raise exception 'Unsupported summary period unexpectedly succeeded';
+  exception when invalid_parameter_value then null;
+  end;
+  begin
+    perform public.cbbs_enqueue_owner_operational_summary(null);
+    raise exception 'A null summary period unexpectedly succeeded';
   exception when invalid_parameter_value then null;
   end;
 end;

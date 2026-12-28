@@ -236,7 +236,7 @@ declare
   v_period_start_label text;
   v_period_end_label text;
 begin
-  if p_period not in ('daily','weekly') then
+  if p_period is null or p_period not in ('daily','weekly') then
     raise exception using errcode = '22023',
       message = 'Summary period must be daily or weekly';
   end if;
@@ -351,6 +351,10 @@ revoke all on function public.cbbs_enqueue_owner_operational_summary(text)
   from public, anon, authenticated;
 grant execute on function public.cbbs_enqueue_owner_operational_summary(text)
   to service_role;
+
+-- This table was created after the initial service_role all-table grants.
+-- The invoker scheduler needs aggregate-only reads from this one operational queue.
+grant select on public.appointment_reschedule_requests to service_role;
 
 create or replace function public.cbbs_owner_notification_inbox(
   p_limit integer default 50,
