@@ -20,7 +20,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: cbbs-owner-summaries
+  # Keep the Sunday daily and weekly triggers in separate groups so neither pending run replaces the other.
+  group: cbbs-owner-summaries-${{ github.event.schedule || inputs.period || 'manual' }}
   cancel-in-progress: false
 
 jobs:
