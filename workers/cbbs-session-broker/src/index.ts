@@ -807,10 +807,15 @@ async function createMfaChallenge(
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
   if (!loaded.ok) return loaded.response;
   const userLimited = await enforceUserRateLimit(
-    env, ctx, resolveRateGate, "mfa:challenge:" + factorId,
+    env, ctx, resolveRateGate, "mfa:challenge",
     loaded.value.session.user.id, RATE_POLICIES.mfaChallenge
   );
   if (userLimited) return userLimited;
+  const factorLimited = await enforceRateLimit(
+    env, ctx, resolveRateGate, "mfa:challenge:factor",
+    factorId, RATE_POLICIES.mfaChallenge
+  );
+  if (factorLimited) return factorLimited;
   if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
   const contentTypeError = requireJson(request);
   if (contentTypeError) return contentTypeError;
@@ -849,10 +854,15 @@ async function verifyMfaChallenge(
   const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
   if (!loaded.ok) return loaded.response;
   const userLimited = await enforceUserRateLimit(
-    env, ctx, resolveRateGate, "mfa:verify:" + factorId,
+    env, ctx, resolveRateGate, "mfa:verify",
     loaded.value.session.user.id, RATE_POLICIES.mfaVerify
   );
   if (userLimited) return userLimited;
+  const factorLimited = await enforceRateLimit(
+    env, ctx, resolveRateGate, "mfa:verify:factor",
+    factorId, RATE_POLICIES.mfaVerify
+  );
+  if (factorLimited) return factorLimited;
   if (!validFactorId(factorId)) return jsonResponse({ error: "invalid_factor_id" }, 400);
   const contentTypeError = requireJson(request);
   if (contentTypeError) return contentTypeError;

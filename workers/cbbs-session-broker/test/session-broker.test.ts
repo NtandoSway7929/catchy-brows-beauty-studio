@@ -33,6 +33,7 @@ let signInSequence = 0;
 async function signIn(options: { expiresIn?: number; email?: string } = {}) {
   const sequence = ++signInSequence;
   const email = options.email ?? `customer-${sequence}@example.test`;
+  const ip = `198.51.100.${(sequence % 240) + 1}`;
   const userId = `synthetic-user-id-${sequence}`;
   const accessToken = "synthetic-access-token";
   const refreshToken = "synthetic-refresh-token";
@@ -55,13 +56,13 @@ async function signIn(options: { expiresIn?: number; email?: string } = {}) {
   const response = await worker.fetch(
     makeRequest("/api/session", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", "CF-Connecting-IP": ip },
       body: JSON.stringify({ email, password: "synthetic-password" })
     }),
     testEnv,
     ctx
   );
-  return { response, ctx, fetchMock, accessToken, refreshToken, email, userId };
+  return { response, ctx, fetchMock, accessToken, refreshToken, email, userId, ip };
 }
 
 function cookieValue(response: Response): string {
@@ -571,6 +572,172 @@ describe("CBBS first-party session broker", () => {
     );
     expect(response.status).toBe(204);
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+
+  it("enforces one shared token bucket atomically under concurrent requests", async () => {
+    const ctx = makeContext();
+    const gate = ctx.exports.RateGate.getByName("concurrency-" + crypto.randomUUID());
+    const now = 1_000_000;
+    const decisions = await Promise.all(
+      Array.from({ length: 12 }, () => gate.consume(4, 1_000, now))
+    );
+
+    expect(decisions.filter((decision) => decision.allowed)).toHaveLength(4);
+    expect(decisions.filter((decision) => !decision.allowed)).toHaveLength(8);
+    expect(decisions.filter((decision) => !decision.allowed).every((decision) => decision.retryAfterMs > 0)).toBe(true);
+
+    const refilled = await gate.consume(4, 1_000, now + 1_000);
+    expect(refilled.allowed).toBe(true);
+  });
+
+  it("limits password attempts per account and returns Retry-After without contacting Supabase", async () => {
+    const fetchMock = vi.fn(async () => new Response("invalid", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const email = "limited-account@example.test";
+    const ip = "203.0.113.10";
+
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      const response = await worker.fetch(
+        makeRequest("/api/session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "CF-Connecting-IP": ip
+          },
+          body: JSON.stringify({ email, password: "synthetic-wrong-password" })
+        }),
+        testEnv,
+        makeContext()
+      );
+      expect(response.status).toBe(401);
+    }
+
+    const blocked = await worker.fetch(
+      makeRequest("/api/session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": ip
+        },
+        body: JSON.stringify({ email, password: "synthetic-wrong-password" })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(fetchMock).toHaveBeenCalledTimes(6);
+  });
+
+  it("limits password attempts per client IP across different account identifiers", async () => {
+    const fetchMock = vi.fn(async () => new Response("invalid", { status: 401 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const ip = "203.0.113.22";
+
+    for (let attempt = 0; attempt < 12; attempt += 1) {
+      const response = await worker.fetch(
+        makeRequest("/api/session", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "CF-Connecting-IP": ip
+          },
+          body: JSON.stringify({
+            email: "ip-test-" + attempt + "@example.test",
+            password: "synthetic-wrong-password"
+          })
+        }),
+        testEnv,
+        makeContext()
+      );
+      expect(response.status).toBe(401);
+    }
+
+    const blocked = await worker.fetch(
+      makeRequest("/api/session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": ip
+        },
+        body: JSON.stringify({
+          email: "new-account@example.test",
+          password: "synthetic-wrong-password"
+        })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(fetchMock).toHaveBeenCalledTimes(12);
+  });
+
+  it("throttles repeated MFA verification attempts before they reach Supabase", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async () => Response.json({ message: "invalid code" }, { status: 400 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const path = "/api/session/mfa/factors/10000000-0000-4000-8000-000000000099/verify";
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await worker.fetch(
+        makeRequest(path, {
+          method: "POST",
+          headers: {
+            Cookie: "__Secure-cbbs_session=" + sid,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            challenge_id: "20000000-0000-4000-8000-000000000099",
+            code: "123456"
+          })
+        }),
+        testEnv,
+        makeContext()
+      );
+      expect(response.status).toBe(400);
+    }
+
+    const blocked = await worker.fetch(
+      makeRequest(path, {
+        method: "POST",
+        headers: {
+          Cookie: "__Secure-cbbs_session=" + sid,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          challenge_id: "20000000-0000-4000-8000-000000000099",
+          code: "123456"
+        })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("Retry-After"))).toBeGreaterThan(0);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it("fails closed when the trusted Cloudflare client IP header is missing", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await worker.fetch(
+      makeRequest("/api/session", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "CF-Connecting-IP": ""
+        },
+        body: JSON.stringify({ email: "missing-ip@example.test", password: "synthetic-password" })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "client_ip_unavailable" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
 });
