@@ -1,0 +1,108 @@
+name: CBBS notification dispatch
+
+on:
+  schedule:
+    # Avoid the top of the hour, when GitHub reports greater schedule congestion.
+    - cron: "2-59/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cbbs-notification-dispatch
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check explicit enable flag and private worker configuration
+        id: gate
+        shell: bash
+        env:
+          DISPATCH_ENABLED: ${{ vars.CBBS_NOTIFICATION_DISPATCH_ENABLED }}
+          WORKER_URL: ${{ secrets.CBBS_NOTIFICATION_WORKER_URL }}
+          WORKER_SECRET: ${{ secrets.CBBS_NOTIFICATION_WORKER_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$DISPATCH_ENABLED" != "true" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Notification dispatch is disabled; no request was made."
+            exit 0
+          fi
+
+          if [[ -z "$WORKER_URL" || -z "$WORKER_SECRET" ]]; then
+            echo "Dispatch is enabled but the worker URL or secret is missing." >&2
+            exit 1
+          fi
+
+          if [[ ! "$WORKER_URL" =~ ^https://[a-z0-9-]+\.supabase\.co/functions/v1/cbbs-notification-dispatch$ ]]; then
+            echo "The worker URL does not match the expected Supabase function endpoint." >&2
+            exit 1
+          fi
+
+          if [[ "${#WORKER_SECRET}" -lt 32 ]]; then
+            echo "The worker secret must contain at least 32 characters." >&2
+            exit 1
+          fi
+
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Invoke notification worker
+        if: steps.gate.outputs.configured == 'true'
+        shell: bash
+        env:
+          WORKER_URL: ${{ secrets.CBBS_NOTIFICATION_WORKER_URL }}
+          WORKER_SECRET: ${{ secrets.CBBS_NOTIFICATION_WORKER_SECRET }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          status_code="$(curl --silent --show-error \
+            --connect-timeout 10 \
+            --max-time 100 \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            --request POST \
+            --header "Authorization: Bearer ${WORKER_SECRET}" \
+            --header 'Content-Type: application/json' \
+            --data '{}' \
+            "$WORKER_URL")"
+
+          if [[ "$status_code" != "200" ]]; then
+            echo "Notification worker returned HTTP $status_code." >&2
+            if jq -e 'type == "object" and (.code | type == "string")' "$response_file" >/dev/null; then
+              jq -r '.code' "$response_file" >&2
+            fi
+            exit 1
+          fi
+
+          if ! jq -e '
+            type == "object"
+            and .status == "processed"
+            and (.remindersQueued | type == "number")
+            and (.claimed | type == "number")
+            and (.sent | type == "number")
+            and (.failed | type == "number")
+          ' "$response_file" >/dev/null; then
+            echo "Notification worker returned an unexpected response." >&2
+            exit 1
+          fi
+
+          jq '{
+            status,
+            remindersQueued,
+            claimed,
+            sent,
+            failed,
+            unauthorized,
+            malformed,
+            preflightErrors,
+            templateErrors,
+            completionErrors,
+            providerAcceptedUnacknowledged
+          }' "$response_file"

@@ -57,6 +57,8 @@ function approved(overrides: Record<string, unknown> = {}) {
 function harness(options: {
   secret?: string;
   transportReady?: boolean;
+  reminderEnqueueError?: boolean;
+  reminderEnqueueData?: unknown;
   claims?: unknown[];
   authorizationRows?: unknown;
   claimError?: boolean;
@@ -76,6 +78,16 @@ function harness(options: {
     rpc: async (name, args): Promise<RpcResult> => {
       events.push(name);
       calls.push({ name, args });
+      if (name === "cbbs_enqueue_due_appointment_reminders") {
+        return options.reminderEnqueueError
+          ? { data: null, error: { message: "reminder enqueue unavailable" } }
+          : {
+            data: options.reminderEnqueueData === undefined
+              ? 2
+              : options.reminderEnqueueData,
+            error: null,
+          };
+      }
       if (name === "cbbs_claim_notification_batch") {
         return options.claimError
           ? { data: null, error: { message: "database unavailable" } }
@@ -154,14 +166,39 @@ Deno.test("does not claim queue rows while a provider adapter is unavailable", a
   assert(test.sent.length === 0, "The disabled worker invoked a provider");
 });
 
+Deno.test("does not claim or send notifications when reminder enqueue fails", async () => {
+  const test = harness({ reminderEnqueueError: true });
+  const response = await test.handler(test.request());
+  const body = await response.json();
+  assert(response.status === 503, "Reminder enqueue failure did not stop dispatch");
+  assert(body.code === "appointment_reminder_enqueue_unavailable", "Wrong reminder enqueue failure code");
+  assert(
+    test.events.join("|") === "cbbs_enqueue_due_appointment_reminders",
+    "The worker claimed messages after reminder enqueue failed",
+  );
+  assert(test.sent.length === 0, "The provider was called after reminder enqueue failed");
+});
+
+Deno.test("rejects an invalid reminder enqueue count before claiming", async () => {
+  const test = harness({ reminderEnqueueData: "2" });
+  const response = await test.handler(test.request());
+  const body = await response.json();
+  assert(response.status === 502, "Invalid reminder enqueue response was accepted");
+  assert(body.code === "invalid_appointment_reminder_enqueue_response", "Wrong invalid-response code");
+  assert(test.calls.length === 1, "Worker proceeded after an invalid reminder enqueue response");
+  assert(test.sent.length === 0, "Provider was called after an invalid reminder enqueue response");
+});
+
 Deno.test("claims, authorises, renders, sends and acknowledges in that order", async () => {
   const test = harness();
   const response = await test.handler(test.request());
   const body = await response.json();
   assert(response.status === 200, "Valid dispatch request failed");
+  assert(body.remindersQueued === 2, "Due appointment reminders were not enqueued");
   assert(body.claimed === 1 && body.sent === 1, "Notification was not acknowledged as sent");
   assert(
     test.events.join("|") === [
+      "cbbs_enqueue_due_appointment_reminders",
       "cbbs_claim_notification_batch",
       "cbbs_authorize_notification_send",
       "provider.send",
@@ -172,8 +209,9 @@ Deno.test("claims, authorises, renders, sends and acknowledges in that order", a
   assert(test.sent[0].idempotencyKey === notificationId, "Notification ID was not supplied as provider idempotency key");
   assert(test.sent[0].content.text.includes("Your training booking"), "Versioned customer copy was not rendered");
   assert(test.sent[0].content.template === "training-payment-deadline-cancelled-customer-v1", "Unexpected content template");
-  assert(test.calls[0].args.p_batch_size === 10, "Unexpected batch size");
-  assert(test.calls[0].args.p_lease_seconds === 120, "Unexpected lease duration");
+  const claimCall = test.calls.find((call) => call.name === "cbbs_claim_notification_batch");
+  assert(claimCall?.args.p_batch_size === 10, "Unexpected batch size");
+  assert(claimCall?.args.p_lease_seconds === 120, "Unexpected lease duration");
 });
 
 Deno.test("does not send unknown marketing templates even after database consent authorisation", async () => {

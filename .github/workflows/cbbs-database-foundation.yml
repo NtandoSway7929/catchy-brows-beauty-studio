@@ -51,6 +51,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+      - name: Validate notification scheduler workflow YAML
+        run: ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/cbbs-notification-dispatch.yml")'
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:

@@ -1,6 +1,7 @@
 import { renderNotification, type RenderedNotification } from "./templates.ts";
 
 export type RpcName =
+  | "cbbs_enqueue_due_appointment_reminders"
   | "cbbs_claim_notification_batch"
   | "cbbs_authorize_notification_send"
   | "cbbs_complete_notification_attempt";
@@ -193,10 +194,36 @@ export function createHandler(dependencies: DispatcherDependencies) {
       return jsonResponse(401, { code: "unauthorized" });
     }
 
-    // Never claim an outbox row until a real provider adapter is configured.
-    // This keeps queue leases and retry counters untouched while delivery is off.
+    // Never enqueue reminders or claim an outbox row until a real provider
+    // adapter is configured. This prevents a dormant scheduler from building
+    // a queue of reminders that cannot be delivered.
     if (!dependencies.transport.ready) {
       return jsonResponse(503, { code: "delivery_provider_not_configured" });
+    }
+
+    // Generate due six-hour reminders immediately before claiming the batch.
+    // This keeps reminder creation and dispatch on the same enabled invocation.
+    let reminderEnqueueResult: RpcResult;
+    try {
+      reminderEnqueueResult = await dependencies.rpc(
+        "cbbs_enqueue_due_appointment_reminders",
+        {},
+      );
+    } catch {
+      return jsonResponse(503, { code: "appointment_reminder_enqueue_unavailable" });
+    }
+
+    if (reminderEnqueueResult.error) {
+      return jsonResponse(503, { code: "appointment_reminder_enqueue_unavailable" });
+    }
+
+    const remindersQueued = reminderEnqueueResult.data;
+    if (
+      typeof remindersQueued !== "number"
+      || !Number.isSafeInteger(remindersQueued)
+      || remindersQueued < 0
+    ) {
+      return jsonResponse(502, { code: "invalid_appointment_reminder_enqueue_response" });
     }
 
     let claimResult: RpcResult;
@@ -217,6 +244,7 @@ export function createHandler(dependencies: DispatcherDependencies) {
     }
 
     const summary = {
+      remindersQueued,
       claimed: claimResult.data.length,
       sent: 0,
       failed: 0,

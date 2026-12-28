@@ -15,7 +15,7 @@ The worker is designed to use the existing service-role-only database RPCs in th
 
 This order is important. The claim RPC deliberately withholds direct-marketing recipient details and message payloads. The final authorisation RPC checks the current lease and, for marketing, current customer status, channel-specific consent and the stored destination. A strict versioned renderer then converts known event payloads to fixed plain-text copy; the transport receives that rendered content, not the raw database payload. The worker does not hand a message to a provider unless both checks succeed.
 
-The current batch limit is 10 with a 120-second lease. Provider failures use bounded exponential retry delays beginning at 60 seconds and capped at six hours. The notification UUID is passed as the provider idempotency key. This is an at-least-once queue: a provider may accept a message while the database acknowledgement fails, so the future provider adapter must use idempotency where supported and operators must monitor unacknowledged handoffs.
+The current batch limit is 10 with a 120-second lease. Before claiming a batch, the authenticated worker calls `cbbs_enqueue_due_appointment_reminders()` and records the inserted count as `remindersQueued`. If this RPC fails or returns an invalid count, dispatch stops before any outbox lease is claimed. The reminder RPC is called only after the provider readiness check passes, so a disabled worker cannot build a backlog of undeliverable reminders. Provider failures use bounded exponential retry delays beginning at 60 seconds and capped at six hours. The notification UUID is passed as the provider idempotency key. This is an at-least-once queue: a provider may accept a message while the database acknowledgement fails, so the future provider adapter must use idempotency where supported and operators must monitor unacknowledged handoffs.
 
 ## Security boundary
 
@@ -42,6 +42,18 @@ The reminder enqueue function is intended to run every five minutes. It queues a
 
 No scheduler has been created or enabled. The SQL function is ready for a future scheduler, but six-hour reminders will not be queued automatically until that scheduler is configured.
 
+## Scheduled invocation
+
+The repository includes `.github/workflows/cbbs-notification-dispatch.yml`, which is designed to invoke the Edge Function every five minutes on the default branch and can also be run manually after it is available on that branch. The schedule makes no network request unless all three repository settings are present:
+
+- Repository variable `CBBS_NOTIFICATION_DISPATCH_ENABLED` is exactly `true`.
+- Repository secret `CBBS_NOTIFICATION_WORKER_URL` points to the HTTPS Supabase function URL ending in `/functions/v1/cbbs-notification-dispatch`.
+- Repository secret `CBBS_NOTIFICATION_WORKER_SECRET` contains the same random value configured as the Supabase Edge Function secret `CBBS_NOTIFICATION_WORKER_SECRET`; it must contain at least 32 characters.
+
+The workflow skips without making a request while the enable variable is absent or false. Do not enable it until a tested provider adapter is deployed and the Edge Function is ready. The function currently supplies a disabled transport, so it returns `503 delivery_provider_not_configured` before generating reminders or claiming messages.
+
+GitHub scheduled workflows run only from the default branch, can be delayed or dropped during periods of high load, and are automatically disabled in public repositories after 60 days without repository activity. The schedule is therefore an economical five-minute trigger, not a hard real-time guarantee. Check the Actions run history after enabling it.
+
 ## Why delivery remains disabled
 
 No email or WhatsApp provider has been selected, configured or tested for CBBS. The production entry point therefore supplies a disabled transport adapter. The handler returns `503 delivery_provider_not_configured` before it calls the claim RPC. This means it does not lease messages, increment attempt counters, create retries or invoke a provider.
@@ -50,4 +62,4 @@ A later provider integration must implement and test a real adapter for every ch
 
 ## Operational boundary
 
-No cron schedule, provider account, provider credentials, live function, production database object or customer notification was created or changed by this implementation. The appointment lifecycle migration and tests are part of draft PR #25 only. There is no claim that CBBS can currently send email or WhatsApp messages, and no POPIA-compliance determination is made.
+No repository enable variable or worker secret, provider account, provider credentials, live function, production database object or customer notification was created or changed by this implementation. The scheduled workflow is dormant until the enable variable and both repository secrets are configured. The appointment lifecycle migration and tests are part of draft PR #25 only. There is no claim that CBBS can currently send email or WhatsApp messages, and no POPIA-compliance determination is made.
