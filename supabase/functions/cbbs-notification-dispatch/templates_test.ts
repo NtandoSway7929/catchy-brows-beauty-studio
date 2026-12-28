@@ -211,7 +211,7 @@ Deno.test("renders training request receipt, owner alert, confirmation and decli
   };
 
   const ownerRequest = renderNotification("training.enrolment_requested", "internal", base);
-  assert(ownerRequest !== null && ownerRequest.text.includes("needs review"), "Training request owner notice was not rendered");
+  assert(ownerRequest !== null && ownerRequest.channel === "internal" && ownerRequest.subject.includes("needs review"), "Training request owner notice was not rendered");
 
   const receipt = renderNotification("training.enrolment_received", "email", base);
   assert(receipt !== null && receipt.text.includes("not confirmed yet"), "Training request receipt incorrectly implied confirmation");
