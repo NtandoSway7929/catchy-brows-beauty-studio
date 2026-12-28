@@ -1,10 +1,10 @@
 # CBBS Phase 2 — Backend foundation and operational workflows
 
-**Status:** Source implementation consolidated in [PR #25](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/pull/25). The latest database, website and session-broker CI workflows passed on 28 December 2026. This is **not** a production deployment or a declaration that all commercial operations are complete.
+**Status:** Backend source and first-party authenticated frontend migration are consolidated in [PR #25](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/pull/25). Database, website and session-broker CI passed on 28 December 2026. The Worker route/domain and managed Supabase remain unconfigured, so this is **not** a production deployment or a declaration that all commercial operations are complete.
 
 **Repository:** `NtandoSway7929/catchy-brows-beauty-studio`  
 **Working branch:** `reconcile/phase-2-on-current-main-20261223`  
-**Reviewed head before this documentation update:** `cab622059ed058d8cbaa6415535d71e12ad7ec8a`  
+**Verified migration head:** `d07251d0bc1099b77efb3b2542ac258d9cffaa48`  
 **Supabase project:** `bvqelwkeoqfzdacaoerp`, region `eu-west-1`, PostgreSQL 17.
 
 ## 1. What Phase 2 now implements
@@ -62,7 +62,9 @@
 - Database owner operations enforce AAL2, and the Studio routes share an owner/MFA gate.
 - The source-only Cloudflare Worker implements password sign-in, opaque HttpOnly cookie sessions, encrypted server-side Supabase token storage, TOTP enrolment/challenge/verification, sign-out, owner self-status and authentication rate limiting.
 - Rate-limit identifiers are pseudonymous HMACs, buckets use SQLite-backed Durable Objects, and authentication/MFA operations fail closed when the limiter is unavailable.
-- The Worker has not been deployed and the frontend is **not yet migrated to it**. The existing website still makes direct Supabase Auth/REST/RPC requests; the tab-scoped `sessionStorage` work is only an interim persistence reduction. The Worker does not expose a generic Supabase proxy and does not yet provide the complete allowlisted application API needed to replace every current browser operation.
+- The Studio security page and gate, all authenticated owner workspaces in this scope, and the customer account page now call the first-party broker contract. Fixed owner/customer RPC allowlists prevent arbitrary upstream calls; the Worker checks AAL2 before each owner RPC.
+- Legacy owner/customer browser token keys are cleared and the browser-session compatibility helpers no longer read or persist Supabase tokens. The browser sends no bearer tokens or Supabase API key on authenticated application requests.
+- The Worker and frontend are still **source-only**: there is no connected CBBS first-party hostname, deployed Worker or `/api/*` route. The public appointment/event/quote Edge Function paths remain separate, verified public-intake endpoints.
 
 ## 2. Automated verification
 
@@ -70,9 +72,9 @@ The current source head before this documentation-only close-out passed all thre
 
 | Workflow | Result | Run |
 |---|---|---|
-| PostgreSQL 17 database migrations, Edge Function checks/tests and regression suite | Passed | [52371211346](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211346) |
-| Cloudflare Worker build, TypeScript and synthetic tests | Passed | [52371211441](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211441) |
-| Website lint and GitHub Pages static export | Passed | [52371211315](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211315) |
+| PostgreSQL 17 database migrations, Edge Function checks/tests and regression suite | Passed | [52377490901](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52377490901) |
+| Cloudflare Worker build, TypeScript and synthetic tests | Passed | [52377490783](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52377490783) |
+| Website lint and GitHub Pages static export | Passed | [52377490815](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52377490815) |
 
 The database workflow applied the full migration set to disposable PostgreSQL 17 and passed the included function/privilege, RLS, owner, customer, appointment, calendar, training, event, payment-allocation, notification, consent, MFA and concurrency regression steps. It also type-checked and tested the source Edge Functions.
 
@@ -86,7 +88,7 @@ The Worker workflow builds and tests against the local Workers runtime with Supa
 2. **Managed Supabase compatibility:** validate the migration sequence against the actual managed Supabase Auth schema, event-trigger behavior, grants, extensions and platform settings. The current project has no application migrations/tables/functions installed.
 3. **Existing Security Advisor finding:** the managed project currently reports that `anon` and `authenticated` can execute the existing `public.rls_auto_enable()` SECURITY DEFINER function. The first foundation migration revokes those API-role grants while preserving the event-trigger path. Apply only after a recoverable pre-release backup and verify the actual trigger and Security Advisor result afterward.
 4. **First-owner bootstrap:** independently verify the intended Auth identity, complete TOTP, then use the controlled administrator-only owner provisioning procedure. No owner identity is currently provisioned.
-5. **Frontend authentication cutover:** confirm CBBS domain ownership and DNS, deploy the Worker behind the same first-party HTTPS host, then migrate the Studio security page and gate. Migrate every owner/customer data operation to explicit allowlisted Worker handlers before removing browser-held Supabase tokens. Do not use a generic REST/RPC relay or silently fall back to direct browser requests.
+5. **Production authentication cutover:** the authenticated Studio/customer frontend source now uses the allowlisted broker routes and browser token persistence is retired. Confirm CBBS domain ownership and DNS, deploy the Worker behind the same first-party HTTPS host, configure the route/secrets, and complete end-to-end cookie/MFA/API tests. The current GitHub Pages host is not connected to the Worker.
 6. **Privacy/security acceptance:** complete the POPIA section 72 assessment for Supabase/Cloudflare EU processing, provider agreements/subprocessors, retention, data-subject handling, breach response, and GitHub Pages sensitive-transaction review. The Worker source configuration intentionally has no production hostname, Supabase values or encryption secret.
 7. **Operational functions:** after their migrations and secrets are ready, deploy the six Supabase Edge Functions declared in `supabase/config.toml`: appointment intake, event enquiry intake, event quote handling, notification dispatch, owner-summary scheduling and Brevo delivery webhook. Their provider and bearer secrets must remain server-side.
 8. **Payment and cancellation completion:** decide the payment provider and configure its approved adapter/webhook; finish EFT verification, refund/reversal/correction handling and confirmed-appointment cancellation rules before offering those operations.

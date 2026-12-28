@@ -90,18 +90,32 @@ Sources:
 
 The Worker must expose explicit handlers, not a general-purpose Supabase/PostgREST proxy.
 
-### Authentication endpoints
+### Authentication and registration endpoints (implemented in source)
 
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/auth/sign-in` | Accept email/password and begin Supabase Auth sign-in. |
-| `GET /api/auth/session` | Return a minimal session status, never Supabase tokens. |
-| `POST /api/auth/mfa/challenge` | Start a challenge for an enrolled TOTP factor. |
-| `POST /api/auth/mfa/verify` | Verify TOTP and persist the upgraded session. |
-| `POST /api/auth/mfa/enrol` | Create a TOTP enrolment for the signed-in pre-owner account. Return the setup QR/secret only for the one-time enrolment flow and never persist it in ordinary session records. |
-| `POST /api/auth/sign-out` | Revoke where supported, delete server session and expire cookie. |
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/api/session` | POST | Password sign-in; creates the opaque HttpOnly session cookie. |
+| `/api/session` | GET | Return minimal account identity; never return Supabase tokens. |
+| `/api/session` | DELETE | Destroy the server-side session, best-effort provider logout and expire the cookie. |
+| `/api/session/mfa/status` | GET | Read the caller's own owner/AAL status. |
+| `/api/session/mfa/factors` | GET | List sanitised MFA factor metadata. |
+| `/api/session/mfa/factors` | POST | Enrol TOTP and return one-time QR/setup material only for that flow. |
+| `/api/session/mfa/factors/:id/challenge` | POST | Create a challenge for a valid factor ID. |
+| `/api/session/mfa/factors/:id/verify` | POST | Verify TOTP, replace encrypted server-side tokens and re-check owner/AAL status. |
+| `/api/session/mfa/factors/:id` | DELETE | Remove only an unverified TOTP factor. |
+| `/api/customer/register` | POST | Register a customer with a fixed CBBS account confirmation return URL; no tokens or session cookie are returned. |
 
-The exact request and response shapes must be defined from the existing Supabase MFA implementation before coding.
+### Authenticated application endpoints (implemented in source)
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/api/owner/appointments/pending` | GET | Fixed owner appointment-queue projection; requires AAL2 owner status. |
+| `/api/owner/rpc/:name` | POST | Exact allowlist of owner RPCs; each request re-checks the owner role and AAL2 before forwarding. |
+| `/api/customer/rpc/:name` | POST | Exact allowlist of customer-scoped RPCs; database RLS remains authoritative for customer ownership. |
+
+The browser uses these relative same-origin endpoints through `web/src/lib/cbbs-api.ts`. It sends the HttpOnly cookie automatically and does not attach Supabase bearer tokens or a Supabase API key. Legacy browser session keys are cleared by `web/src/lib/browser-session.ts`.
+
+The Worker has no general REST/PostgREST/RPC proxy. Owner and customer route names are matched against separate fixed allowlists; the client cannot choose an upstream URL, schema, table, method or arbitrary RPC.
 
 An AAL1/pre-auth session may use only the minimum authentication and MFA-enrolment operations needed to reach AAL2. It must not read customer or studio data. Owner workspace operations require the server-side session to reach AAL2 and the database owner-status RPC to confirm both the owner role and access grant. TOTP enrolment must not grant the owner role; owner provisioning remains a separate administrator-controlled operation.
 
@@ -109,14 +123,16 @@ Customer sessions remain distinct from owner sessions. They may access only the 
 
 ### Application API operations
 
-- Replace browser calls to Supabase REST/RPC and Auth with explicit same-origin `/api/*` handlers.
-- Maintain a reviewed allowlist of exact CBBS operations. Each handler selects its own fixed Supabase path and HTTP method.
-- The Worker attaches the stored user access token server-side and calls Supabase using the public anon key. RLS and the existing owner-only RPC checks therefore remain authoritative.
-- Never accept a client-supplied Supabase URL, schema, table name, RPC name, method or arbitrary upstream URL.
+- The source migration replaces authenticated browser calls to Supabase Auth/REST/RPC in the Studio security page, shared Studio gate, appointment queue, reschedule queue, calendar, confirmed agenda, operational dashboard, customer linking/directory, event workspace, training workspace, notification inbox/backlog/channel review and customer account page.
+- The owner route uses the exact `OWNER_RPC_ALLOWLIST`, requires a valid cookie session, checks owner+AAL2 status on every call and then forwards a fixed Supabase RPC with the server-held user token.
+- The customer route uses the separate `CUSTOMER_RPC_ALLOWLIST`; customer RLS and account-linking restrictions remain authoritative.
+- Public appointment/event/quote Edge Function calls remain separate public intake endpoints and retain their own origin, Turnstile, validation and rate-limit controls.
+- The Worker attaches the stored user access token server-side and calls Supabase using the public anon key. RLS and existing owner-only RPC checks remain authoritative.
+- Never accept a client-supplied Supabase URL, schema, table name, method or arbitrary upstream URL.
 - Do not add a service-role key to the browser. Do not use a service-role key in the BFF as a shortcut around RLS.
-- Do not silently fall back to direct browser-to-Supabase requests if the BFF is unavailable.
+- The browser never silently falls back to direct authenticated Supabase calls. If the Worker route is missing or unavailable, authenticated workspaces remain blocked.
 
-The route migration must cover every current owner and customer operation, including notification, calendar, appointment, event, training, account linking, customer directory and payment-related owner workflows. The complete allowlist is a coding milestone and must be derived from the current code, not guessed from this summary.
+The owner/customer frontend migration is implemented in source; production deployment and browser-level end-to-end verification remain release gates.
 
 ## 5. Request security controls
 
@@ -167,8 +183,8 @@ Suggested release sequence:
 5. Set GitHub Pages custom-domain DNS values. Initially validate the site and GitHub HTTPS certificate without the Worker route.
 6. Build and publish the custom-domain static export with no project base path. Verify all assets, routes, booking links, Auth redirects and Turnstile configuration.
 7. Enable proxying for the web host and add the path-specific `/api/*` Worker route.
-8. Complete Worker local/runtime tests, synthetic-user tests, RLS/MFA tests and security review before configuring production secrets or switching the frontend to BFF calls.
-9. Remove browser-token persistence from the custom-domain release. Clear/decommission the old `cbbs.owner.session.v1` and `cbbs.customer.session.v1` storage flows on the legacy GitHub Pages origin and require fresh sign-in on the new origin.
+8. The source already points authenticated owner/customer screens at the BFF routes and clears legacy browser token keys. Deploy only after Worker build/runtime tests, allowlist/MFA tests, RLS checks and security review pass.
+9. After cutover, verify that old GitHub Pages sessions cannot be reused and require fresh sign-in on the CBBS first-party origin.
 10. Re-run hosted end-to-end smoke tests, rollback tests, POPIA documentation and backup/recovery checks.
 
 ## 8. Required automated and hosted tests

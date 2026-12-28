@@ -1,6 +1,6 @@
 # CBBS first-party session broker
 
-This is a source-only Cloudflare Worker project. It is not connected to a production hostname, deployed Worker, Supabase project, or the GitHub Pages frontend.
+This is a source-only Cloudflare Worker project. The authenticated Studio and customer frontend source now calls its same-origin `/api/*` contract, but there is no production hostname, deployed Worker, Cloudflare route, production secret or live Supabase migration connected yet.
 
 ## Implemented same-origin routes
 
@@ -15,6 +15,22 @@ This is a source-only Cloudflare Worker project. It is not connected to a produc
 - \`DELETE /api/session/mfa/factors/:id\`: remove only an unverified TOTP factor after checking the caller's factor list.
 
 These are fixed handlers, not a generic Auth, REST, PostgREST or RPC proxy. Owner-only database operations remain protected by Supabase RLS and \`cbbs_owner_mfa_status()\`; a password sign-in or TOTP enrolment does not assign the owner role.
+
+## Implemented authenticated application API
+
+The frontend uses the following same-origin routes in source:
+
+- `GET /api/owner/appointments/pending`: fixed appointment-queue projection for an authenticated AAL2 owner.
+- `POST /api/owner/rpc/:name`: the Worker accepts only the exact `cbbs_owner_*` functions in `OWNER_RPC_ALLOWLIST`, checks the caller's current database owner/AAL2 status, and forwards the fixed RPC through the server-held user session.
+- `POST /api/customer/rpc/:name`: the Worker accepts only the customer-scoped functions in `CUSTOMER_RPC_ALLOWLIST`; the database RLS policies continue to scope reads/mutations to the authenticated customer.
+- `POST /api/customer/register`: server-side Supabase Auth registration with a fixed `/account` confirmation return URL, generic failure messages, origin checks and signup rate limits. It returns no access/refresh token and does not create a session cookie.
+- The browser API helper only calls same-origin `/api/*` paths, uses the HttpOnly cookie and never attaches a bearer token or Supabase API key.
+- The Studio security page/gate, appointments, reschedules, calendar, agenda, dashboard, customer linking/directory, events, training and notifications workspaces, and customer account page now use the broker client in source.
+- Legacy owner/customer session-storage keys are cleared; compatibility helpers no longer read or persist browser-held Supabase sessions.
+
+The owner/customer RPC names are explicit allowlists, not client-selected Supabase URLs, schemas, tables, methods or arbitrary RPCs. Public appointment/event/quote intake remains a separate unauthenticated Edge Function path with its own exact-origin, Turnstile, validation and rate-limit controls. It is not an authenticated browser-token fallback.
+
+**Production boundary:** the GitHub Pages origin does not currently route `/api/*` to this Worker. Therefore the source migration is not yet live. If the same-origin Worker route is absent or unavailable, the frontend reports the secure service as unavailable; it does not fall back to direct Supabase Auth/REST/RPC calls.
 
 ## Session and limiter storage
 
@@ -73,8 +89,8 @@ No hostname, custom domain, Worker route, cron trigger, \`workers.dev\` URL, DNS
 2. Complete the POPIA section 72 cross-border assessment for Supabase EU and both Cloudflare EU Durable Object namespaces, including subprocessors, contracts, retention, data-subject handling and breach response.
 3. Review token-bucket thresholds under synthetic load and real operational assumptions; add structured monitoring/alerts for 429/503 outcomes without logging identifiers or credentials.
 4. Complete threat modelling, security review, dependency/lockfile policy, key rotation and recovery procedures, operational alerting, backups/restore and incident response.
-5. Migrate the Studio security page and every required frontend authentication/session operation to the allowlisted broker routes. The browser must not fall back to direct Supabase authentication if the broker is unavailable.
-6. Migrate every required owner/customer data operation to explicit allowlisted Worker handlers. No generic Supabase/PostgREST/RPC proxy is provided.
+5. Deploy the Worker on the verified CBBS first-party HTTPS hostname and route `/api/*` to it. The Studio security page, access gate and authenticated owner/customer screens already use the allowlisted broker API in source; they will remain unavailable until this route is connected.
+6. Complete deployed browser-level tests for the existing owner/customer allowlisted routes, cookie scope/expiry, sign-in, refresh-token rotation, TOTP, sign-out, CSRF/origin rejection and owner/customer isolation. Do not add a generic Supabase/PostgREST/RPC proxy or direct-browser fallback.
 7. Preserve \`cbbs_owner_mfa_status()\`, AAL2 and database RLS as the authoritative owner-access boundary before enabling owner-only handlers.
 8. Implement customer/owner separation, verified-email linking, session revocation and expiry behavior end to end.
 9. Validate concurrency and refresh-token rotation under real load, plus browser-level cookie, CSRF, XSS, account takeover and session fixation tests.
@@ -83,8 +99,8 @@ No hostname, custom domain, Worker route, cron trigger, \`workers.dev\` URL, DNS
 
 ## Known limitations
 
-- The frontend is not yet connected to this Worker; existing website components still call Supabase directly.
-- MFA enrolment, factor listing, challenge, verification and owner-status routes are implemented server-side, but browser migration remains outstanding.
+- The frontend source is migrated to the Worker route contract, but the live site is not connected because the CBBS first-party domain, Worker deployment and `/api/*` route are not configured.
+- The public appointment/event/quote intake forms continue to call their separately protected public Edge Functions; this is not an authenticated Auth/REST/RPC fallback.
 - Login/MFA rate limits have local concurrency and HTTP behavior tests; thresholds still require an operational review and the rate gate has not been load-tested against a deployed Cloudflare account.
 - The GitHub Pages sensitive-transaction warning requires an explicit security review before sending passwords through the proposed topology.
 - Session refresh uses a short SQLite lease to reduce parallel refresh-token reuse. A failed provider 5xx/network operation releases the lease; invalid/revoked refresh credentials clear the local session.
