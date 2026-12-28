@@ -191,7 +191,7 @@ Deno.test("renders customer reschedule receipt, approval, decline and owner aler
     customer_id: customerId,
     current_start_at: "2026-12-28T10:00:00.000Z",
   });
-  assert(owner !== null && owner.text.includes("needs review"), "Owner reschedule alert was not rendered");
+  assert(owner !== null && owner.channel === "internal" && owner.subject.includes("needs review"), "Owner reschedule alert was not rendered");
 });
 
 Deno.test("rejects unknown event types, malformed payloads and unsupported channels", () => {
