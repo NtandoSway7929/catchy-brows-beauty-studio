@@ -20,12 +20,16 @@ function claim(overrides: Record<string, unknown> = {}) {
   return {
     notification_id: notificationId,
     lease_token: leaseToken,
-    event_type: "appointment.confirmed",
+    event_type: "training.payment_deadline_cancelled",
     channel: "email",
     recipient_name: "Customer",
     recipient_email: "customer@example.invalid",
     recipient_phone: null,
-    payload: { message: "Your appointment is confirmed." },
+    payload: {
+      training_enrolment_id: "2c3e7b16-67b2-47d1-94bd-2c920d203baa",
+      payment_deadline_at: "2026-12-28T10:00:00.000Z",
+      cancelled_at: "2026-12-28T10:01:00.000Z",
+    },
     attempt_number: 1,
     lease_expires_at: "2026-12-28T12:02:00.000Z",
     ...overrides,
@@ -36,12 +40,16 @@ function approved(overrides: Record<string, unknown> = {}) {
   return [{
     authorized: true,
     reason: "transactional",
-    event_type: "appointment.confirmed",
+    event_type: "training.payment_deadline_cancelled",
     channel: "email",
     recipient_name: "Customer",
     recipient_email: "customer@example.invalid",
     recipient_phone: null,
-    payload: { message: "Your appointment is confirmed." },
+    payload: {
+      training_enrolment_id: "2c3e7b16-67b2-47d1-94bd-2c920d203baa",
+      payment_deadline_at: "2026-12-28T10:00:00.000Z",
+      cancelled_at: "2026-12-28T10:01:00.000Z",
+    },
     ...overrides,
   }];
 }
@@ -146,7 +154,7 @@ Deno.test("does not claim queue rows while a provider adapter is unavailable", a
   assert(test.sent.length === 0, "The disabled worker invoked a provider");
 });
 
-Deno.test("claims, authorises, sends and acknowledges in that order", async () => {
+Deno.test("claims, authorises, renders, sends and acknowledges in that order", async () => {
   const test = harness();
   const response = await test.handler(test.request());
   const body = await response.json();
@@ -162,11 +170,13 @@ Deno.test("claims, authorises, sends and acknowledges in that order", async () =
     "Provider handoff did not occur between preflight and completion",
   );
   assert(test.sent[0].idempotencyKey === notificationId, "Notification ID was not supplied as provider idempotency key");
+  assert(test.sent[0].content.text.includes("Your training booking"), "Versioned customer copy was not rendered");
+  assert(test.sent[0].content.template === "training-payment-deadline-cancelled-customer-v1", "Unexpected content template");
   assert(test.calls[0].args.p_batch_size === 10, "Unexpected batch size");
   assert(test.calls[0].args.p_lease_seconds === 120, "Unexpected lease duration");
 });
 
-Deno.test("direct-marketing payload and recipient are only passed after the authorisation RPC", async () => {
+Deno.test("does not send unknown marketing templates even after database consent authorisation", async () => {
   const marketingClaim = claim({
     event_type: "marketing.campaign",
     recipient_name: null,
@@ -180,18 +190,16 @@ Deno.test("direct-marketing payload and recipient are only passed after the auth
       event_type: "marketing.campaign",
       recipient_name: "Marketing Customer",
       recipient_email: "marketing@example.invalid",
-      payload: { subject: "Studio update", body: "New availability." },
+      payload: { subject: "Unreviewed campaign", body: "Unreviewed free-form copy." },
     }),
   });
   const response = await test.handler(test.request());
-  assert(response.status === 200, "Marketing dispatch orchestration failed");
-  assert(test.sent.length === 1, "Authorised marketing message was not sent to the transport");
-  assert(test.sent[0].recipientEmail === "marketing@example.invalid", "Authorised address was not released");
-  assert(
-    (test.sent[0].payload as Record<string, unknown>).subject === "Studio update",
-    "Authorised payload was not released",
-  );
-  assert(test.events.indexOf("cbbs_authorize_notification_send") < test.events.indexOf("provider.send"), "Marketing provider was called before authorisation");
+  const body = await response.json();
+  const completion = test.calls.find((call) => call.name === "cbbs_complete_notification_attempt");
+  assert(response.status === 200, "Unrecognised marketing event broke the batch response");
+  assert(test.sent.length === 0, "Unrecognised marketing content reached the provider");
+  assert(body.templateErrors === 1, "Unsupported template was not counted");
+  assert(completion?.args.p_error_code === "notification_template_unavailable", "Unsupported template was not safely deferred");
 });
 
 Deno.test("does not send or acknowledge a denied notification", async () => {
