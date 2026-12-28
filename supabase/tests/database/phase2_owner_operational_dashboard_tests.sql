@@ -11,6 +11,7 @@ declare
   v_recent_customer_count_before bigint;
   v_pending_appointments_before bigint;
   v_pending_reschedules_before bigint;
+  v_pending_event_enquiries_before bigint;
   v_unread_payment_alerts_before bigint;
   v_unread_owner_alerts_before bigint;
   v_appointment_id uuid;
@@ -34,6 +35,10 @@ begin
   select count(*) into v_pending_reschedules_before
   from public.appointment_reschedule_requests
   where status = 'pending';
+
+  select count(*) into v_pending_event_enquiries_before
+  from public.event_enquiries
+  where status in ('submitted', 'under_review');
 
   select count(*) into v_unread_payment_alerts_before
   from public.notification_outbox
@@ -78,6 +83,17 @@ begin
     'Dashboard aggregate test request'
   );
 
+  insert into public.event_enquiries(
+    customer_id, event_type, event_date, group_size, requested_services, status
+  ) values (
+    v_appointment_customer_id,
+    'Dashboard test event',
+    (timezone('Africa/Johannesburg', now())::date + 40),
+    4,
+    '["Professional makeup"]'::jsonb,
+    'submitted'
+  );
+
   insert into public.notification_outbox(
     idempotency_key, event_type, recipient_name, channel, payload, purpose
   ) values
@@ -115,6 +131,10 @@ begin
   if v_summary.pending_reschedule_requests <> v_pending_reschedules_before + 1 then
     raise exception 'Expected one new pending reschedule request above baseline %, got %',
       v_pending_reschedules_before, v_summary.pending_reschedule_requests;
+  end if;
+  if v_summary.pending_event_enquiries <> v_pending_event_enquiries_before + 1 then
+    raise exception 'Expected one new pending event enquiry above baseline %, got %',
+      v_pending_event_enquiries_before, v_summary.pending_event_enquiries;
   end if;
   if v_summary.customer_records_added_last_7_days <> v_recent_customer_count_before + 2 then
     raise exception 'Expected two new recent customer records above the baseline of %, got %',
