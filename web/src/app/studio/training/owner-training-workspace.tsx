@@ -53,11 +53,11 @@ async function authRequest(path: string, body?: unknown) {
 async function currentSession(): Promise<Session | null> {
   const saved = readSession();
   if (!saved) return null;
-  if (saved.expires_at && saved.expires_at * 1000 > Date.now() + 60_000) return saved;
+  if (saved.expires_at && saved.expires_at * 1000 > nowMs + 60_000) return saved;
   if (!saved.refresh_token) { saveSession(null); return null; }
   try {
     const result = await authRequest("token?grant_type=refresh_token", { refresh_token: saved.refresh_token });
-    const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
+    const next = { ...result, expires_at: Math.floor(nowMs / 1000) + Number(result.expires_in || 3600) } as Session;
     saveSession(next); return next;
   } catch { saveSession(null); return null; }
 }
@@ -81,7 +81,7 @@ async function rpc<T>(session: Session, name: string, args: Record<string, unkno
   if (response.status === 401 && active.refresh_token) {
     const refreshed = await authRequest("token?grant_type=refresh_token", { refresh_token: active.refresh_token });
     if (!refreshed.access_token || !refreshed.refresh_token) throw new Error("Your studio session expired. Sign in again.");
-    active = { ...refreshed, expires_at: Math.floor(Date.now() / 1000) + Number(refreshed.expires_in || 3600) } as Session;
+    active = { ...refreshed, expires_at: Math.floor(nowMs / 1000) + Number(refreshed.expires_in || 3600) } as Session;
     saveSession(active); response = await request(active);
   }
   const data = await response.json().catch(() => ({}));
@@ -140,6 +140,7 @@ export function OwnerTrainingWorkspace() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [nowMs, setNowMs] = useState(0);
   const [programmeFormOpen, setProgrammeFormOpen] = useState(false);
   const [programmeId, setProgrammeId] = useState<string | null>(null);
   const [programme, setProgramme] = useState(blankProgramme);
@@ -165,6 +166,13 @@ export function OwnerTrainingWorkspace() {
     return response.session;
   }, []);
   const refresh = useCallback(async (active: Session) => { await assertOwner(active); return load(active); }, [load]);
+
+  useEffect(() => {
+    const updateClock = () => setNowMs(Date.now());
+    updateClock();
+    const interval = window.setInterval(updateClock, 60_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -201,7 +209,7 @@ export function OwnerTrainingWorkspace() {
       if (!configured) throw new Error("Studio access is not configured. Contact the site administrator.");
       const result = await authRequest("token?grant_type=password", { email: email.trim(), password });
       if (!result.access_token || !result.refresh_token) throw new Error("Sign-in did not return a valid session.");
-      const next = { ...result, expires_at: Math.floor(Date.now() / 1000) + Number(result.expires_in || 3600) } as Session;
+      const next = { ...result, expires_at: Math.floor(nowMs / 1000) + Number(result.expires_in || 3600) } as Session;
       await assertOwner(next);
       const refreshed = await refresh(next); saveSession(refreshed); setSession(refreshed); setPassword("");
     } catch (cause) {
@@ -279,7 +287,7 @@ export function OwnerTrainingWorkspace() {
       if (starts && ends) {
         if (new Date(ends).getTime() <= new Date(starts).getTime()) throw new Error("The session end must be later than its start.");
         if (dateKeyForIso(starts) !== sessionForm.date) throw new Error("The session start time must fall on the selected Johannesburg date.");
-        if (sessionForm.status === "scheduled" && new Date(starts).getTime() <= Date.now()) throw new Error("A scheduled session must start in the future.");
+        if (sessionForm.status === "scheduled" && new Date(starts).getTime() <= nowMs) throw new Error("A scheduled session must start in the future.");
       } else if (sessionForm.status === "scheduled") throw new Error("A scheduled session needs both a start and end time.");
 
       const editing = Boolean(sessionId);
@@ -331,7 +339,7 @@ export function OwnerTrainingWorkspace() {
     (editingTrainingSession.status === "cancelled" ||
       (editingTrainingSession.confirmed_seats === 0 && editingTrainingSession.pending_enrolments === 0)));
   const canCompleteEditingSession = Boolean(editingTrainingSession?.ends_at &&
-    (editingTrainingSession.status === "completed" || new Date(editingTrainingSession.ends_at).getTime() <= Date.now()));
+    (editingTrainingSession.status === "completed" || new Date(editingTrainingSession.ends_at).getTime() <= nowMs));
 
   if (!ready) return <div className="studio-training-status" role="status">Checking studio access…</div>;
   if (!configured) return <div className="account-panel studio-training-access"><h2>Owner access is not configured</h2><p className="account-muted">The required public Supabase connection values are not available. No training data has been requested.</p></div>;
@@ -468,7 +476,7 @@ export function OwnerTrainingWorkspace() {
               <p>{displayDate(item.scheduled_date)} · {item.seats_requested} seat(s) · {item.has_active_allocation ? "Reservation active" : "Reservation missing"}</p>
               {!item.has_active_allocation && <p className="studio-training-warning">This enrolment has no active calendar allocation. Reconcile it before relying on capacity.</p>}
             </div>
-            {item.ends_at && new Date(item.ends_at).getTime() <= Date.now() && <button className="outline-button" type="button" onClick={() => void complete(item)} disabled={Boolean(workingEnrolment)}>{workingEnrolment === item.enrolment_id ? "Processing…" : "Mark complete"}</button>}
+            {item.ends_at && new Date(item.ends_at).getTime() <= nowMs && <button className="outline-button" type="button" onClick={() => void complete(item)} disabled={Boolean(workingEnrolment)}>{workingEnrolment === item.enrolment_id ? "Processing…" : "Mark complete"}</button>}
           </li>)}</ul>
         )}
       </section>
