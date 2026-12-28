@@ -12,6 +12,8 @@ The forward-only migration:
 - Adds one limited authenticated self-status RPC, cbbs_owner_mfa_status(). It reports only whether the caller's own account has the owner role, the caller's current AAL, the required AAL and whether owner access is granted. It returns no business, customer, appointment, event, payment, notification or other-user data.
 - Treats JWTs without an AAL claim as AAL1.
 
+All routes beneath `/studio` now pass through a shared client route gate, except `/studio/security`. The gate calls the database self-status RPC before protected page content mounts. It blocks missing sessions, non-owner accounts and sessions below AAL2, and directs users to the single MFA sign-in path. This improves the sign-in journey; database RLS and owner RPC checks remain the actual authorization boundary.
+
 Customer self-service operations are not changed by this owner-specific rule.
 
 ## Owner provisioning and sign-in

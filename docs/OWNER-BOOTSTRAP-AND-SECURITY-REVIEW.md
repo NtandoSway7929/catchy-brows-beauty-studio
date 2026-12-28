@@ -36,7 +36,7 @@ Advisor remediation reference: https://supabase.com/docs/guides/database/databas
 3. Review effective table, sequence, schema and function privileges in managed Supabase. RLS is row-level filtering; grants determine whether a role can reach an object at all.
 4. Verify that no views, RPCs, Storage policies or future tables are introduced without their own explicit security review.
 5. Keep service-role and database-owner credentials exclusively on trusted server-side/admin paths. Never expose them in browser code or `NEXT_PUBLIC_*` variables.
-6. Enrol and enforce MFA for the owner account before enabling administrative access. Do not rely on a client-side hidden route as an authorization boundary.
+6. Enrol and enforce MFA for the owner account before enabling administrative access. The shared `/studio` route gate directs every workspace through `/studio/security`, but do not rely on this client-side route gate as an authorization boundary; database RLS and owner RPC checks must continue to require AAL2.
 
 ## 3. Controlled first-owner bootstrap
 
