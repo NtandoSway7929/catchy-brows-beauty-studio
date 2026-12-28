@@ -1,0 +1,39 @@
+name: CBBS session broker verification
+
+on:
+  push:
+    branches:
+      - reconcile/phase-2-on-current-main-20261223
+    paths:
+      - "workers/cbbs-session-broker/**"
+      - ".github/workflows/cbbs-session-broker.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "workers/cbbs-session-broker/**"
+      - ".github/workflows/cbbs-session-broker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  session-broker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/cbbs-session-broker
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22.19.0"
+          cache: npm
+          cache-dependency-path: workers/cbbs-session-broker/package.json
+      - name: Install pinned project dependencies
+        run: npm install --no-audit --no-fund
+      - name: Build, type-check and test in the local Workers runtime
+        run: npm run check
