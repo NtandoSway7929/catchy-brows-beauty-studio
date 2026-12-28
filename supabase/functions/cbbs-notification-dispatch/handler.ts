@@ -129,13 +129,23 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
 
 function safeProviderReference(value: unknown): string | null {
   if (typeof value !== "string") return null;
-  const cleaned = value.trim().slice(0, 200);
-  return cleaned.length > 0 ? cleaned : null;
+  const cleaned = value.trim();
+  return /^[a-z0-9._:-]{1,200}$/i.test(cleaned) ? cleaned : null;
 }
 
 function safeErrorCode(value: unknown): string {
-  if (typeof value !== "string" || !value.trim()) return "provider_delivery_failed";
-  return value.toLowerCase().replace(/[^a-z0-9._-]/g, "_").slice(0, 100);
+  const allowed = new Set([
+    "provider_request_failed",
+    "provider_temporary_failure",
+    "provider_rate_limited",
+    "provider_rejected",
+    "provider_timeout",
+    "provider_configuration_missing",
+    "provider_delivery_failed",
+  ]);
+  if (typeof value !== "string") return "provider_delivery_failed";
+  const candidate = value.trim().toLowerCase();
+  return allowed.has(candidate) ? candidate : "provider_delivery_failed";
 }
 
 function retryAt(attemptNumber: number, now: number): string {
