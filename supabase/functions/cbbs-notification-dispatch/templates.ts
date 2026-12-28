@@ -218,6 +218,227 @@ function renderLateCheckout(
   );
 }
 
+function appointmentLocation(payload: Payload): string | null {
+  const location = payload.location_type;
+  if (location === "studio") return "Studio";
+  if (location === "house_call") return "House call";
+  return null;
+}
+
+function renderAppointmentEvent(
+  eventType: string,
+  channel: NotificationChannel,
+  payload: Payload,
+): RenderedNotification | null {
+  if (eventType === "appointment.requested") {
+    if (channel !== "internal") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const customerId = requiredUuid(payload, "customer_id");
+    const requestedAt = requiredTimestamp(payload, "requested_start_at");
+    const location = appointmentLocation(payload);
+    if (!appointmentId || !customerId || !requestedAt || !location) return null;
+    return internal(
+      "appointment-requested-owner-v1",
+      "New appointment request needs review",
+      [
+        "A customer has submitted a new appointment request.",
+        `Appointment: ${appointmentId}`,
+        `Customer record: ${customerId}`,
+        `Requested time: ${formatDate(requestedAt)}`,
+        `Location: ${location}`,
+        "Review the request and set an agreed appointment duration before confirming it.",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.reschedule_requested") {
+    if (channel !== "internal") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const requestId = requiredUuid(payload, "reschedule_request_id");
+    const customerId = requiredUuid(payload, "customer_id");
+    const currentAt = requiredTimestamp(payload, "current_start_at");
+    const proposedAt = requiredTimestamp(payload, "proposed_start_at");
+    const proposedEnd = requiredTimestamp(payload, "proposed_end_at");
+    if (!appointmentId || !requestId || !customerId || !currentAt || !proposedAt || !proposedEnd) return null;
+    return internal(
+      "appointment-reschedule-requested-owner-v1",
+      "Appointment reschedule request needs review",
+      [
+        "A customer has requested a different appointment time.",
+        `Appointment: ${appointmentId}`,
+        `Reschedule request: ${requestId}`,
+        `Customer record: ${customerId}`,
+        `Current appointment: ${formatDate(currentAt)}`,
+        `Proposed time: ${formatDate(proposedAt)} to ${formatDate(proposedEnd)}`,
+        "The existing booking remains reserved until the owner approves the request.",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.request_received") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const requestedAt = requiredTimestamp(payload, "requested_start_at");
+    const location = appointmentLocation(payload);
+    if (!appointmentId || !requestedAt || !location) return null;
+    return customer(
+      "appointment-request-received-v1",
+      channel,
+      "We have received your appointment request",
+      [
+        "Hello,",
+        "",
+        "Thank you for contacting Catchy Brows Beauty Studio.",
+        "We have received your appointment request. Your appointment is not confirmed yet; the studio will review it and contact you.",
+        `Requested time: ${formatDate(requestedAt)}.`,
+        `Location: ${location}.`,
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.confirmed") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const confirmedAt = requiredTimestamp(payload, "confirmed_start_at");
+    const confirmedEnd = requiredTimestamp(payload, "confirmed_end_at");
+    const location = appointmentLocation(payload);
+    if (!appointmentId || !confirmedAt || !confirmedEnd || !location) return null;
+    return customer(
+      "appointment-confirmed-v1",
+      channel,
+      "Your Catchy Brows appointment is confirmed",
+      [
+        "Hello,",
+        "",
+        "Your appointment with Catchy Brows Beauty Studio is confirmed.",
+        `Date and time: ${formatDate(confirmedAt)} to ${formatDate(confirmedEnd)}.`,
+        `Location: ${location}.`,
+        "Please contact the studio if you need to discuss your booking.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.declined") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const requestedAt = requiredTimestamp(payload, "requested_start_at");
+    if (!appointmentId || !requestedAt) return null;
+    return customer(
+      "appointment-declined-v1",
+      channel,
+      "An update about your Catchy Brows appointment request",
+      [
+        "Hello,",
+        "",
+        "Unfortunately, the studio is unable to accommodate the appointment time you requested.",
+        `Requested time: ${formatDate(requestedAt)}.`,
+        "Please contact the studio to discuss another suitable time.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.reschedule_received") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const requestId = requiredUuid(payload, "reschedule_request_id");
+    const proposedAt = requiredTimestamp(payload, "proposed_start_at");
+    const proposedEnd = requiredTimestamp(payload, "proposed_end_at");
+    if (!appointmentId || !requestId || !proposedAt || !proposedEnd) return null;
+    return customer(
+      "appointment-reschedule-received-v1",
+      channel,
+      "We have received your reschedule request",
+      [
+        "Hello,",
+        "",
+        "We have received your request to change your appointment time.",
+        `Proposed time: ${formatDate(proposedAt)} to ${formatDate(proposedEnd)}.`,
+        "This is not yet approved. Your current appointment remains confirmed unless the studio approves the change.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.reschedule_approved") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const requestId = requiredUuid(payload, "reschedule_request_id");
+    const confirmedAt = requiredTimestamp(payload, "confirmed_start_at");
+    const confirmedEnd = requiredTimestamp(payload, "confirmed_end_at");
+    if (!appointmentId || !requestId || !confirmedAt || !confirmedEnd) return null;
+    return customer(
+      "appointment-reschedule-approved-v1",
+      channel,
+      "Your Catchy Brows appointment has been rescheduled",
+      [
+        "Hello,",
+        "",
+        "Your reschedule request has been approved. Your appointment now has the following confirmed time:",
+        `${formatDate(confirmedAt)} to ${formatDate(confirmedEnd)}.`,
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.reschedule_declined") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const requestId = requiredUuid(payload, "reschedule_request_id");
+    const currentAt = requiredTimestamp(payload, "current_start_at");
+    const proposedAt = requiredTimestamp(payload, "proposed_start_at");
+    if (!appointmentId || !requestId || !currentAt || !proposedAt) return null;
+    return customer(
+      "appointment-reschedule-declined-v1",
+      channel,
+      "An update about your Catchy Brows reschedule request",
+      [
+        "Hello,",
+        "",
+        "The studio is unable to approve the proposed appointment time.",
+        `Proposed time: ${formatDate(proposedAt)}.`,
+        `Your existing appointment remains confirmed for: ${formatDate(currentAt)}.`,
+        "Please contact the studio if you would like to discuss another time.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "appointment.reminder_6h") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const appointmentId = requiredUuid(payload, "appointment_id");
+    const confirmedAt = requiredTimestamp(payload, "confirmed_start_at");
+    const confirmedEnd = requiredTimestamp(payload, "confirmed_end_at");
+    const location = appointmentLocation(payload);
+    if (!appointmentId || !confirmedAt || !confirmedEnd || !location) return null;
+    return customer(
+      "appointment-reminder-6h-v1",
+      channel,
+      "A reminder about your Catchy Brows appointment",
+      [
+        "Hello,",
+        "",
+        "This is a reminder that your appointment with Catchy Brows Beauty Studio is coming up in approximately six hours.",
+        `Appointment time: ${formatDate(confirmedAt)} to ${formatDate(confirmedEnd)}.`,
+        `Location: ${location}.`,
+        "Please contact the studio if you need to discuss your booking.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  return null;
+}
+
 /**
  * Render only event types and channel combinations that have an inspected,
  * versioned template. Unknown or malformed payloads fail closed with null.
@@ -242,6 +463,9 @@ export function renderNotification(
   }
   if (eventType === "payment.checkout_late_success_requires_owner_review") {
     return renderLateCheckout(channel, payloadValue);
+  }
+  if (eventType.startsWith("appointment.")) {
+    return renderAppointmentEvent(eventType, channel, payloadValue);
   }
   return null;
 }
