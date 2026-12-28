@@ -48,6 +48,8 @@ declare
     'public.cbbs_owner_week_calendar(date)',
     'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)',
     'public.cbbs_owner_training_workspace(date,date)',
+    'public.cbbs_owner_event_enquiry_workspace(integer)',
+    'public.cbbs_owner_set_event_enquiry_status(uuid,text,text)',
     'public.cbbs_owner_mark_notification_read(uuid)',
     'public.cbbs_owner_mark_all_notifications_read()'
   ];
@@ -267,6 +269,8 @@ begin
           'public.cbbs_owner_week_calendar(date)'::regprocedure,
           'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)'::regprocedure,
           'public.cbbs_owner_training_workspace(date,date)'::regprocedure,
+          'public.cbbs_owner_event_enquiry_workspace(integer)'::regprocedure,
+          'public.cbbs_owner_set_event_enquiry_status(uuid,text,text)'::regprocedure,
           'public.cbbs_owner_mark_notification_read(uuid)'::regprocedure,
           'public.cbbs_owner_mark_all_notifications_read()'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
@@ -285,6 +289,17 @@ begin
   if has_function_privilege('service_role', 'public.cbbs_submit_appointment_request(text,text,timestamp with time zone,text,text,text,jsonb,uuid)', 'EXECUTE') is not true
      or has_function_privilege('service_role', 'public.cbbs_allow_public_appointment_intake(text)', 'EXECUTE') is not true then
     raise exception 'service_role is missing appointment intake database function execution';
+  end if;
+
+  if has_function_privilege('anon', 'public.cbbs_submit_public_event_enquiry(text,text,text,date,text,text,integer,time without time zone,jsonb,text,uuid)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_submit_public_event_enquiry(text,text,text,date,text,text,integer,time without time zone,jsonb,text,uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.cbbs_allow_public_event_enquiry(text)', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_allow_public_event_enquiry(text)', 'EXECUTE') then
+    raise exception 'Public event enquiry database functions must not be directly executable by API roles';
+  end if;
+  if has_function_privilege('service_role', 'public.cbbs_submit_public_event_enquiry(text,text,text,date,text,text,integer,time without time zone,jsonb,text,uuid)', 'EXECUTE') is not true
+     or has_function_privilege('service_role', 'public.cbbs_allow_public_event_enquiry(text)', 'EXECUTE') is not true then
+    raise exception 'service_role is missing event enquiry intake database function execution';
   end if;
 
   if has_function_privilege('anon', 'public.cbbs_owner_notification_inbox(integer,boolean)', 'EXECUTE')
