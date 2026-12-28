@@ -18,7 +18,7 @@ The current batch limit is 10 with a 120-second lease. Provider failures use bou
 
 ## Security boundary
 
-- The endpoint accepts POST only and requires a dedicated bearer secret named `CBBS_NOTIFICATION_WORKER_SECRET`, with at least 32 characters.
+- The endpoint accepts POST only, has no browser CORS interface, and requires a dedicated bearer secret named `CBBS_NOTIFICATION_WORKER_SECRET`, with at least 32 characters.
 - The secret must be stored only as a Supabase Edge Function secret and by the trusted scheduler/invoker. It must never be placed in browser code or the public repository.
 - Supabase JWT gateway verification is disabled for this function because it uses its own bearer-secret check in the handler. Do not remove that check.
 - Database calls use the function's server-side Supabase admin client. The service-role key is never returned to a caller or included in logs.
@@ -29,7 +29,7 @@ The current batch limit is 10 with a 120-second lease. Provider failures use bou
 
 No email or WhatsApp provider has been selected, configured or tested for CBBS. The production entry point therefore supplies a disabled transport adapter. The handler returns `503 delivery_provider_not_configured` before it calls the claim RPC. This means it does not lease messages, increment attempt counters, create retries or invoke a provider.
 
-A later provider integration must implement and test a real adapter for the channels it will handle, provider idempotency, bounded timeouts, error classification, secret storage and delivery receipt handling. Do not set a readiness flag without shipping that adapter. Customer-facing marketing consent capture, approved privacy notice wording and operational scheduling are separate gates; this worker does not resolve them.
+A later provider integration must implement and test a real adapter for every channel it will claim, provider idempotency, bounded request timeouts that fit inside the 120-second lease, error classification, secret storage and delivery receipt handling. Provider references are restricted to a short identifier character set, and only a small allowlist of normalised error codes is persisted; raw provider error text is not stored. Do not set a readiness flag without shipping that adapter. Customer-facing marketing consent capture, approved privacy notice wording and operational scheduling are separate gates; this worker does not resolve them.
 
 ## Operational boundary
 
