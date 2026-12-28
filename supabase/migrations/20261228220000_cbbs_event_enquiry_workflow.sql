@@ -170,7 +170,7 @@ begin
   end if;
 
   if position('@' in v_contact) > 0 then
-    if v_contact !~* '^[^@[:space:]]+@[^@[:space:]]+\\.[^@[:space:]]+$' then
+    if v_contact !~* '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$' then
       raise exception using errcode = '22023',
         message = 'Enter a valid email address or contact number';
     end if;
