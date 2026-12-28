@@ -1,5 +1,6 @@
 "use client";
 
+import { readCustomerSession as readSession, saveCustomerSession as saveSession } from "@/lib/browser-session";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type Session = { access_token: string; refresh_token: string; expires_at?: number; user?: { id: string; email?: string; email_confirmed_at?: string | null } };
@@ -20,17 +21,9 @@ type Appointment = {
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const storageKey = "cbbs.customer.session.v1";
 
 function configured() { return Boolean(supabaseUrl && anonKey); }
-function readSession(): Session | null {
-  try { const value = localStorage.getItem(storageKey); return value ? JSON.parse(value) as Session : null; }
-  catch { return null; }
-}
-function saveSession(session: Session | null) {
-  if (session) localStorage.setItem(storageKey, JSON.stringify(session));
-  else localStorage.removeItem(storageKey);
-}
+
 async function authRequest(path: string, body?: unknown) {
   const response = await fetch(`${supabaseUrl}/auth/v1/${path}`, {
     method: "POST",

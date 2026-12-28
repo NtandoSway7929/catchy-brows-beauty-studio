@@ -1,5 +1,6 @@
 "use client";
 
+import { clearOwnerSession, readOwnerSession, saveOwnerSession } from "@/lib/browser-session";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
@@ -27,33 +28,21 @@ type GateState =
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const storageKey = "cbbs.owner.session.v1";
 
 function normalisePath(path: string) {
   return path.replace(/\/+$/, "") || "/";
 }
 
 function readStoredSession(): Session | null {
-  try {
-    const raw = window.localStorage.getItem(storageKey);
-    if (!raw) return null;
-    const value = JSON.parse(raw) as Partial<Session>;
-    if (typeof value.access_token !== "string" || typeof value.refresh_token !== "string") {
-      window.localStorage.removeItem(storageKey);
-      return null;
-    }
-    return value as Session;
-  } catch {
-    return null;
-  }
+  return readOwnerSession<Session>();
 }
 
 function saveSession(session: Session) {
-  window.localStorage.setItem(storageKey, JSON.stringify(session));
+  saveOwnerSession(session);
 }
 
 function clearSession() {
-  window.localStorage.removeItem(storageKey);
+  clearOwnerSession();
 }
 
 async function getCurrentSession(): Promise<Session | null> {

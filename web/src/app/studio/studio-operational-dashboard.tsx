@@ -1,5 +1,6 @@
 "use client";
 
+import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -22,22 +23,8 @@ type DashboardSummary = {
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const storageKey = "cbbs.owner.session.v1";
 const configured = Boolean(supabaseUrl && anonKey);
 
-function readSession(): Session | null {
-  try {
-    const value = localStorage.getItem(storageKey);
-    return value ? JSON.parse(value) as Session : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveSession(session: Session | null) {
-  if (session) localStorage.setItem(storageKey, JSON.stringify(session));
-  else localStorage.removeItem(storageKey);
-}
 
 async function authRequest(path: string, body?: unknown) {
   const response = await fetch(`${supabaseUrl}/auth/v1/${path}`, {

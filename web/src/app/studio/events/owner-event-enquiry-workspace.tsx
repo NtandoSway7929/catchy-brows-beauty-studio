@@ -1,5 +1,6 @@
 "use client";
 
+import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 
 type Session = {
@@ -56,7 +57,6 @@ type Filter = "all" | "submitted" | "under_review" | "declined" | "quoted" | "ac
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const storageKey = "cbbs.owner.session.v1";
 const configured = Boolean(supabaseUrl && anonKey);
 const timeZone = "Africa/Johannesburg";
 
@@ -109,19 +109,6 @@ function money(value: number) {
   return new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR", minimumFractionDigits: 2 }).format(value);
 }
 
-function saveSession(session: Session | null) {
-  if (session) localStorage.setItem(storageKey, JSON.stringify(session));
-  else localStorage.removeItem(storageKey);
-}
-
-function readSession(): Session | null {
-  try {
-    const value = localStorage.getItem(storageKey);
-    return value ? JSON.parse(value) as Session : null;
-  } catch {
-    return null;
-  }
-}
 
 async function authRequest(path: string, body?: unknown) {
   const response = await fetch(supabaseUrl + "/auth/v1/" + path, {

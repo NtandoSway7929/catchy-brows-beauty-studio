@@ -1,5 +1,6 @@
 "use client";
 
+import { readOwnerSession as readSession, saveOwnerSession as saveSession } from "@/lib/browser-session";
 import Link from "next/link";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
@@ -26,39 +27,8 @@ type MfaStatus = {
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "") ?? "";
 const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
-const storageKey = "cbbs.owner.session.v1";
 const configured = Boolean(supabaseUrl && anonKey);
 
-function readSession(): Session | null {
-  try {
-    const raw = localStorage.getItem(storageKey);
-    return raw ? JSON.parse(raw) as Session : null;
-  } catch {
-    return null;
-  }
-}
-
-function saveSession(session: Session | null) {
-  if (session) localStorage.setItem(storageKey, JSON.stringify(session));
-  else localStorage.removeItem(storageKey);
-}
-
-function asSession(value: Record<string, unknown>, previous?: Session): Session {
-  const accessToken = value.access_token;
-  const refreshToken = value.refresh_token;
-  if (typeof accessToken !== "string" || typeof refreshToken !== "string") {
-    throw new Error("Supabase Auth did not return a complete session.");
-  }
-  const expiresIn = typeof value.expires_in === "number" ? value.expires_in : 3600;
-  return {
-    ...previous,
-    ...value,
-    access_token: accessToken,
-    refresh_token: refreshToken,
-    expires_at: Math.floor(Date.now() / 1000) + expiresIn,
-    user: (value.user as Session["user"]) ?? previous?.user,
-  } as Session;
-}
 
 async function authRequest(
   path: string,
