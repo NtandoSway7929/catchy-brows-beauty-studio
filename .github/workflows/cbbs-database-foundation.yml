@@ -12,16 +12,7 @@ on:
       - "supabase/tests/database/**"
       - ".github/workflows/cbbs-database-foundation.yml"
       - ".github/workflows/cbbs-owner-summaries.yml"
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "supabase/migrations/**"
-      - "supabase/functions/**"
-      - "supabase/config.toml"
-      - "supabase/tests/database/**"
-      - ".github/workflows/cbbs-database-foundation.yml"
-      - ".github/workflows/cbbs-owner-summaries.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
