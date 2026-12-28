@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { NotificationBacklogPanel } from "./notification-backlog-panel";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type Session = {
@@ -381,6 +382,7 @@ export function OwnerNotificationInbox() {
           ? "There are no unread internal notifications."
           : "New appointment and operational alerts will appear here when their database events are recorded."}</p>
       </div>}
+      <NotificationBacklogPanel session={session} />
     </section> : <section className="account-panel">
       <p className="eyebrow">Restricted studio access</p>
       <h2>Owner sign in</h2>

@@ -25,3 +25,16 @@ The inbox currently recognises appointment request and reschedule request alerts
 The disposable PostgreSQL 17 CI test verifies owner-only access, API-role table privilege revocation, fixed summary projections, customer-channel exclusion, single and bulk read acknowledgement, unread filtering and invalid limits. It does not establish compatibility with the connected managed Supabase project.
 
 No migration was applied to the connected Supabase project. No website deployment, new owner account, notification provider or scheduler configuration was created.
+
+
+## External notification backlog review and expiry
+
+The owner notification page now includes a separate external-delivery backlog section. It shows aggregate email/WhatsApp pending, failed and processing counts, and the oldest 100 pending/failed rows. The projection includes only notification ID, event type, channel, purpose, queue status, attempt count, creation/retry timestamps, safe error code and provider delivery status. Recipient addresses, phone numbers and raw payloads are never returned.
+
+An owner can select up to 50 rows and expire them with a required reason. Expiry is restricted in the database to pending/failed email or WhatsApp notifications at least 24 hours old. It excludes internal owner notifications, processing rows/leases, sent rows, recent rows and notifications whose provider handoff was authorised. Every expired row is changed to `cancelled` (not deleted) and receives an append-only audit record with actor, batch correlation ID, channel, purpose, previous queue status, age threshold and owner reason. Notification attempts and provider delivery history are retained.
+
+The expiry operation locks rows before changing their status. This serializes it against dispatcher claims: a row already claimed for delivery becomes `processing` and is excluded; a row cancelled first can no longer be claimed by the worker. Skipped IDs are reported instead of silently treating them as expired.
+
+The owner backlog RPCs check `app_private.is_owner()`, revoke execution from `PUBLIC` and `anon`, and grant execution only to `authenticated`. Direct browser table access to `notification_outbox` remains revoked. The functions do not enable a provider, dispatch, retry, or send any message.
+
+CI adds dedicated PostgreSQL 17 tests for privacy, role boundaries, audit records, the 24-hour rule, and exclusion of internal, recent, processing and sent notifications. Managed Supabase migrations and the website have not been deployed.
