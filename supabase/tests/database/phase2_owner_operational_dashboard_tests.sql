@@ -9,6 +9,10 @@ declare
   v_reschedule_customer_id uuid := '52000000-0000-4000-8000-000000000011';
   v_old_customer_id uuid := '52000000-0000-4000-8000-000000000012';
   v_recent_customer_count_before bigint;
+  v_pending_appointments_before bigint;
+  v_pending_reschedules_before bigint;
+  v_unread_payment_alerts_before bigint;
+  v_unread_owner_alerts_before bigint;
   v_appointment_id uuid;
   v_confirmed_appointment_id uuid;
   v_summary record;
@@ -22,6 +26,27 @@ begin
   from public.customers
   where created_at >= now() - interval '7 days'
     and created_at <= now();
+
+  select count(*) into v_pending_appointments_before
+  from public.appointments
+  where status in ('requested', 'awaiting_review');
+
+  select count(*) into v_pending_reschedules_before
+  from public.appointment_reschedule_requests
+  where status = 'pending';
+
+  select count(*) into v_unread_payment_alerts_before
+  from public.notification_outbox
+  where channel = 'internal'
+    and purpose = 'transactional'
+    and owner_read_at is null
+    and event_type like '%payment%';
+
+  select count(*) into v_unread_owner_alerts_before
+  from public.notification_outbox
+  where channel = 'internal'
+    and purpose = 'transactional'
+    and owner_read_at is null;
 
   insert into public.customers(id, full_name, email, created_at)
   values (
@@ -83,25 +108,25 @@ begin
   select * into v_summary
   from public.cbbs_owner_operational_dashboard_summary();
 
-  if v_summary.pending_appointment_requests <> 1 then
-    raise exception 'Expected one pending appointment request, got %',
-      v_summary.pending_appointment_requests;
+  if v_summary.pending_appointment_requests <> v_pending_appointments_before + 1 then
+    raise exception 'Expected one new pending appointment request above baseline %, got %',
+      v_pending_appointments_before, v_summary.pending_appointment_requests;
   end if;
-  if v_summary.pending_reschedule_requests <> 1 then
-    raise exception 'Expected one pending reschedule request, got %',
-      v_summary.pending_reschedule_requests;
+  if v_summary.pending_reschedule_requests <> v_pending_reschedules_before + 1 then
+    raise exception 'Expected one new pending reschedule request above baseline %, got %',
+      v_pending_reschedules_before, v_summary.pending_reschedule_requests;
   end if;
   if v_summary.customer_records_added_last_7_days <> v_recent_customer_count_before + 2 then
     raise exception 'Expected two new recent customer records above the baseline of %, got %',
       v_recent_customer_count_before, v_summary.customer_records_added_last_7_days;
   end if;
-  if v_summary.unread_payment_alerts <> 1 then
-    raise exception 'Expected one unread internal payment alert, got %',
-      v_summary.unread_payment_alerts;
+  if v_summary.unread_payment_alerts <> v_unread_payment_alerts_before + 1 then
+    raise exception 'Expected one new unread internal payment alert above baseline %, got %',
+      v_unread_payment_alerts_before, v_summary.unread_payment_alerts;
   end if;
-  if v_summary.unread_owner_alerts <> 2 then
-    raise exception 'Expected two unread internal owner alerts, got %',
-      v_summary.unread_owner_alerts;
+  if v_summary.unread_owner_alerts <> v_unread_owner_alerts_before + 2 then
+    raise exception 'Expected two new unread internal owner alerts above baseline %, got %',
+      v_unread_owner_alerts_before, v_summary.unread_owner_alerts;
   end if;
 
   if pg_get_function_result(
