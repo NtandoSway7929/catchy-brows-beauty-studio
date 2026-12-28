@@ -15,6 +15,7 @@ type BacklogRow = {
   attempts: number;
   created_at: string;
   available_at: string;
+  retry_waiting: boolean;
   age_hours: number;
   last_error_code: string | null;
   provider_delivery_status: string | null;
@@ -119,7 +120,12 @@ export function NotificationBacklogPanel({ session }: { session: OwnerSession })
   }, [session.access_token]);
 
   useEffect(() => {
-    void refresh();
+    let active = true;
+    (async () => {
+      await Promise.resolve();
+      if (active) await refresh();
+    })();
+    return () => { active = false; };
   }, [refresh]);
 
   function toggleSelection(id: string, checked: boolean) {
@@ -241,8 +247,11 @@ export function NotificationBacklogPanel({ session }: { session: OwnerSession })
               {row.provider_delivery_status_at ? ` · ${formatDate(row.provider_delivery_status_at)}` : ""}
             </p>
           )}
-          {row.queue_status === "pending" && Date.parse(row.available_at) > Date.now() && (
-            <p>Next retry availability: {formatDate(row.available_at)}</p>
+          {row.queue_status === "pending" && (
+            <p>
+              {row.retry_waiting ? "Retry becomes available: " : "Retry eligible since: "}
+              {formatDate(row.available_at)}
+            </p>
           )}
         </div>
         <label className="field-label">

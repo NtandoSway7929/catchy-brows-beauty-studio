@@ -48,6 +48,7 @@ begin
         'attempts', q.attempts,
         'created_at', q.created_at,
         'available_at', q.available_at,
+        'retry_waiting', q.available_at > clock_timestamp(),
         'age_hours', floor(extract(epoch from (clock_timestamp() - q.created_at)) / 3600)::integer,
         'last_error_code', q.last_error_code,
         'provider_delivery_status', q.provider_delivery_status,
