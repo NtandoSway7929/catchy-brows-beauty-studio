@@ -1,0 +1,56 @@
+name: CBBS required pull request checks
+
+on:
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cbbs-required-pr-checks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  database_foundation:
+    name: database-foundation
+    uses: ./.github/workflows/cbbs-database-foundation.yml
+
+  session_broker:
+    name: session-broker
+    uses: ./.github/workflows/cbbs-session-broker.yml
+
+  website:
+    name: website
+    uses: ./.github/workflows/cbbs-web-verification.yml
+
+  required_checks:
+    name: required-checks
+    if: ${{ always() }}
+    needs:
+      - database_foundation
+      - session_broker
+      - website
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every validation suite to pass
+        shell: bash
+        env:
+          DATABASE_FOUNDATION_RESULT: ${{ needs.database_foundation.result }}
+          SESSION_BROKER_RESULT: ${{ needs.session_broker.result }}
+          WEBSITE_RESULT: ${{ needs.website.result }}
+        run: |
+          set -euo pipefail
+
+          for result in \
+            "$DATABASE_FOUNDATION_RESULT" \
+            "$SESSION_BROKER_RESULT" \
+            "$WEBSITE_RESULT"; do
+            if [[ "$result" != "success" ]]; then
+              echo "A required validation suite did not succeed: $result" >&2
+              exit 1
+            fi
+          done
+
+          echo "All CBBS pull-request validation suites passed."
