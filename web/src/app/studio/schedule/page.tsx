@@ -15,6 +15,7 @@ export default function ConfirmedAppointmentSchedulePage() {
       />
       <div className="inline-links">
         <Link className="outline-button" href="/studio">Workspace overview</Link>
+        <Link className="outline-button" href="/studio/calendar">Studio calendar</Link>
         <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
         <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
         <StudioNotificationLink />

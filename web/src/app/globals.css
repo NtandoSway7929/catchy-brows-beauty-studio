@@ -1438,3 +1438,181 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   .studio-agenda-time { grid-column: auto; }
   .studio-agenda-customer-link { justify-self: start; }
 }
+
+
+/* Read-only owner weekly calendar */
+.studio-calendar {
+  display: grid;
+  gap: 18px;
+  max-width: 1120px;
+  margin: 28px auto 0;
+}
+.studio-calendar-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 17px;
+  border-bottom: 1px solid var(--line);
+}
+.studio-calendar-owner {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.studio-calendar-range {
+  margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.studio-calendar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.studio-calendar-note {
+  max-width: 900px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.6;
+}
+.studio-calendar-count {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.studio-calendar-days {
+  display: grid;
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+.studio-calendar-day {
+  display: grid;
+  grid-template-columns: minmax(150px, .6fr) minmax(0, 1.8fr);
+  gap: 22px;
+  padding: 21px 0;
+  border-bottom: 1px solid var(--line);
+}
+.studio-calendar-day > h2 {
+  margin: 2px 0 0;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.studio-calendar-empty-day {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.studio-calendar-list {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.studio-calendar-item {
+  display: grid;
+  grid-template-columns: minmax(165px, .7fr) minmax(0, 1.3fr);
+  gap: 16px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-left: 3px solid var(--purple);
+  background: #faf9fb;
+}
+.studio-calendar-item[data-kind="training"],
+.studio-calendar-item[data-kind="event"] {
+  border-left-color: var(--ink);
+}
+.studio-calendar-item[data-kind="blocked"] {
+  border-left-color: #98651a;
+}
+.studio-calendar-item-time {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.studio-calendar-item-time strong {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.studio-calendar-item-time span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.studio-calendar-item-details {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  min-width: 0;
+}
+.studio-calendar-item-details h3 {
+  margin: 0;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.studio-calendar-item-details p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.studio-calendar-item-details .studio-calendar-warning {
+  margin-top: 5px;
+  padding: 9px 11px;
+  border-left: 3px solid #98651a;
+  background: #fff8e9;
+  color: #65420f;
+  font-size: 12px;
+}
+.studio-calendar-footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding-top: 4px;
+}
+.studio-calendar-footer-link {
+  color: var(--purple-dark);
+  font-size: 13px;
+  font-weight: 750;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.studio-calendar-footer-link:focus-visible {
+  outline: 3px solid var(--purple);
+  outline-offset: 3px;
+}
+.studio-calendar-status {
+  padding: 18px 0;
+  color: var(--muted);
+}
+.studio-calendar-access { max-width: 760px; margin: 28px auto 0; }
+.studio-calendar-access h2 { margin-top: 0; }
+@media (max-width: 760px) {
+  .studio-calendar-toolbar { align-items: flex-start; flex-direction: column; }
+  .studio-calendar-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .studio-calendar-actions .outline-button { width: 100%; }
+  .studio-calendar-day { grid-template-columns: 1fr; gap: 12px; }
+}
+@media (max-width: 520px) {
+  .studio-calendar-item { grid-template-columns: 1fr; gap: 8px; }
+  .studio-calendar-footer { display: grid; gap: 12px; }
+}
