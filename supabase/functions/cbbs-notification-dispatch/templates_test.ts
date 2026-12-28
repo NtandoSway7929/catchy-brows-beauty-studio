@@ -218,7 +218,7 @@ Deno.test("renders training request receipt, owner alert, confirmation and decli
   assert(!receipt.text.includes("Private student note"), "Student note leaked into request receipt");
 
   const confirmed = renderNotification("training.enrolment_confirmed", "whatsapp", base);
-  assert(confirmed !== null && confirmed.text.includes("place is confirmed"), "Training confirmation was not rendered");
+  assert(confirmed !== null && confirmed.subject.includes("place is confirmed") && confirmed.text.includes("enrolment with Catchy Brows Beauty Studio is confirmed"), "Training confirmation was not rendered");
   assert(confirmed.text.includes("13 January 2027"), "Training payment deadline was not rendered");
   assert(!confirmed.text.includes("Private owner response"), "Owner response leaked into customer message");
 
