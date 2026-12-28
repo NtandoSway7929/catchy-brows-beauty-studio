@@ -7,12 +7,7 @@ on:
     paths:
       - "web/**"
       - ".github/workflows/cbbs-web-verification.yml"
-  pull_request:
-    branches:
-      - main
-    paths:
-      - "web/**"
-      - ".github/workflows/cbbs-web-verification.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
