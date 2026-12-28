@@ -247,7 +247,7 @@ function renderAppointmentEvent(
         `Requested time: ${formatDate(requestedAt)}`,
         `Location: ${location}`,
         "Review the request and set an agreed appointment duration before confirming it.",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -271,7 +271,7 @@ function renderAppointmentEvent(
         `Current appointment: ${formatDate(currentAt)}`,
         `Proposed time: ${formatDate(proposedAt)} to ${formatDate(proposedEnd)}`,
         "The existing booking remains reserved until the owner approves the request.",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -294,7 +294,7 @@ function renderAppointmentEvent(
         `Location: ${location}.`,
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -318,7 +318,7 @@ function renderAppointmentEvent(
         "Please contact the studio if you need to discuss your booking.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -339,7 +339,7 @@ function renderAppointmentEvent(
         "Please contact the studio to discuss another suitable time.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -362,7 +362,7 @@ function renderAppointmentEvent(
         "This is not yet approved. Your current appointment remains confirmed unless the studio approves the change.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -384,7 +384,7 @@ function renderAppointmentEvent(
         `${formatDate(confirmedAt)} to ${formatDate(confirmedEnd)}.`,
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -408,7 +408,7 @@ function renderAppointmentEvent(
         "Please contact the studio if you would like to discuss another time.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -432,7 +432,7 @@ function renderAppointmentEvent(
         "Please contact the studio if you need to discuss your booking.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
