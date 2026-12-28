@@ -16,6 +16,7 @@ export default function StudioCalendarPage() {
       <div className="inline-links">
         <Link className="outline-button" href="/studio">Workspace overview</Link>
         <Link className="outline-button" href="/studio/schedule">Upcoming appointments</Link>
+        <Link className="outline-button" href="/studio/training">Training management</Link>
         <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
         <StudioNotificationLink />
       </div>
