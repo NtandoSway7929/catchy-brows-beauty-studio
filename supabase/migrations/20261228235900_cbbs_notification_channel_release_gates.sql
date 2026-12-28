@@ -168,6 +168,37 @@ begin
   end if;
 
   if v_gate.state = 'reviewing' and v_gate.review_started_at is not null then
+    with recovered as (
+      update public.notification_outbox n
+      set status = 'failed',
+          locked_at = null,
+          lease_token = null,
+          lease_expires_at = null,
+          handoff_authorized_at = null,
+          last_error_code = 'delivery_lease_expired_before_provider_handoff'
+      where n.channel = p_channel
+        and n.status = 'processing'
+        and n.lease_expires_at <= clock_timestamp()
+        and n.handoff_authorized_at is null
+      returning n.id, n.channel, n.created_at, n.attempts
+    )
+    insert into public.audit_events(
+      actor_user_id, action, entity_type, entity_id, correlation_id, details
+    )
+    select
+      auth.uid(),
+      'notification.channel.review.recovered_expired_lease',
+      'notification_outbox',
+      recovered.id,
+      gen_random_uuid(),
+      jsonb_build_object(
+        'channel', recovered.channel,
+        'created_at', recovered.created_at,
+        'attempts', recovered.attempts,
+        'reason', 'lease expired before provider handoff; returned to failed queue for owner review'
+      )
+    from recovered;
+
     select
       count(*) filter (where n.status = 'pending')::integer,
       count(*) filter (where n.status = 'failed')::integer,
@@ -665,6 +696,167 @@ begin
 end;
 $cbbs_owner_approve_notification_channel$;
 
+-- Final pre-send gate check. Acquire the gate lock before the outbox row
+-- so review start and provider authorisation use the same lock order.
+create or replace function public.cbbs_authorize_notification_send(
+  p_notification_id uuid,
+  p_lease_token uuid
+)
+returns table (
+  authorized boolean,
+  reason text,
+  event_type text,
+  channel text,
+  recipient_name text,
+  recipient_email text,
+  recipient_phone text,
+  payload jsonb
+)
+language plpgsql
+security definer
+set search_path = pg_catalog
+as $cbbs_authorize_notification_send$
+declare
+  v_notification public.notification_outbox%rowtype;
+  v_customer public.customers%rowtype;
+  v_latest_decision text;
+  v_reason text;
+  v_channel_gate_state text;
+begin
+  if p_notification_id is null or p_lease_token is null then
+    return query select false, 'lease_not_current'::text,
+      null::text, null::text, null::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  select g.state into v_channel_gate_state
+  from app_private.notification_channel_release_gates g
+  where g.channel = (
+    select n.channel from public.notification_outbox n where n.id = p_notification_id
+  )
+  for share;
+
+  select * into v_notification
+  from public.notification_outbox n
+  where n.id = p_notification_id
+  for update;
+
+  if not found
+     or v_notification.status <> 'processing'
+     or v_notification.lease_token is distinct from p_lease_token
+     or v_notification.lease_expires_at <= clock_timestamp() then
+    return query select false, 'lease_not_current'::text,
+      null::text, null::text, null::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  if v_notification.channel not in ('email','whatsapp') then
+    update public.notification_outbox n
+    set status = 'cancelled',
+        locked_at = null,
+        lease_token = null,
+        lease_expires_at = null,
+        handoff_authorized_at = null,
+        last_error_code = 'external_channel_not_supported'
+    where n.id = p_notification_id
+      and n.status = 'processing'
+      and n.lease_token = p_lease_token;
+    return query select false, 'channel_not_supported'::text,
+      null::text, null::text, null::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  if v_channel_gate_state is distinct from 'ready' then
+    -- A claim just before review start cannot reach the provider afterwards.
+    -- A pre-authorised handoff remains processing for provider reconciliation.
+    if v_notification.handoff_authorized_at is null then
+      update public.notification_outbox n
+      set status = 'pending',
+          available_at = clock_timestamp(),
+          locked_at = null,
+          lease_token = null,
+          lease_expires_at = null,
+          handoff_authorized_at = null,
+          last_error_code = 'channel_release_gate_closed'
+      where n.id = p_notification_id
+        and n.status = 'processing'
+        and n.lease_token = p_lease_token;
+    end if;
+    return query select false, 'channel_release_gate_closed'::text,
+      null::text, null::text, null::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  if v_notification.purpose = 'transactional' then
+    return query select true, 'transactional'::text,
+      v_notification.event_type, v_notification.channel,
+      v_notification.recipient_name, v_notification.recipient_email,
+      v_notification.recipient_phone, v_notification.payload;
+    return;
+  end if;
+
+  if v_notification.purpose <> 'direct_marketing' then
+    v_reason := 'notification_purpose_unclassified';
+  else
+    select c.* into v_customer
+    from public.customers c
+    where c.id = v_notification.customer_id;
+
+    if not found then
+      v_reason := 'customer_unavailable';
+    elsif v_customer.status <> 'active' then
+      v_reason := 'customer_not_active';
+    elsif v_notification.channel = 'email'
+      and lower(btrim(coalesce(v_notification.recipient_email,'')))
+          is distinct from lower(btrim(coalesce(v_customer.email,''))) then
+      v_reason := 'recipient_changed';
+    elsif v_notification.channel = 'whatsapp'
+      and nullif(regexp_replace(coalesce(v_notification.recipient_phone,''), '[^0-9]', '', 'g'), '')
+          is distinct from nullif(regexp_replace(coalesce(v_customer.phone,''), '[^0-9]', '', 'g'), '') then
+      v_reason := 'recipient_changed';
+    else
+      select e.decision into v_latest_decision
+      from public.customer_consent_events e
+      where e.customer_id = v_notification.customer_id
+        and e.channel = v_notification.channel
+        and e.purpose = 'direct_marketing'
+      order by e.recorded_at desc, e.id desc
+      limit 1;
+      if v_latest_decision is distinct from 'granted' then
+        v_reason := 'consent_not_active';
+      end if;
+    end if;
+  end if;
+
+  if v_reason is not null then
+    update public.notification_outbox n
+    set status = 'cancelled',
+        locked_at = null,
+        lease_token = null,
+        lease_expires_at = null,
+        handoff_authorized_at = null,
+        last_error_code = left(v_reason, 100)
+    where n.id = p_notification_id
+      and n.status = 'processing'
+      and n.lease_token = p_lease_token;
+    return query select false, v_reason,
+      null::text, null::text, null::text, null::text, null::jsonb;
+    return;
+  end if;
+
+  update public.notification_outbox n
+  set handoff_authorized_at = coalesce(n.handoff_authorized_at, clock_timestamp())
+  where n.id = p_notification_id
+    and n.status = 'processing'
+    and n.lease_token = p_lease_token;
+
+  return query select true, 'consent_active'::text,
+    v_notification.event_type, v_notification.channel,
+    v_notification.recipient_name, v_notification.recipient_email,
+    v_notification.recipient_phone, v_notification.payload;
+end;
+$cbbs_authorize_notification_send$;
+
 -- Keep the existing worker contract, but make both stale-consent cleanup and
 -- row claiming respect the channel's owner-approved gate.
 create or replace function public.cbbs_claim_notification_batch(
@@ -707,6 +899,14 @@ begin
     raise exception using errcode = '22023',
       message = 'Notification channels must be a unique non-empty subset of email and whatsapp';
   end if;
+
+  -- Hold each channel gate shared lock until this RPC transaction commits.
+  -- Starting a review takes FOR UPDATE on the same row, so no claim can
+  -- continue with a stale pre-review state after review has started.
+  perform 1
+  from app_private.notification_channel_release_gates g
+  where g.channel = any(p_channels)
+  for share;
 
   update public.notification_outbox n
   set status = 'cancelled',

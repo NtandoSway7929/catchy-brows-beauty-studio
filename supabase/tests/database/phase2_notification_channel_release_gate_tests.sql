@@ -21,6 +21,8 @@ declare
   v_cursor_created_at timestamptz;
   v_cursor_id uuid;
   v_claims jsonb;
+  v_pre_review_claim record;
+  v_preflight record;
   v_claim_count integer;
   v_audit_count integer;
   v_row jsonb;
@@ -76,6 +78,24 @@ begin
     clock_timestamp() - interval '3 days',clock_timestamp() - interval '3 days'
   ) returning id into v_whatsapp_id;
 
+  -- Start with email intentionally released to test serialisation against an
+  -- already-claimed but not-yet-authorised notification.
+  update app_private.notification_channel_release_gates
+  set state='ready', approved_at=clock_timestamp(), approved_by=v_owner_id,
+      approval_reason='Approved disposable fixture for release-gate tests'
+  where channel='email';
+
+  reset role;
+  set local role service_role;
+  select * into v_pre_review_claim
+  from public.cbbs_claim_notification_batch(1,120,array['email']::text[])
+  where notification_id=v_email_old_id;
+  if v_pre_review_claim.notification_id is null
+     or v_pre_review_claim.lease_token is null then
+    raise exception 'Approved test fixture did not allow an email lease before review';
+  end if;
+  reset role;
+
   perform set_config('request.jwt.claim.sub',v_non_owner_id::text,true);
   set local role authenticated;
   begin
@@ -94,6 +114,20 @@ begin
      or v_start->>'review_started_at' is null then
     raise exception 'Email channel review did not start correctly: %',v_start;
   end if;
+
+  -- A previously leased but not handed-off message must fail final preflight
+  -- after the gate is closed and return to the queue for owner decision.
+  reset role;
+  set local role service_role;
+  select * into v_preflight
+  from public.cbbs_authorize_notification_send(v_email_old_id,v_pre_review_claim.lease_token);
+  if v_preflight.authorized is not false
+     or v_preflight.reason <> 'channel_release_gate_closed'
+     or (select status from public.notification_outbox where id=v_email_old_id) <> 'pending' then
+    raise exception 'A pre-review lease passed final authorization or was not returned to the review queue';
+  end if;
+  reset role;
+  set local role authenticated;
 
   -- A review immediately blocks new claims for that channel. WhatsApp is
   -- independently blocked because its gate has not been approved either.
@@ -172,6 +206,7 @@ begin
   end if;
 
   -- New records after review start are not part of the frozen backlog snapshot.
+  reset role;
   insert into public.notification_outbox(
     idempotency_key,event_type,recipient_email,channel,purpose,payload,
     status,created_at,available_at
@@ -180,6 +215,7 @@ begin
     'email','transactional','{"private":"payload"}'::jsonb,'pending',
     clock_timestamp(),clock_timestamp()
   ) returning id into v_email_new_id;
+  set local role authenticated;
 
   -- Approval remains blocked while an earlier delivery lease is still active.
   begin

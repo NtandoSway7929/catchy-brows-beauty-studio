@@ -22,7 +22,9 @@ Email and WhatsApp are reviewed and approved independently. Approving one does n
 
 - `app_private.notification_channel_release_gates` stores the private per-channel state.
 - `app_private.notification_channel_backlog_decisions` stores retain/expire decisions tied to a review start timestamp.
-- `cbbs_claim_notification_batch` requires the channel's gate to be `ready` both when clearing invalid queue entries and when selecting rows to lease.
+- `cbbs_claim_notification_batch` locks each requested channel gate for the claim transaction and requires the gate to be `ready` when selecting rows to lease. Review start and claim therefore serialize rather than relying on a stale read.
+- Final provider preflight takes the same gate lock before locking the outbox row. A claim obtained just before a review cannot pass preflight after the owner closes the gate; it is returned to the queue for an explicit decision.
+- Expired processing leases that never authorised provider handoff are safely returned to the failed queue during review refresh and audited. A processing row with an authorised handoff remains blocked until its provider outcome is reconciled.
 - Owner-only functions start reviews, return a keyset-paginated safe queue projection, record decisions, and approve the gate.
 - Every start, retain, expire and approval action is written to the append-only audit ledger.
 - The private gate and decision tables have no browser-role grants; the owner UI uses only audited RPCs.
