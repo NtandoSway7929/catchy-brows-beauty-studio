@@ -1,4 +1,4 @@
-import { env, exports as workerExports } from "cloudflare:workers";
+import { env } from "cloudflare:workers";
 import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionVault } from "../src/session-vault";
