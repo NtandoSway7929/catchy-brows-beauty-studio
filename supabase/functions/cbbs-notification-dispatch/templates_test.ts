@@ -102,8 +102,100 @@ Deno.test("renders late checkout payment only as an owner review alert", () => {
   assert(!result.text.includes("Ignored arbitrary text"), "Arbitrary action text was echoed");
 });
 
+Deno.test("renders appointment request and owner review alerts without arbitrary producer copy", () => {
+  const received = renderNotification("appointment.request_received", "email", {
+    appointment_id: attemptId,
+    requested_start_at: "2026-12-28T10:00:00.000Z",
+    location_type: "studio",
+    customer_message: "Do not repeat this private customer note",
+  });
+  assert(received !== null, "Appointment request acknowledgement was not rendered");
+  assert(received.text.includes("not confirmed yet"), "Request was incorrectly presented as confirmed");
+  assert(!received.text.includes("private customer note"), "Customer note was echoed");
+
+  const owner = renderNotification("appointment.requested", "internal", {
+    appointment_id: attemptId,
+    customer_id: customerId,
+    requested_start_at: "2026-12-28T10:00:00.000Z",
+    location_type: "house_call",
+  });
+  assert(owner !== null && owner.channel === "internal", "Appointment request owner alert was not rendered");
+  assert(owner.text.includes("House call"), "Appointment location was omitted");
+});
+
+Deno.test("renders confirmation, decline and six-hour reminder only to customer channels", () => {
+  const confirmed = renderNotification("appointment.confirmed", "email", {
+    appointment_id: attemptId,
+    confirmed_start_at: "2026-12-28T10:00:00.000Z",
+    confirmed_end_at: "2026-12-28T11:00:00.000Z",
+    location_type: "studio",
+  });
+  assert(confirmed !== null && confirmed.text.includes("is confirmed"), "Confirmation copy was not rendered");
+
+  const declined = renderNotification("appointment.declined", "whatsapp", {
+    appointment_id: attemptId,
+    requested_start_at: "2026-12-28T10:00:00.000Z",
+    location_type: "studio",
+    owner_response: "Arbitrary owner response is not exposed",
+  });
+  assert(declined !== null && declined.text.includes("unable to accommodate"), "Decline copy was not rendered");
+  assert(!declined.text.includes("Arbitrary owner response"), "Owner response was echoed without review");
+
+  const reminder = renderNotification("appointment.reminder_6h", "whatsapp", {
+    appointment_id: attemptId,
+    confirmed_start_at: "2026-12-28T16:00:00.000Z",
+    confirmed_end_at: "2026-12-28T17:00:00.000Z",
+    location_type: "house_call",
+  });
+  assert(reminder !== null && reminder.text.includes("approximately six hours"), "Six-hour reminder was not rendered");
+  assert(reminder.text.includes("House call"), "Reminder omitted location type");
+  assert(renderNotification("appointment.confirmed", "internal", {
+    appointment_id: attemptId,
+    confirmed_start_at: "2026-12-28T10:00:00.000Z",
+    confirmed_end_at: "2026-12-28T11:00:00.000Z",
+    location_type: "studio",
+  }) === null, "Customer confirmation was exposed as an internal event");
+});
+
+Deno.test("renders customer reschedule receipt, approval, decline and owner alert", () => {
+  const base = {
+    appointment_id: attemptId,
+    reschedule_request_id: eventId,
+    proposed_start_at: "2026-12-29T10:00:00.000Z",
+    proposed_end_at: "2026-12-29T11:00:00.000Z",
+  };
+  const received = renderNotification("appointment.reschedule_received", "email", {
+    ...base,
+    current_start_at: "2026-12-28T10:00:00.000Z",
+  });
+  assert(received !== null && received.text.includes("not yet approved"), "Reschedule receipt was not rendered");
+
+  const approved = renderNotification("appointment.reschedule_approved", "whatsapp", {
+    appointment_id: attemptId,
+    reschedule_request_id: eventId,
+    confirmed_start_at: "2026-12-29T10:00:00.000Z",
+    confirmed_end_at: "2026-12-29T11:00:00.000Z",
+  });
+  assert(approved !== null && approved.text.includes("approved"), "Approved reschedule copy was not rendered");
+
+  const declined = renderNotification("appointment.reschedule_declined", "email", {
+    appointment_id: attemptId,
+    reschedule_request_id: eventId,
+    current_start_at: "2026-12-28T10:00:00.000Z",
+    proposed_start_at: "2026-12-29T10:00:00.000Z",
+  });
+  assert(declined !== null && declined.text.includes("remains confirmed"), "Declined reschedule did not preserve original appointment wording");
+
+  const owner = renderNotification("appointment.reschedule_requested", "internal", {
+    ...base,
+    customer_id: customerId,
+    current_start_at: "2026-12-28T10:00:00.000Z",
+  });
+  assert(owner !== null && owner.text.includes("needs review"), "Owner reschedule alert was not rendered");
+});
+
 Deno.test("rejects unknown event types, malformed payloads and unsupported channels", () => {
-  assert(renderNotification("appointment.confirmed", "email", {}) === null, "Unimplemented appointment event was accepted");
+  assert(renderNotification("appointment.cancelled", "email", {}) === null, "Unimplemented appointment event was accepted");
   assert(renderNotification("training.payment_deadline_cancelled", "email", {}) === null, "Missing cancellation fields were accepted");
   assert(renderNotification("payment.checkout_late_success_requires_owner_review", "email", {}) === null, "Internal payment alert was accepted on email");
   assert(renderNotification("event.payment_obligation_missing", "sms", {}) === null, "Unsupported channel was accepted");
