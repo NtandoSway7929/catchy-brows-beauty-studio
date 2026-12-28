@@ -57,30 +57,24 @@ export class RateGate extends DurableObject<BrokerEnv> {
         "tokens = CASE " +
           "WHEN MIN(cbbs_rate_gate.capacity, " +
             "cbbs_rate_gate.tokens + " +
-            "MAX(0, ? - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) >= 1 " +
+            "MAX(0, excluded.updated_at - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) >= 1 " +
           "THEN MIN(cbbs_rate_gate.capacity, " +
             "cbbs_rate_gate.tokens + " +
-            "MAX(0, ? - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) - 1 " +
+            "MAX(0, excluded.updated_at - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) - 1 " +
           "ELSE MIN(cbbs_rate_gate.capacity, " +
             "cbbs_rate_gate.tokens + " +
-            "MAX(0, ? - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) " +
+            "MAX(0, excluded.updated_at - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) " +
         "END, " +
         "last_allowed = CASE " +
           "WHEN MIN(cbbs_rate_gate.capacity, " +
             "cbbs_rate_gate.tokens + " +
-            "MAX(0, ? - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) >= 1 " +
+            "MAX(0, excluded.updated_at - cbbs_rate_gate.updated_at) / cbbs_rate_gate.refill_interval_ms) >= 1 " +
           "THEN 1 ELSE 0 END, " +
-        "updated_at = MAX(cbbs_rate_gate.updated_at, ?) " +
+        "updated_at = MAX(cbbs_rate_gate.updated_at, excluded.updated_at) " +
         "RETURNING last_allowed, tokens, capacity, refill_interval_ms",
       capacity,
       refillIntervalMs,
       capacity,
-      now,
-      now,
-      now,
-      now,
-      now,
-      now,
       now
     ).toArray()[0];
 
