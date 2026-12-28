@@ -24,9 +24,11 @@ function requiredUuid(payload: Payload, key: string): string | null {
 
 function requiredDateOnly(payload: Payload, key: string): string | null {
   const value = payload[key];
-  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
-  const parsed = Date.parse(`${value}T00:00:00.000Z`);
-  return Number.isFinite(parsed) ? value : null;
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+    ? value
+    : null;
 }
 
 function requiredText(payload: Payload, key: string, maxLength = 200): string | null {
@@ -287,7 +289,7 @@ function renderTrainingEnrolmentEvent(
         `Customer record: ${customerId}`,
         `Requested place: ${details}`,
         "Review the request and remaining session capacity in Training Management before confirming or declining.",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -306,7 +308,7 @@ function renderTrainingEnrolmentEvent(
         "Please do not make a payment until the studio has confirmed your place and issued payment instructions.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -325,7 +327,7 @@ function renderTrainingEnrolmentEvent(
           `Confirmed place: ${details}`,
           `Final payment deadline: ${formatDate(deadline)}`,
           "Review the payment obligation in Training Management if follow-up is required.",
-        ].join("\\n"),
+        ].join("\n"),
       );
     }
     if (channel !== "email" && channel !== "whatsapp") return null;
@@ -347,7 +349,7 @@ function renderTrainingEnrolmentEvent(
         "The studio will provide payment instructions separately. This message is not a payment link or proof of payment.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
@@ -364,7 +366,7 @@ function renderTrainingEnrolmentEvent(
           `Customer record: ${customerId}`,
           `Requested place: ${details}`,
           "The decision is recorded in Training Management.",
-        ].join("\\n"),
+        ].join("\n"),
       );
     }
     if (channel !== "email" && channel !== "whatsapp") return null;
@@ -380,7 +382,7 @@ function renderTrainingEnrolmentEvent(
         "Please contact Catchy Brows Beauty Studio to discuss another available session.",
         "",
         "Catchy Brows Beauty Studio",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 

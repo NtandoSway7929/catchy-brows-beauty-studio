@@ -172,8 +172,20 @@ export function OwnerNotificationInbox() {
     const poll = async () => {
       if (document.visibilityState !== "visible") return;
       try {
-        await refresh(session);
-        if (active) setError("");
+        const latest = await currentSession();
+        if (!active) return;
+        if (!latest) {
+          saveSession(null);
+          setSession(null);
+          setNotifications([]);
+          setError("Your studio session has expired. Please sign in again.");
+          return;
+        }
+        await refresh(latest);
+        if (active) {
+          setSession(latest);
+          setError("");
+        }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not refresh studio notifications.");
       }
