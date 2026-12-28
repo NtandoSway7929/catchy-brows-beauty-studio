@@ -71,15 +71,15 @@ begin
   perform public.cbbs_owner_notification_inbox(50,false);
   reset role;
 
-  -- An ordinary authenticated customer cannot use the status RPC to learn
-  -- whether another user has the owner role.
+  -- A signed-in non-owner may inspect only their own minimal status, but AAL2
+  -- does not grant studio access unless the database owner role is assigned.
   perform set_config('request.jwt.claim.sub',v_non_owner_id::text,true);
   set local role authenticated;
-  begin
-    perform public.cbbs_owner_mfa_status();
-    raise exception 'Non-owner unexpectedly accessed the owner MFA status RPC';
-  exception when insufficient_privilege then null;
-  end;
+  v_status := public.cbbs_owner_mfa_status();
+  if v_status ->> 'is_owner' <> 'false'
+     or v_status ->> 'access_granted' <> 'false' then
+    raise exception 'Non-owner self-status exposed owner access';
+  end if;
   reset role;
 
   -- Anonymous clients cannot invoke the onboarding exception.

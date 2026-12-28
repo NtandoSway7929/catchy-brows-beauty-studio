@@ -47,7 +47,8 @@ The first owner must be provisioned out-of-band by an authorized database admini
 - Confirm the correct CBBS Supabase project reference before opening the SQL editor.
 - Create the intended owner identity through the Supabase Auth administration interface.
 - Independently verify the identity and email with the business owner.
-- Complete MFA enrolment and securely store recovery methods before granting administrative access.
+- Before assigning the owner role, have the intended user sign in at /studio/security and complete Supabase Auth TOTP enrolment and verification. The self-status endpoint can be used by any authenticated account but reveals only that caller's own owner-role boolean and AAL status; it exposes no studio data.
+- Confirm that the intended Auth session reports AAL2 after TOTP verification. Securely store the authenticator and administrator-controlled recovery method.
 - Retrieve the exact Auth user UUID from the trusted Auth administration interface. Do not identify the user by an unverified email supplied in a request.
 - Ensure the foundation migration has been applied and `public.user_roles` exists in the intended non-production environment.
 - Execute this once using a trusted database-administrator session (for example, the Supabase SQL editor with the appropriate administrative role). Never run it from the website or a customer-facing API.

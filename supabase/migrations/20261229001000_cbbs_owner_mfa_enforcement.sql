@@ -35,8 +35,9 @@ revoke all on function app_private.is_owner()
   from public, anon, service_role;
 grant execute on function app_private.is_owner() to authenticated;
 
--- AAL1 owners need one deliberately narrow way to discover that MFA is required.
--- This function returns no business, customer, booking, or owner-role identity data.
+-- A signed-in user can enrol MFA before an administrator assigns the owner role.
+-- This function reports only that user's own role boolean and assurance level.
+-- It returns no business, customer, booking, or other-user identity data.
 create or replace function public.cbbs_owner_mfa_status()
 returns jsonb
 language plpgsql
@@ -46,18 +47,20 @@ set search_path = pg_catalog
 as $cbbs_owner_mfa_status$
 declare
   v_current_aal text;
+  v_is_owner boolean;
 begin
-  if auth.uid() is null or not app_private.is_owner_identity() then
-    raise exception using errcode = '42501', message = 'Studio owner access required';
+  if auth.uid() is null then
+    raise exception using errcode = '42501', message = 'Authenticated session required';
   end if;
 
+  v_is_owner := app_private.is_owner_identity();
   v_current_aal := coalesce(nullif(auth.jwt() ->> 'aal', ''), 'aal1');
 
   return jsonb_build_object(
-    'is_owner', true,
+    'is_owner', v_is_owner,
     'current_aal', v_current_aal,
     'required_aal', 'aal2',
-    'access_granted', v_current_aal = 'aal2'
+    'access_granted', v_is_owner and v_current_aal = 'aal2'
   );
 end;
 $cbbs_owner_mfa_status$;
@@ -71,6 +74,6 @@ comment on function app_private.is_owner_identity() is
 comment on function app_private.is_owner() is
   'Owner authorization predicate. Requires a database owner role and Supabase Auth AAL2.';
 comment on function public.cbbs_owner_mfa_status() is
-  'AAL1 onboarding exception: confirms the caller is an owner and returns MFA assurance status only.';
+  'Authenticated self-status endpoint: returns only the caller own owner-role boolean and MFA assurance; no studio data.';
 
 commit;

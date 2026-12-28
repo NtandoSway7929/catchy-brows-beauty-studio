@@ -67,9 +67,9 @@ async function authRequest(
   accessToken?: string,
 ): Promise<Record<string, unknown>> {
   const headers: Record<string, string> = { apikey: anonKey };
-  if (accessToken) headers.Authorization = \`Bearer \${accessToken}\`;
+  if (accessToken) headers.Authorization = "Bearer " + accessToken;
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(\`\${supabaseUrl}/auth/v1/\${path}\`, {
+  const response = await fetch(supabaseUrl + "/auth/v1/" + path, {
     method,
     headers,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
@@ -104,11 +104,11 @@ async function currentSession(): Promise<Session | null> {
 }
 
 async function readMfaStatus(session: Session): Promise<MfaStatus> {
-  const response = await fetch(\`\${supabaseUrl}/rest/v1/rpc/cbbs_owner_mfa_status\`, {
+  const response = await fetch(supabaseUrl + "/rest/v1/rpc/cbbs_owner_mfa_status", {
     method: "POST",
     headers: {
       apikey: anonKey,
-      Authorization: \`Bearer \${session.access_token}\`,
+      Authorization: "Bearer " + session.access_token,
       "Content-Type": "application/json",
     },
     body: "{}",
@@ -116,10 +116,10 @@ async function readMfaStatus(session: Session): Promise<MfaStatus> {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const message = data.message || data.details;
-    throw new Error(typeof message === "string" ? message : "This account is not authorised as the studio owner.");
+    throw new Error(typeof message === "string" ? message : "Could not verify this signed-in account.");
   }
   if (
-    !data || data.is_owner !== true
+    !data || typeof data.is_owner !== "boolean"
     || typeof data.current_aal !== "string"
     || typeof data.required_aal !== "string"
     || typeof data.access_granted !== "boolean"
@@ -164,7 +164,7 @@ export function OwnerMfaManager() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const loadOwnerState = useCallback(async (active: Session) => {
+  const loadAccountState = useCallback(async (active: Session) => {
     const nextStatus = await readMfaStatus(active);
     const nextFactors = await readFactors(active);
     setStatus(nextStatus);
@@ -184,28 +184,29 @@ export function OwnerMfaManager() {
     let active = true;
     (async () => {
       if (!configured) {
-        setReady(true);
+        await Promise.resolve();
+        if (active) setReady(true);
         return;
       }
       const saved = await currentSession();
       if (!active) return;
       if (saved) {
         try {
-          await loadOwnerState(saved);
+          await loadAccountState(saved);
         } catch (cause) {
           saveSession(null);
           if (active) {
             setSession(null);
             setStatus(null);
             setFactors([]);
-            setError(cause instanceof Error ? cause.message : "Studio owner access could not be verified.");
+            setError(cause instanceof Error ? cause.message : "Signed-in account status could not be verified.");
           }
         }
       }
       if (active) setReady(true);
     })();
     return () => { active = false; };
-  }, [loadOwnerState]);
+  }, [loadAccountState]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -219,11 +220,15 @@ export function OwnerMfaManager() {
         password,
       });
       const next = asSession(result);
-      const nextStatus = await loadOwnerState(next);
+      const nextStatus = await loadAccountState(next);
       setPassword("");
       setMessage(nextStatus.access_granted
         ? "Owner access verified with multi-factor authentication."
-        : "Owner identity verified. Complete the authenticator step below to unlock studio access.");
+        : !nextStatus.is_owner && nextStatus.current_aal === "aal2"
+          ? "Authenticator already verified. An authorised administrator must assign the owner role before studio operations can be accessed."
+          : !nextStatus.is_owner
+            ? "Account verified. Complete authenticator setup before an administrator assigns owner access."
+            : "Owner identity verified. Complete the authenticator step below to unlock studio access.");
     } catch (cause) {
       saveSession(null);
       setSession(null);
@@ -236,15 +241,19 @@ export function OwnerMfaManager() {
     }
   }
 
-  async function refreshOwnerState() {
+  async function refreshAccountState() {
     if (!session || busy) return;
     setBusy(true);
     setError("");
     try {
       const latest = await currentSession();
-      if (!latest) throw new Error("Your studio session expired. Sign in again.");
-      const nextStatus = await loadOwnerState(latest);
-      setMessage(nextStatus.access_granted ? "Studio access is secured by AAL2." : "The session still needs a verified second factor.");
+      if (!latest) throw new Error("Your session expired. Sign in again.");
+      const nextStatus = await loadAccountState(latest);
+      setMessage(nextStatus.access_granted
+        ? "Studio access is secured by AAL2."
+        : nextStatus.is_owner
+          ? "The account still needs a verified second factor."
+          : "The account still needs the owner role assignment by an authorised administrator.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not refresh MFA status.");
     } finally {
@@ -291,22 +300,24 @@ export function OwnerMfaManager() {
     setError("");
     setMessage("");
     try {
-      const challenge = await authRequest(\`factors/\${factorId}/challenge\`, "POST", {}, session.access_token);
+      const challenge = await authRequest("factors/" + factorId + "/challenge", "POST", {}, session.access_token);
       if (typeof challenge.id !== "string") throw new Error("Supabase Auth did not return a valid MFA challenge.");
-      const result = await authRequest(\`factors/\${factorId}/verify\`, "POST", {
+      const result = await authRequest("factors/" + factorId + "/verify", "POST", {
         challenge_id: challenge.id,
         code,
       }, session.access_token);
       const upgraded = asSession(result, session);
-      const nextStatus = await loadOwnerState(upgraded);
-      if (!nextStatus.access_granted) {
+      const nextStatus = await loadAccountState(upgraded);
+      if (nextStatus.current_aal !== "aal2") {
         throw new Error("The authenticator was verified, but the returned session did not reach AAL2. Refresh and try again.");
       }
       setVerifyCode("");
       setEnrollingFactorId("");
       setQrCode("");
       setManualSecret("");
-      setMessage("Authenticator verified. Studio owner access is now enabled for this session.");
+      setMessage(nextStatus.is_owner
+        ? "Authenticator verified. Studio owner access is now enabled for this session."
+        : "Authenticator verified. An authorised administrator must still assign the owner role before studio operations can be accessed.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not verify the authenticator code.");
     } finally {
@@ -319,7 +330,7 @@ export function OwnerMfaManager() {
     setBusy(true);
     setError("");
     try {
-      await authRequest(\`factors/\${factor.id}\`, "DELETE", undefined, session.access_token);
+      await authRequest("factors/" + factor.id, "DELETE", undefined, session.access_token);
       const next = await readFactors(session);
       setFactors(next);
       setMessage("Unfinished authenticator setup removed. You can now start a new setup.");
@@ -356,8 +367,10 @@ export function OwnerMfaManager() {
 
   const verifiedTotp = factors.filter((factor) => factor.factor_type === "totp" && factor.status === "verified");
   const pendingTotp = factors.filter((factor) => factor.factor_type === "totp" && factor.status === "unverified");
-  const enrollmentVisible = Boolean(session && status && !status.access_granted && verifiedTotp.length === 0);
-  const qrSource = qrCode ? \`data:image/svg+xml;charset=utf-8,\${encodeURIComponent(qrCode)}\` : "";
+  const enrollmentVisible = Boolean(
+    session && status && !status.access_granted && status.current_aal !== "aal2" && verifiedTotp.length === 0
+  );
+  const qrSource = qrCode ? "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qrCode) : "";
 
   return <div className="account-shell">
     {!configured && <div className="account-notice" role="status">
@@ -376,14 +389,24 @@ export function OwnerMfaManager() {
       </div>
 
       <div className="mfa-status" role="status">
-        <strong>{status.access_granted ? "Multi-factor authentication verified" : "Additional verification required"}</strong>
+        <strong>{status.access_granted
+          ? "Owner access verified"
+          : status.is_owner
+            ? "Additional verification required"
+            : status.current_aal === "aal2"
+              ? "Authenticator verified · Owner role not assigned"
+              : "Authenticator setup required"}</strong>
         <p>Session assurance: {status.current_aal.toUpperCase()} · Required: {status.required_aal.toUpperCase()}</p>
         <p>{status.access_granted
           ? "The database has confirmed your owner session at AAL2. You can open the studio workspace."
-          : "Your owner identity is recognised, but studio data and administrative actions remain blocked until you verify an authenticator factor."}</p>
+          : status.is_owner
+            ? "Your account has the owner role, but studio data and administrative actions remain blocked until you verify an authenticator factor."
+            : status.current_aal === "aal2"
+              ? "Your authenticator is verified. The account still needs the out-of-band owner role assignment by an authorised administrator."
+              : "This signed-in account can complete authenticator setup before an administrator assigns the owner role. No studio data is available until both checks pass."}</p>
       </div>
 
-      {!status.access_granted && verifiedTotp.length > 0 && <>
+      {!status.access_granted && status.current_aal !== "aal2" && verifiedTotp.length > 0 && <>
         <div className="account-form">
           <label className="field-label">Authenticator
             <select value={selectedFactorId} onChange={(event) => setSelectedFactorId(event.target.value)}>
@@ -430,7 +453,7 @@ export function OwnerMfaManager() {
         </div>
       </>}
 
-      {!status.access_granted && pendingTotp.length > 0 && !enrollingFactorId && <div className="account-form">
+      {!status.access_granted && status.current_aal !== "aal2" && pendingTotp.length > 0 && !enrollingFactorId && <div className="account-form">
         <h3>Unfinished authenticator setup</h3>
         {pendingTotp.map((factor) => <div className="mfa-factor-row" key={factor.id}>
           <span>{factor.friendly_name || "Unverified authenticator"}</span>
@@ -440,16 +463,16 @@ export function OwnerMfaManager() {
 
       {status.access_granted && <div className="inline-links">
         <Link className="button" href="/studio">Open studio workspace</Link>
-        <button className="outline-button" type="button" onClick={() => void refreshOwnerState()} disabled={busy}>Refresh security status</button>
+        <button className="outline-button" type="button" onClick={() => void refreshAccountState()} disabled={busy}>Refresh security status</button>
       </div>}
 
       {status.access_granted && verifiedTotp.length === 0 && <p className="account-notice">This session currently has AAL2, but no verified TOTP factor is listed. Review the Supabase Auth factor configuration before signing out.</p>}
     </section> : <section className="account-panel">
       <p className="eyebrow">Restricted studio access</p>
       <h2>Owner sign in</h2>
-      <p className="account-muted">Sign in with the account assigned the studio owner role. Administrative access requires a verified authenticator code.</p>
+      <p className="account-muted">Sign in with the account intended for studio administration. Complete authenticator setup before an administrator assigns the owner role.</p>
       <form className="account-form" onSubmit={signIn}>
-        <label className="field-label">Owner email
+        <label className="field-label">Account email
           <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />
         </label>
         <label className="field-label">Password
