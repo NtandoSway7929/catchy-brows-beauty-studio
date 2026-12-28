@@ -1,0 +1,305 @@
+export type RpcName =
+  | "cbbs_claim_notification_batch"
+  | "cbbs_authorize_notification_send"
+  | "cbbs_complete_notification_attempt";
+
+export type RpcResult = {
+  data: unknown;
+  error: { message?: string; code?: string } | null;
+};
+
+export type DeliveryMessage = {
+  notificationId: string;
+  idempotencyKey: string;
+  eventType: string;
+  channel: string;
+  recipientName: string | null;
+  recipientEmail: string | null;
+  recipientPhone: string | null;
+  payload: unknown;
+};
+
+export type TransportResult = {
+  accepted: boolean;
+  providerReference?: string | null;
+  errorCode?: string | null;
+};
+
+export type NotificationTransport = {
+  /**
+   * Must be false until a real, tested provider adapter is available for every
+   * channel this worker is expected to dispatch.
+   */
+  ready: boolean;
+  send: (message: DeliveryMessage) => Promise<TransportResult>;
+};
+
+export type DispatcherDependencies = {
+  env: (name: string) => string;
+  rpc: (name: RpcName, args: Record<string, unknown>) => Promise<RpcResult>;
+  transport: NotificationTransport;
+  now?: () => number;
+};
+
+type ClaimedNotification = {
+  notification_id: string;
+  lease_token: string;
+  event_type: string;
+  channel: string;
+  attempt_number: number;
+};
+
+type AuthorizedNotification = {
+  authorized: boolean;
+  event_type: string | null;
+  channel: string | null;
+  recipient_name: string | null;
+  recipient_email: string | null;
+  recipient_phone: string | null;
+  payload: unknown;
+};
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const BATCH_SIZE = 10;
+const LEASE_SECONDS = 120;
+const MAX_RETRY_SECONDS = 6 * 60 * 60;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function firstRow(value: unknown): Record<string, unknown> | null {
+  if (Array.isArray(value)) return isRecord(value[0]) ? value[0] : null;
+  return isRecord(value) ? value : null;
+}
+
+function parseClaim(value: unknown): ClaimedNotification | null {
+  if (!isRecord(value)) return null;
+  const notificationId = value.notification_id;
+  const leaseToken = value.lease_token;
+  const eventType = value.event_type;
+  const channel = value.channel;
+  const attemptNumber = value.attempt_number;
+
+  if (typeof notificationId !== "string" || !UUID_PATTERN.test(notificationId)) return null;
+  if (typeof leaseToken !== "string" || !UUID_PATTERN.test(leaseToken)) return null;
+  if (typeof eventType !== "string" || eventType.length < 1 || eventType.length > 160) return null;
+  if (typeof channel !== "string" || channel.length < 1 || channel.length > 40) return null;
+  if (!Number.isSafeInteger(attemptNumber) || (attemptNumber as number) < 1) return null;
+
+  return {
+    notification_id: notificationId,
+    lease_token: leaseToken,
+    event_type: eventType,
+    channel,
+    attempt_number: attemptNumber as number,
+  };
+}
+
+async function secretMatches(candidate: string, expected: string): Promise<boolean> {
+  if (!candidate || candidate.length > 512 || !expected) return false;
+  const encoder = new TextEncoder();
+  const [candidateHash, expectedHash] = await Promise.all([
+    crypto.subtle.digest("SHA-256", encoder.encode(candidate)),
+    crypto.subtle.digest("SHA-256", encoder.encode(expected)),
+  ]);
+  const candidateBytes = new Uint8Array(candidateHash);
+  const expectedBytes = new Uint8Array(expectedHash);
+  let difference = 0;
+  for (let index = 0; index < expectedBytes.length; index += 1) {
+    difference |= candidateBytes[index] ^ expectedBytes[index];
+  }
+  return difference === 0;
+}
+
+function jsonResponse(status: number, body: Record<string, unknown>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json; charset=utf-8",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
+function safeProviderReference(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const cleaned = value.trim().slice(0, 200);
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function safeErrorCode(value: unknown): string {
+  if (typeof value !== "string" || !value.trim()) return "provider_delivery_failed";
+  return value.toLowerCase().replace(/[^a-z0-9._-]/g, "_").slice(0, 100);
+}
+
+function retryAt(attemptNumber: number, now: number): string {
+  const exponent = Math.max(0, Math.min(10, attemptNumber - 1));
+  const delaySeconds = Math.min(MAX_RETRY_SECONDS, 60 * (2 ** exponent));
+  return new Date(now + delaySeconds * 1000).toISOString();
+}
+
+function parseAuthorization(value: unknown): AuthorizedNotification | null {
+  const row = firstRow(value);
+  if (!row || row.authorized !== true) return null;
+  if (typeof row.event_type !== "string" || typeof row.channel !== "string") return null;
+
+  return {
+    authorized: true,
+    event_type: row.event_type,
+    channel: row.channel,
+    recipient_name: typeof row.recipient_name === "string" ? row.recipient_name : null,
+    recipient_email: typeof row.recipient_email === "string" ? row.recipient_email : null,
+    recipient_phone: typeof row.recipient_phone === "string" ? row.recipient_phone : null,
+    payload: row.payload,
+  };
+}
+
+export function createHandler(dependencies: DispatcherDependencies) {
+  return async (request: Request): Promise<Response> => {
+    if (request.method !== "POST") {
+      return jsonResponse(405, { code: "method_not_allowed" });
+    }
+
+    const workerSecret = dependencies.env("CBBS_NOTIFICATION_WORKER_SECRET");
+    if (workerSecret.length < 32) {
+      return jsonResponse(503, { code: "worker_secret_not_configured" });
+    }
+
+    const authorization = request.headers.get("authorization") ?? "";
+    const suppliedSecret = authorization.startsWith("Bearer ")
+      ? authorization.slice("Bearer ".length)
+      : "";
+
+    if (!await secretMatches(suppliedSecret, workerSecret)) {
+      return jsonResponse(401, { code: "unauthorized" });
+    }
+
+    // Never claim an outbox row until a real provider adapter is configured.
+    // This keeps queue leases and retry counters untouched while delivery is off.
+    if (!dependencies.transport.ready) {
+      return jsonResponse(503, { code: "delivery_provider_not_configured" });
+    }
+
+    let claimResult: RpcResult;
+    try {
+      claimResult = await dependencies.rpc("cbbs_claim_notification_batch", {
+        p_batch_size: BATCH_SIZE,
+        p_lease_seconds: LEASE_SECONDS,
+      });
+    } catch {
+      return jsonResponse(503, { code: "notification_claim_unavailable" });
+    }
+
+    if (claimResult.error) {
+      return jsonResponse(503, { code: "notification_claim_unavailable" });
+    }
+    if (!Array.isArray(claimResult.data)) {
+      return jsonResponse(502, { code: "invalid_notification_claim_response" });
+    }
+
+    const summary = {
+      claimed: claimResult.data.length,
+      sent: 0,
+      failed: 0,
+      unauthorized: 0,
+      malformed: 0,
+      preflightErrors: 0,
+      completionErrors: 0,
+      providerAcceptedUnacknowledged: 0,
+    };
+    const now = dependencies.now ?? Date.now;
+
+    for (const rawClaim of claimResult.data) {
+      const claim = parseClaim(rawClaim);
+      if (!claim) {
+        summary.malformed += 1;
+        continue;
+      }
+
+      let preflight: RpcResult;
+      try {
+        preflight = await dependencies.rpc("cbbs_authorize_notification_send", {
+          p_notification_id: claim.notification_id,
+          p_lease_token: claim.lease_token,
+        });
+      } catch {
+        summary.preflightErrors += 1;
+        continue;
+      }
+
+      if (preflight.error) {
+        summary.preflightErrors += 1;
+        continue;
+      }
+
+      const approved = parseAuthorization(preflight.data);
+      if (!approved) {
+        summary.unauthorized += 1;
+        continue;
+      }
+
+      // The authorization RPC is the final database check before this provider
+      // call. Marketing recipients and payloads are only available after it.
+      if (
+        approved.event_type !== claim.event_type
+        || approved.channel !== claim.channel
+      ) {
+        summary.malformed += 1;
+        continue;
+      }
+
+      const message: DeliveryMessage = {
+        notificationId: claim.notification_id,
+        idempotencyKey: claim.notification_id,
+        eventType: approved.event_type,
+        channel: approved.channel,
+        recipientName: approved.recipient_name,
+        recipientEmail: approved.recipient_email,
+        recipientPhone: approved.recipient_phone,
+        payload: approved.payload,
+      };
+
+      let result: TransportResult;
+      try {
+        result = await dependencies.transport.send(message);
+      } catch {
+        result = { accepted: false, errorCode: "provider_request_failed" };
+      }
+
+      const accepted = result.accepted === true;
+      const completionArgs = {
+        p_notification_id: claim.notification_id,
+        p_lease_token: claim.lease_token,
+        p_outcome: accepted ? "sent" : "failed",
+        p_retry_at: accepted ? null : retryAt(claim.attempt_number, now()),
+        p_provider_reference: accepted
+          ? safeProviderReference(result.providerReference)
+          : null,
+        p_error_code: accepted ? null : safeErrorCode(result.errorCode),
+      };
+
+      try {
+        const completion = await dependencies.rpc(
+          "cbbs_complete_notification_attempt",
+          completionArgs,
+        );
+        if (completion.error) {
+          summary.completionErrors += 1;
+          if (accepted) summary.providerAcceptedUnacknowledged += 1;
+          continue;
+        }
+      } catch {
+        summary.completionErrors += 1;
+        if (accepted) summary.providerAcceptedUnacknowledged += 1;
+        continue;
+      }
+
+      if (accepted) summary.sent += 1;
+      else summary.failed += 1;
+    }
+
+    return jsonResponse(200, { status: "processed", ...summary });
+  };
+}
