@@ -124,8 +124,10 @@ begin
     raise exception 'Expected one new unread internal payment alert above baseline %, got %',
       v_unread_payment_alerts_before, v_summary.unread_payment_alerts;
   end if;
-  if v_summary.unread_owner_alerts <> v_unread_owner_alerts_before + 2 then
-    raise exception 'Expected two new unread internal owner alerts above baseline %, got %',
+  -- The two appointment lifecycle inserts above also emit owner-side alerts
+  -- through the real notification producers, in addition to these two fixtures.
+  if v_summary.unread_owner_alerts <> v_unread_owner_alerts_before + 4 then
+    raise exception 'Expected two fixture alerts and two appointment lifecycle alerts above baseline %, got %',
       v_unread_owner_alerts_before, v_summary.unread_owner_alerts;
   end if;
 
