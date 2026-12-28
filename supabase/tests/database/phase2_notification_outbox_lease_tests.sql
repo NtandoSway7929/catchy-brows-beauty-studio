@@ -14,7 +14,20 @@ declare
   v_claim record;
   v_retry_claim record;
   v_attempt_count integer;
+  v_test_owner_id uuid := '52000000-0000-4000-8000-000000000005';
 begin
+  -- This test isolates lease mechanics after seeding the private channel gate
+  -- as approved. The separate release-gate suite verifies owner approval.
+  insert into auth.users(id,email,email_confirmed_at) values
+    (v_test_owner_id,'notification-lease-test-owner@example.invalid',clock_timestamp());
+  update app_private.notification_channel_release_gates
+  set state = 'ready',
+      review_started_at = clock_timestamp() - interval '1 hour',
+      approved_at = clock_timestamp(),
+      approved_by = v_test_owner_id,
+      approval_reason = 'Approved test fixture for lease regression',
+      reviewed_item_count = 0
+  where channel in ('email','whatsapp');
   insert into public.notification_outbox(
     id, idempotency_key, event_type, recipient_email, channel, purpose, payload
   ) values (
