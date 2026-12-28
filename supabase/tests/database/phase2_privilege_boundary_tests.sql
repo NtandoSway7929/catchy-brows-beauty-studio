@@ -55,8 +55,8 @@ declare
     'public.cbbs_owner_set_event_enquiry_status(uuid,text,text)',
     'public.cbbs_owner_mark_notification_read(uuid)',
     'public.cbbs_owner_mark_all_notifications_read()',
-    'public.cbbs_owner_notification_backlog(p_limit integer)',
-    'public.cbbs_owner_expire_notification_backlog(p_notification_ids uuid[], p_reason text)'
+    'public.cbbs_owner_notification_backlog(integer)',
+    'public.cbbs_owner_expire_notification_backlog(uuid[],text)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -281,6 +281,8 @@ begin
           'public.cbbs_owner_set_event_enquiry_status(uuid,text,text)'::regprocedure,
           'public.cbbs_owner_mark_notification_read(uuid)'::regprocedure,
           'public.cbbs_owner_mark_all_notifications_read()'::regprocedure,
+          'public.cbbs_owner_notification_backlog(integer)'::regprocedure,
+          'public.cbbs_owner_expire_notification_backlog(uuid[],text)'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
