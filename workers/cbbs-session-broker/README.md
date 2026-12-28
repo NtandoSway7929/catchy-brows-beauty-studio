@@ -48,7 +48,7 @@ Before production use, the following work remains mandatory:
 
 1. Confirm CBBS domain ownership, custom-domain DNS, TLS and GitHub Pages origin behavior. Keep the existing GitHub Pages frontend as the source of truth unless a separately approved hosting decision changes that.
 2. Complete the POPIA section 72 cross-border assessment for Supabase EU and the Cloudflare EU Durable Object, including subprocessors, contracts, retention, data-subject handling and breach response.
-3. Implement and verify an explicit login rate limit and abuse monitoring before exposing a public password endpoint.
+3. Review rate-limit thresholds, test load and abuse-response handling; enable structured monitoring/alerts for 429 and 503 outcomes without logging identifiers or credentials.
 4. Complete threat modelling, security review, dependency/lockfile policy, key rotation and recovery procedures, operational alerting, backups/restore and incident response.
 5. Migrate every required frontend authentication and owner/customer data operation to explicit allowlisted Worker handlers. No generic Supabase/PostgREST/RPC proxy is provided.
 6. Add the owner MFA factor-management flow and preserve the existing \`cbbs_owner_mfa_status()\` AAL2 check before enabling any owner-only handler. A successful password sign-in by itself is not studio-owner authorization.
@@ -61,9 +61,10 @@ The cookie is host-only (no \`Domain\` attribute), \`Secure\`, \`HttpOnly\`, \`S
 
 ## Known limitations
 
-- There is no Worker-side platform rate-limit binding or request budget enforcement yet. Supabase's own challenge/verify rate limits are not a substitute for an explicit broker abuse-control design. Do not attach a public route until Worker-side rate limiting and sign-in abuse controls are implemented and verified.
+- Rate limiting is implemented using strict SQLite-backed Durable Object token buckets. Its production behavior, thresholds, observability and cost still require review under synthetic load before a public route is attached.
 - The Worker has allowlisted TOTP enrolment, factor listing, challenge, verification, pending-factor removal and owner-status routes, but the GitHub Pages frontend still calls Supabase directly. Do not claim that the browser migration is complete.
 - Existing frontend components still call Supabase directly. Do not change their auth/session behavior until the remaining data routes and the complete browser integration are designed and tested.
 - Session refresh uses a short SQLite lease to avoid parallel refresh-token reuse. A failed provider 5xx/network operation is retried after the lease is released; invalid/revoked refresh credentials clear the local session.
 - Logout always destroys the local server-side session first; upstream provider logout is best-effort.
 - The configured origin and Supabase values are intentionally blank, so the Worker fails closed outside the test environment.
+- Rate-gate objects are also EU-jurisdiction constrained in production. As with session storage, that is cross-border processing and must be covered by the POPIA assessment. Local `workerd` tests use the unpinned test namespace and cannot prove EU residency.

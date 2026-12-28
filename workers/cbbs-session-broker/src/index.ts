@@ -690,7 +690,8 @@ async function readMfaStatus(
   request: Request,
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
-  resolveVault: SessionVaultResolver
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver
 ): Promise<Response> {
   const limited = await enforceSessionRateLimit(
     request, env, ctx, resolveRateGate, "mfa:status", RATE_POLICIES.mfaStatus
@@ -708,7 +709,8 @@ async function readMfaFactors(
   request: Request,
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
-  resolveVault: SessionVaultResolver
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver
 ): Promise<Response> {
   const limited = await enforceSessionRateLimit(
     request, env, ctx, resolveRateGate, "mfa:factors", RATE_POLICIES.mfaFactors
@@ -731,7 +733,8 @@ async function enrolTotpFactor(
   request: Request,
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
-  resolveVault: SessionVaultResolver
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver
 ): Promise<Response> {
   const sessionLimited = await enforceSessionRateLimit(
     request, env, ctx, resolveRateGate, "mfa:enrol", RATE_POLICIES.mfaEnroll
@@ -794,6 +797,7 @@ async function createMfaChallenge(
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
   resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver,
   factorId: string
 ): Promise<Response> {
   const sessionLimited = await enforceSessionRateLimit(
@@ -835,6 +839,7 @@ async function verifyMfaChallenge(
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
   resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver,
   factorId: string
 ): Promise<Response> {
   const sessionLimited = await enforceSessionRateLimit(
@@ -901,6 +906,7 @@ async function removePendingTotpFactor(
   env: BrokerEnv,
   ctx: BrokerExecutionContext,
   resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver,
   factorId: string
 ): Promise<Response> {
   const sessionLimited = await enforceSessionRateLimit(

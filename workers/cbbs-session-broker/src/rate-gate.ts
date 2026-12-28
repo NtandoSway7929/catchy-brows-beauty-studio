@@ -79,6 +79,7 @@ export class RateGate extends DurableObject<BrokerEnv> {
       now,
       now,
       now,
+      now,
       now
     ).toArray()[0];
 

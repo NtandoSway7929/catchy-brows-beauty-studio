@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionVault } from "../src/session-vault";
+import type { RateGate } from "../src/rate-gate";
 import type { BrokerEnv } from "../src/types";
 import { createSessionBroker, type BrokerExecutionContext } from "../src/index";
 
@@ -9,7 +10,8 @@ const testEnv = env as BrokerEnv;
 // workerd intentionally does not simulate jurisdiction pinning. Tests inject the
 // unpinned local namespace; the exported production handler always selects EU.
 const worker = createSessionBroker(
-  (ctx, name) => ctx.exports.SessionVault.getByName(name)
+  (ctx, name) => ctx.exports.SessionVault.getByName(name),
+  (ctx, name) => ctx.exports.RateGate.getByName(name)
 );
 
 const allowedOrigin = "https://cbbs.example.test";
@@ -22,10 +24,16 @@ function makeRequest(path: string, init: RequestInit = {}): Request {
   const headers = new Headers(init.headers);
   if (!headers.has("Origin")) headers.set("Origin", allowedOrigin);
   if (!headers.has("Sec-Fetch-Site")) headers.set("Sec-Fetch-Site", "same-origin");
+  if (!headers.has("CF-Connecting-IP")) headers.set("CF-Connecting-IP", "198.51.100.250");
   return new Request("https://cbbs.example.test" + path, { ...init, headers });
 }
 
-async function signIn(options: { expiresIn?: number } = {}) {
+let signInSequence = 0;
+
+async function signIn(options: { expiresIn?: number; email?: string } = {}) {
+  const sequence = ++signInSequence;
+  const email = options.email ?? `customer-${sequence}@example.test`;
+  const userId = `synthetic-user-id-${sequence}`;
   const accessToken = "synthetic-access-token";
   const refreshToken = "synthetic-refresh-token";
   const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -35,7 +43,7 @@ async function signIn(options: { expiresIn?: number } = {}) {
         access_token: accessToken,
         refresh_token: refreshToken,
         expires_in: options.expiresIn ?? 3600,
-        user: { id: "synthetic-user-id", email: "customer@example.test" }
+        user: { id: userId, email }
       });
     }
     if (url.endsWith("/auth/v1/logout")) return new Response(null, { status: 204 });
@@ -48,12 +56,12 @@ async function signIn(options: { expiresIn?: number } = {}) {
     makeRequest("/api/session", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: "customer@example.test", password: "synthetic-password" })
+      body: JSON.stringify({ email, password: "synthetic-password" })
     }),
     testEnv,
     ctx
   );
-  return { response, ctx, fetchMock, accessToken, refreshToken };
+  return { response, ctx, fetchMock, accessToken, refreshToken, email, userId };
 }
 
 function cookieValue(response: Response): string {
@@ -100,7 +108,7 @@ describe("CBBS first-party session broker", () => {
   });
 
   it("stores provider tokens as AES-GCM ciphertext and exposes only the user identity", async () => {
-    const { response, ctx, accessToken, refreshToken } = await signIn();
+    const { response, ctx, accessToken, refreshToken, email } = await signIn();
     expect(response.status).toBe(200);
     const cookie = response.headers.get("Set-Cookie") ?? "";
     expect(cookie).toContain("Path=/api");
@@ -110,8 +118,8 @@ describe("CBBS first-party session broker", () => {
     expect(cookie).not.toMatch(/Domain=/i);
 
     const body = await response.text();
-    expect(body).toContain("synthetic-user-id");
-    expect(body).toContain("customer@example.test");
+    expect(body).toContain(userId);
+    expect(body).toContain(email);
     expect(body).not.toContain(accessToken);
     expect(body).not.toContain(refreshToken);
     expect(body).not.toContain("synthetic-password");
@@ -135,7 +143,7 @@ describe("CBBS first-party session broker", () => {
   });
 
   it("returns only safe identity data when the same-origin cookie is presented", async () => {
-    const { response: login, fetchMock } = await signIn();
+    const { response: login, fetchMock, email, userId } = await signIn();
     const sid = cookieValue(login);
     const response = await worker.fetch(
       makeRequest("/api/session", {
@@ -148,7 +156,7 @@ describe("CBBS first-party session broker", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
-      user: { id: "synthetic-user-id", email: "customer@example.test" }
+      user: { id: userId, email }
     });
     expect(response.headers.get("Cache-Control")).toContain("no-store");
     expect(fetchMock).toHaveBeenCalledTimes(1);
