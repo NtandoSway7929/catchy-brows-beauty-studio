@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { OwnerAppointmentQueue } from "./owner-appointment-queue";
 import { StudioPageHeading } from "../../studio-page-heading";
+import { StudioNotificationLink } from "../studio-notification-link";
 
 export const metadata = { title: "Appointment management" };
 
@@ -11,7 +12,7 @@ export default function AppointmentManagementPage() {
       <Link className="outline-button" href="/studio/reschedule-requests">Review reschedule requests</Link>
       <Link className="outline-button" href="/studio/customers">Customer directory</Link>
       <Link className="outline-button" href="/studio/customer-accounts">Customer account linking</Link>
-      <Link className="outline-button" href="/studio/notifications">Notification inbox</Link>
+      <StudioNotificationLink />
     </div>
     <OwnerAppointmentQueue />
   </section>;

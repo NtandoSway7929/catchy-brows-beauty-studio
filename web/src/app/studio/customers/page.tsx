@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CustomerDirectory } from "./customer-directory";
 import { StudioPageHeading } from "../../studio-page-heading";
+import { StudioNotificationLink } from "../studio-notification-link";
 
 export const metadata = { title: "Customer directory" };
 
@@ -14,7 +15,7 @@ export default function CustomerDirectoryPage() {
     <div className="inline-links">
       <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
       <Link className="outline-button" href="/studio/customer-accounts">Customer account linking</Link>
-      <Link className="outline-button" href="/studio/notifications">Notification inbox</Link>
+      <StudioNotificationLink />
     </div>
     <CustomerDirectory />
   </section>;

@@ -1185,3 +1185,14 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
   .customer-consent-actions { grid-column: auto; }
   .customer-consent-actions .button { width: 100%; }
 }
+
+
+/* Unread count on owner workspace navigation */
+.studio-notification-link { display: inline-flex; align-items: center; gap: 9px; }
+.studio-notification-count {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-width: 22px; min-height: 22px; padding: 0 5px;
+  border: 1px solid var(--purple-dark); border-radius: 3px;
+  background: var(--purple-dark); color: #fff;
+  font-size: 11px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums;
+}

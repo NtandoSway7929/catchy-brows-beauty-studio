@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { OwnerNotificationInbox } from "./owner-notification-inbox";
 import { StudioPageHeading } from "../../studio-page-heading";
+import { StudioNotificationLink } from "../studio-notification-link";
 
 export const metadata = { title: "Studio notification inbox" };
 
@@ -15,6 +16,7 @@ export default function StudioNotificationsPage() {
       <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
       <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
       <Link className="outline-button" href="/studio/customers">Customer directory</Link>
+      <StudioNotificationLink />
     </div>
     <OwnerNotificationInbox />
   </section>;

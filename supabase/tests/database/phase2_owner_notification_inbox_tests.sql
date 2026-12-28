@@ -10,6 +10,7 @@ declare
   v_email_id uuid;
   v_row record;
   v_marked integer;
+  v_unread_count bigint;
 begin
   insert into auth.users(id,email,email_confirmed_at) values
     (v_owner_id,'inbox-owner@example.invalid',clock_timestamp()),
@@ -70,6 +71,11 @@ begin
     raise exception 'Appointment request was not projected into the owner inbox safely';
   end if;
 
+  select public.cbbs_owner_unread_notification_count() into v_unread_count;
+  if v_unread_count <> 2 then
+    raise exception 'Owner unread count should include both internal alerts; got %',v_unread_count;
+  end if;
+
   if exists (
     select 1 from public.cbbs_owner_notification_inbox(50,false)
     where notification_id=v_email_id
@@ -106,6 +112,11 @@ begin
     raise exception 'Single notification read acknowledgement failed';
   end if;
 
+  select public.cbbs_owner_unread_notification_count() into v_unread_count;
+  if v_unread_count <> 1 then
+    raise exception 'Single read acknowledgement did not decrement the unread count';
+  end if;
+
   select public.cbbs_owner_mark_all_notifications_read() into v_marked;
   if v_marked <> 1 then
     raise exception 'Mark-all-read should have acknowledged exactly the remaining internal notification; got %',v_marked;
@@ -115,6 +126,11 @@ begin
     select 1 from public.cbbs_owner_notification_inbox(50,true)
   ) then
     raise exception 'Unread-only inbox returned acknowledged notifications';
+  end if;
+
+  select public.cbbs_owner_unread_notification_count() into v_unread_count;
+  if v_unread_count <> 0 then
+    raise exception 'Mark-all-read did not clear the unread count';
   end if;
 
   begin
@@ -133,6 +149,11 @@ begin
 
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',v_non_owner_id::text,true);
+  begin
+    perform public.cbbs_owner_unread_notification_count();
+    raise exception 'Non-owner could read the unread notification count';
+  exception when insufficient_privilege then null;
+  end;
   begin
     perform * from public.cbbs_owner_notification_inbox(50,false);
     raise exception 'Non-owner could read the owner notification inbox';
