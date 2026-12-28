@@ -50,26 +50,24 @@ Deno.test("Brevo stays disabled when sender settings are incomplete or invalid",
 });
 
 Deno.test("Brevo sends reviewed plain text with stable idempotency and correlation", async () => {
-  let url = "";
-  let headers: Headers | null = null;
-  let body: Record<string, unknown> | null = null;
+  const captured: { url?: string; headers?: Headers; body?: Record<string, unknown> } = {};
   const transport = createBrevoTransport(env(), async (input, init) => {
-    url = String(input);
-    headers = new Headers(init?.headers);
-    body = JSON.parse(String(init?.body));
+    captured.url = String(input);
+    captured.headers = new Headers(init?.headers);
+    captured.body = JSON.parse(String(init?.body));
     return Response.json({ messageId: "<201798300811.5787683@relay.domain.com>" }, { status: 201 });
   });
 
   const result = await transport.send(message);
   assert(transport.readyChannels.length === 1 && transport.readyChannels[0] === "email", "Email is not the sole enabled channel");
-  assert(url === "https://api.brevo.com/v3/smtp/email", "Wrong Brevo endpoint");
-  assert(headers?.get("api-key") === "xkeysib-test-key-that-is-not-real", "API key header missing");
-  assert(headers?.get("content-type") === "application/json", "JSON content type missing");
-  const custom = body?.headers as Record<string, string>;
+  assert(captured.url === "https://api.brevo.com/v3/smtp/email", "Wrong Brevo endpoint");
+  assert(captured.headers?.get("api-key") === "xkeysib-test-key-that-is-not-real", "API key header missing");
+  assert(captured.headers?.get("content-type") === "application/json", "JSON content type missing");
+  const custom = captured.body?.headers as Record<string, string>;
   assert(custom.IdempotencyKey === id, "Stable UUID idempotency key missing");
   assert(custom["X-Mailin-custom"] === `cbbs_notification_id=${id}`, "Webhook correlation value missing");
-  assert(body?.textContent === message.content.text, "Plain text template not included");
-  assert(!("htmlContent" in (body ?? {})), "Adapter unexpectedly sent HTML");
+  assert(captured.body?.textContent === message.content.text, "Plain text template not included");
+  assert(!("htmlContent" in (captured.body ?? {})), "Adapter unexpectedly sent HTML");
   assert(result.accepted && result.providerReference === "<201798300811.5787683@relay.domain.com>", "Provider acceptance/reference not parsed");
 });
 
