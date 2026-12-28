@@ -162,3 +162,5 @@ jobs:
         run: bash supabase/tests/database/phase2_event_payment_deadline_concurrency.sh
       - name: Test appointment lifecycle notification producers
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_appointment_notification_producers_tests.sql
+      - name: Test training enrolment lifecycle notification producers
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_training_notification_producers_tests.sql

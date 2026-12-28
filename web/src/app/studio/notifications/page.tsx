@@ -10,13 +10,14 @@ export default function StudioNotificationsPage() {
     <StudioPageHeading
       label="Studio operations"
       title="Notification inbox"
-      intro="Review internal appointment and operational alerts in one place. Acknowledging an alert does not change its underlying booking or payment status."
+      intro="Review appointment, training and operational alerts in one place. Acknowledging an alert does not change its underlying booking or payment status."
     />
     <div className="inline-links">
       <Link className="outline-button" href="/studio/schedule">Upcoming schedule</Link>
       <Link className="outline-button" href="/studio">Workspace overview</Link>
       <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
       <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
+      <Link className="outline-button" href="/studio/training">Training management</Link>
       <Link className="outline-button" href="/studio/customers">Customer directory</Link>
       <StudioNotificationLink />
     </div>

@@ -21,6 +21,43 @@ function requiredUuid(payload: Payload, key: string): string | null {
     : null;
 }
 
+
+function requiredDateOnly(payload: Payload, key: string): string | null {
+  const value = payload[key];
+  if (typeof value !== "string" || !/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return null;
+  const parsed = Date.parse(`${value}T00:00:00.000Z`);
+  return Number.isFinite(parsed) ? value : null;
+}
+
+function requiredText(payload: Payload, key: string, maxLength = 200): string | null {
+  const value = payload[key];
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= maxLength ? normalized : null;
+}
+
+function optionalText(payload: Payload, key: string, maxLength = 160): string | null {
+  const value = payload[key];
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "string") return null;
+  const normalized = value.trim();
+  return normalized.length > 0 && normalized.length <= maxLength ? normalized : null;
+}
+
+function requiredPositiveInteger(payload: Payload, key: string): number | null {
+  const value = payload[key];
+  return typeof value === "number" && Number.isInteger(value) && value > 0 && value <= 1000
+    ? value
+    : null;
+}
+
+function formatDateOnly(value: string): string {
+  return new Intl.DateTimeFormat("en-ZA", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(`${value}T00:00:00.000Z`));
+}
+
 function requiredTimestamp(payload: Payload, key: string): Date | null {
   const value = payload[key];
   if (typeof value !== "string" || value.length > 64) return null;
@@ -216,6 +253,138 @@ function renderLateCheckout(
       "Review the late receipt and handle any refund or separate owner-approved arrangement. The original deadline remains enforceable.",
     ].join("\n"),
   );
+}
+
+
+function trainingSessionLabel(payload: Payload): string | null {
+  const programme = requiredText(payload, "programme_name");
+  const date = requiredDateOnly(payload, "scheduled_date");
+  const seats = requiredPositiveInteger(payload, "seats_requested");
+  if (!programme || !date || !seats) return null;
+  const sessionName = optionalText(payload, "session_name") ?? "Scheduled session";
+  return `${programme} · ${sessionName} · ${formatDateOnly(date)} · ${seats} seat${seats === 1 ? "" : "s"}`;
+}
+
+function renderTrainingEnrolmentEvent(
+  eventType: string,
+  channel: NotificationChannel,
+  payload: Payload,
+): RenderedNotification | null {
+  const enrolmentId = requiredUuid(payload, "training_enrolment_id");
+  const details = trainingSessionLabel(payload);
+  if (!enrolmentId || !details) return null;
+
+  if (eventType === "training.enrolment_requested") {
+    if (channel !== "internal") return null;
+    const customerId = requiredUuid(payload, "customer_id");
+    if (!customerId) return null;
+    return internal(
+      "training-enrolment-requested-owner-v1",
+      "New training enrolment request needs review",
+      [
+        "A customer has requested a place on a training session.",
+        `Enrolment: ${enrolmentId}`,
+        `Customer record: ${customerId}`,
+        `Requested place: ${details}`,
+        "Review the request and remaining session capacity in Training Management before confirming or declining.",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "training.enrolment_received") {
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    return customer(
+      "training-enrolment-received-v1",
+      channel,
+      "We have received your Catchy Brows training enrolment request",
+      [
+        "Hello,",
+        "",
+        "Thank you for your interest in Catchy Brows Beauty Studio training.",
+        `Request: ${details}.`,
+        "Your enrolment is not confirmed yet. The studio will review the request and contact you with an update.",
+        "Please do not make a payment until the studio has confirmed your place and issued payment instructions.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "training.enrolment_confirmed") {
+    if (channel === "internal") {
+      const deadline = requiredTimestamp(payload, "payment_deadline_at");
+      const customerId = requiredUuid(payload, "customer_id");
+      if (!deadline || !customerId) return null;
+      return internal(
+        "training-enrolment-confirmed-owner-v1",
+        "Training enrolment confirmed",
+        [
+          "A training enrolment has been confirmed and its seat allocation was recorded.",
+          `Enrolment: ${enrolmentId}`,
+          `Customer record: ${customerId}`,
+          `Confirmed place: ${details}`,
+          `Final payment deadline: ${formatDate(deadline)}`,
+          "Review the payment obligation in Training Management if follow-up is required.",
+        ].join("\\n"),
+      );
+    }
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    const startsAt = requiredTimestamp(payload, "starts_at");
+    const endsAt = requiredTimestamp(payload, "ends_at");
+    const deadline = requiredTimestamp(payload, "payment_deadline_at");
+    if (!startsAt || !endsAt || !deadline) return null;
+    return customer(
+      "training-enrolment-confirmed-v1",
+      channel,
+      "Your Catchy Brows training place is confirmed",
+      [
+        "Hello,",
+        "",
+        "Your training enrolment with Catchy Brows Beauty Studio is confirmed.",
+        `Programme and session: ${details}.`,
+        `Training time: ${formatDate(startsAt)} to ${formatDate(endsAt)}.`,
+        `Final payment deadline: ${formatDate(deadline)}.`,
+        "The studio will provide payment instructions separately. This message is not a payment link or proof of payment.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  if (eventType === "training.enrolment_declined") {
+    if (channel === "internal") {
+      const customerId = requiredUuid(payload, "customer_id");
+      if (!customerId) return null;
+      return internal(
+        "training-enrolment-declined-owner-v1",
+        "Training enrolment request declined",
+        [
+          "A training enrolment request was declined by the studio.",
+          `Enrolment: ${enrolmentId}`,
+          `Customer record: ${customerId}`,
+          `Requested place: ${details}`,
+          "The decision is recorded in Training Management.",
+        ].join("\\n"),
+      );
+    }
+    if (channel !== "email" && channel !== "whatsapp") return null;
+    return customer(
+      "training-enrolment-declined-v1",
+      channel,
+      "An update about your Catchy Brows training request",
+      [
+        "Hello,",
+        "",
+        "Unfortunately, the studio is unable to approve the training place you requested.",
+        `Request: ${details}.`,
+        "Please contact Catchy Brows Beauty Studio to discuss another available session.",
+        "",
+        "Catchy Brows Beauty Studio",
+      ].join("\\n"),
+    );
+  }
+
+  return null;
 }
 
 function appointmentLocation(payload: Payload): string | null {
@@ -463,6 +632,9 @@ export function renderNotification(
   }
   if (eventType === "payment.checkout_late_success_requires_owner_review") {
     return renderLateCheckout(channel, payloadValue);
+  }
+  if (eventType.startsWith("training.enrolment_")) {
+    return renderTrainingEnrolmentEvent(eventType, channel, payloadValue);
   }
   if (eventType.startsWith("appointment.")) {
     return renderAppointmentEvent(eventType, channel, payloadValue);

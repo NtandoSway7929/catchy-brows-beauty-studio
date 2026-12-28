@@ -194,6 +194,71 @@ Deno.test("renders customer reschedule receipt, approval, decline and owner aler
   assert(owner !== null && owner.channel === "internal" && owner.subject.includes("needs review"), "Owner reschedule alert was not rendered");
 });
 
+
+Deno.test("renders training request receipt, owner alert, confirmation and decline with fixed copy", () => {
+  const base = {
+    training_enrolment_id: trainingId,
+    customer_id: customerId,
+    programme_name: "Beauty Fundamentals",
+    session_name: "December cohort",
+    scheduled_date: "2027-01-20",
+    seats_requested: 2,
+    starts_at: "2027-01-20T08:00:00.000Z",
+    ends_at: "2027-01-20T10:00:00.000Z",
+    payment_deadline_at: "2027-01-13T08:00:00.000Z",
+    customer_message: "Private student note must not be copied",
+    owner_response: "Private owner response must not be copied",
+  };
+
+  const ownerRequest = renderNotification("training.enrolment_requested", "internal", base);
+  assert(ownerRequest !== null && ownerRequest.text.includes("needs review"), "Training request owner notice was not rendered");
+
+  const receipt = renderNotification("training.enrolment_received", "email", base);
+  assert(receipt !== null && receipt.text.includes("not confirmed yet"), "Training request receipt incorrectly implied confirmation");
+  assert(!receipt.text.includes("Private student note"), "Student note leaked into request receipt");
+
+  const confirmed = renderNotification("training.enrolment_confirmed", "whatsapp", base);
+  assert(confirmed !== null && confirmed.text.includes("place is confirmed"), "Training confirmation was not rendered");
+  assert(confirmed.text.includes("13 January 2027"), "Training payment deadline was not rendered");
+  assert(!confirmed.text.includes("Private owner response"), "Owner response leaked into customer message");
+
+  const ownerConfirmed = renderNotification("training.enrolment_confirmed", "internal", base);
+  assert(ownerConfirmed !== null && ownerConfirmed.text.includes("seat allocation was recorded"), "Owner confirmation notice was not rendered");
+
+  const declined = renderNotification("training.enrolment_declined", "email", base);
+  assert(declined !== null && declined.text.includes("unable to approve"), "Training decline was not rendered");
+  assert(!declined.text.includes("Private owner response"), "Private decline response was echoed to customer");
+
+  const ownerDeclined = renderNotification("training.enrolment_declined", "internal", base);
+  assert(ownerDeclined !== null && ownerDeclined.text.includes("decision is recorded"), "Owner decline event was not rendered");
+});
+
+Deno.test("rejects invalid training enrolment payloads and prevents internal events reaching customers", () => {
+  assert(renderNotification("training.enrolment_requested", "email", {
+    training_enrolment_id: trainingId,
+    programme_name: "Beauty Fundamentals",
+    scheduled_date: "20-01-2027",
+    seats_requested: 1,
+  }) === null, "Malformed training request payload was accepted");
+  assert(renderNotification("training.enrolment_confirmed", "email", {
+    training_enrolment_id: trainingId,
+    programme_name: "Beauty Fundamentals",
+    scheduled_date: "2027-01-20",
+    seats_requested: 1,
+    starts_at: "invalid",
+    ends_at: "2027-01-20T10:00:00.000Z",
+    payment_deadline_at: "2027-01-13T08:00:00.000Z",
+  }) === null, "Invalid training confirmation timestamps were accepted");
+  assert(renderNotification("training.enrolment_declined", "internal", {
+    training_enrolment_id: trainingId,
+    customer_id: customerId,
+    programme_name: "Beauty Fundamentals",
+    scheduled_date: "2027-01-20",
+    seats_requested: 1,
+  }) !== null, "Owner training decline was not accepted");
+  assert(renderNotification("training.enrolment_declined", "sms", {}) === null, "Unsupported training channel was accepted");
+});
+
 Deno.test("rejects unknown event types, malformed payloads and unsupported channels", () => {
   assert(renderNotification("appointment.cancelled", "email", {}) === null, "Unimplemented appointment event was accepted");
   assert(renderNotification("training.payment_deadline_cancelled", "email", {}) === null, "Missing cancellation fields were accepted");

@@ -121,6 +121,7 @@ function formatDate(value: string) {
 function relatedHref(eventType: string): string | null {
   if (eventType === "appointment.requested") return "/studio/appointments";
   if (eventType === "appointment.reschedule_requested") return "/studio/reschedule-requests";
+  if (eventType.startsWith("training.enrolment_")) return "/studio/training";
   return null;
 }
 
@@ -164,6 +165,33 @@ export function OwnerNotificationInbox() {
     })();
     return () => { active = false; };
   }, [refresh]);
+
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    const poll = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        await refresh(session);
+        if (active) setError("");
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not refresh studio notifications.");
+      }
+    };
+    const interval = window.setInterval(() => { void poll(); }, 60_000);
+    const onFocus = () => { void poll(); };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void poll();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [session, refresh]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -323,7 +351,7 @@ export function OwnerNotificationInbox() {
               <p>{item.summary}</p>
               <p>{formatDate(item.created_at)} · Queue: {item.queue_status}</p>
               {item.read_at && <p>Read {formatDate(item.read_at)}</p>}
-              {href && <p><Link href={href}>Open {item.event_type === "appointment.requested" ? "appointment requests" : "reschedule requests"}</Link></p>}
+              {href && <p><Link href={href}>Open {item.event_type === "appointment.requested" ? "appointment requests" : item.event_type === "appointment.reschedule_requested" ? "reschedule requests" : "training management"}</Link></p>}
             </div>
             {!item.read_at && <button className="outline-button" type="button" onClick={() => markRead(item)} disabled={workingId === item.notification_id || busy}>
               {workingId === item.notification_id ? "Saving…" : "Mark as read"}
