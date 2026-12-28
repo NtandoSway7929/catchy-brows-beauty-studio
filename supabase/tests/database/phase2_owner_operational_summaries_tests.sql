@@ -85,7 +85,11 @@ begin
          from public.notification_outbox where id = v_summary_notification_id) <> '1'
      or (select payload->>'event_enquiries_received'
          from public.notification_outbox where id = v_summary_notification_id) <> '1' then
-    raise exception 'Daily activity metrics did not count the test records correctly';
+    raise exception 'Daily activity metrics mismatch: appointments %, customers %, training %, events %',
+      (select payload->>'appointments_created' from public.notification_outbox where id = v_summary_notification_id),
+      (select payload->>'new_customer_records' from public.notification_outbox where id = v_summary_notification_id),
+      (select payload->>'training_enrolments_received' from public.notification_outbox where id = v_summary_notification_id),
+      (select payload->>'event_enquiries_received' from public.notification_outbox where id = v_summary_notification_id);
   end if;
 
   if (select channel from public.notification_outbox where id = v_summary_notification_id) <> 'internal' then
