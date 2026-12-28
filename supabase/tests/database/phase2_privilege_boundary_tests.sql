@@ -43,6 +43,7 @@ declare
     'public.cbbs_owner_customer_consent_history(uuid,integer)',
     'public.cbbs_owner_notification_inbox(integer,boolean)',
     'public.cbbs_owner_unread_notification_count()',
+    'public.cbbs_owner_operational_dashboard_summary()',
     'public.cbbs_owner_mark_notification_read(uuid)',
     'public.cbbs_owner_mark_all_notifications_read()'
   ];
@@ -257,6 +258,7 @@ begin
           'public.cbbs_owner_customer_consent_history(uuid,integer)'::regprocedure,
           'public.cbbs_owner_notification_inbox(integer,boolean)'::regprocedure,
           'public.cbbs_owner_unread_notification_count()'::regprocedure,
+          'public.cbbs_owner_operational_dashboard_summary()'::regprocedure,
           'public.cbbs_owner_mark_notification_read(uuid)'::regprocedure,
           'public.cbbs_owner_mark_all_notifications_read()'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure

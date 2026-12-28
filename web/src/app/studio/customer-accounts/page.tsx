@@ -13,6 +13,7 @@ export default function CustomerAccountLinkingPage() {
       intro="Link existing customer records to customer accounts only after the account has verified the same email address."
     />
     <div className="inline-links">
+      <Link className="outline-button" href="/studio">Workspace overview</Link>
       <Link className="outline-button" href="/studio/customers">Open customer directory</Link>
       <Link className="outline-button" href="/studio/appointments">Review appointment requests</Link>
       <Link className="outline-button" href="/studio/reschedule-requests">Review reschedule requests</Link>

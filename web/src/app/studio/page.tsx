@@ -1,0 +1,26 @@
+import Link from "next/link";
+import { StudioPageHeading } from "../studio-page-heading";
+import { StudioOperationalDashboard } from "./studio-operational-dashboard";
+import { StudioNotificationLink } from "./studio-notification-link";
+
+export const metadata = { title: "Studio owner workspace" };
+
+export default function StudioWorkspacePage() {
+  return (
+    <section className="section content-page studio-page">
+      <StudioPageHeading
+        label="Studio operations"
+        title="Owner workspace"
+        intro="A single view of the work that needs attention across appointments, rescheduling, customers and operational alerts. Each workflow stays in its dedicated workspace."
+      />
+      <div className="inline-links">
+        <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
+        <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
+        <Link className="outline-button" href="/studio/customers">Customer directory</Link>
+        <Link className="outline-button" href="/studio/customer-accounts">Customer accounts</Link>
+        <StudioNotificationLink />
+      </div>
+      <StudioOperationalDashboard />
+    </section>
+  );
+}
