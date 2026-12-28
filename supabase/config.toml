@@ -5,3 +5,8 @@ project_id = "bvqelwkeoqfzdacaoerp"
 # Origin, Turnstile Siteverify, a private IP-fingerprint rate limit and a
 # narrow service-role-only database RPC. Do not expose service keys to clients.
 verify_jwt = false
+
+[functions.cbbs-notification-dispatch]
+# This endpoint uses a dedicated bearer-secret check in its handler.
+# Keep the handler check even though the gateway JWT check is disabled.
+verify_jwt = false
