@@ -191,6 +191,10 @@ async function hashSessionId(value: string): Promise<string> {
 
 type SessionVaultResolver = (ctx: BrokerExecutionContext, hash: string) => SessionVaultStub;
 
+export interface BrokerHandler {
+  fetch(request: Request, env: BrokerEnv, executionContext: ExecutionContext): Promise<Response>;
+}
+
 function getEuVault(ctx: BrokerExecutionContext, hash: string): SessionVaultStub {
   return ctx.exports.SessionVault.jurisdiction("eu").getByName(hash);
 }
@@ -408,7 +412,7 @@ async function signOut(
 
 export function createSessionBroker(
   resolveVault: SessionVaultResolver = getEuVault
-): ExportedHandler<BrokerEnv> {
+): BrokerHandler {
   return {
     async fetch(
       request: Request,
