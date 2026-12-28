@@ -5,9 +5,11 @@
 **Supabase project:** `bvqelwkeoqfzdacaoerp`  
 **Region:** `eu-west-1`  
 **PostgreSQL:** `17.12.0.010` (PostgreSQL 17)  
-**Review mode:** Read-only; no production schema, deployment, secret or schedule changes were made.
+**Review mode:** Historical baseline below; see current-state notice for the post-migration update.
 
-## Live project baseline
+> **Current-state notice — 28 December 2026:** The historical baseline and advisor sections below describe the project before its first CBBS migration deployment. The live project now has all 54 repository migrations applied, 30 public application tables with RLS enabled, and the app_private schema. No Edge Functions, Cloudflare Worker, production secret, custom domain or Worker route has been deployed. See CBBS-POST-DEPLOYMENT-SECURITY-REVIEW.md for the verified live state and remaining gates.
+
+## Historical baseline before the 28 December 2026 migration deployment
 
 The connected CBBS project reports `ACTIVE_HEALTHY`. Direct catalogue inspection confirms:
 
@@ -20,7 +22,7 @@ The connected CBBS project reports `ACTIVE_HEALTHY`. Direct catalogue inspection
 
 The CBBS application schema and functions in PR #25 are therefore source-only. The managed project is healthy but not application-release-ready.
 
-## Current Security Advisor findings
+## Historical Security Advisor findings before the 28 December 2026 migration deployment
 
 The Security Advisor reports two warnings for the existing function:
 
@@ -91,3 +93,19 @@ The raw event-quote bearer token is generated client-side and only its hash is s
 The Supabase project is in `eu-west-1`; the proposed Cloudflare Durable Object namespaces for session and authentication rate-limit storage are restricted to the EU jurisdiction in Worker source configuration. This is cross-border processing for a South African business and requires a CBBS-specific POPIA section 72 assessment and contractual safeguards. The Worker is source-only and has not been deployed.
 
 Before production, review data location, provider DPAs/subprocessors, retention/deletion, data-subject request handling, breach response, minimum data disclosed to each provider, and the GitHub Pages sensitive-transaction guidance. No legal-compliance conclusion is made by this technical review.
+
+## Updated production release gates — 28 December 2026
+
+The first 54 migrations have now been applied to the managed CBBS project. The remaining order is:
+
+1. Resolve the two private-table RLS hardening decisions and the four authenticated-execution grants that are not represented in the Worker allowlist.
+2. Complete backup/PITR and restore-readiness verification before any further production data or identity provisioning.
+3. Complete review and merge of PR #25; the branch is still draft and the website source migration is not on main.
+4. Register and verify the CBBS first-party domain, then create its Cloudflare zone and DNS records. The requested catchybrowsbeautystudio.co.za domain was confirmed available, not registered, by the ZARC WHOIS lookup on 28 December 2026.
+5. Deploy cbbs-session-broker, configure its origin, Supabase URL, publishable/anon API key and 32-byte encryption secret using secure secret provisioning, then attach the same-host /api/* route.
+6. Deploy the six Edge Functions and configure only their individual required secrets. Keep scheduled jobs and external notifications disabled until their separate gates pass.
+7. Provision the verified owner identity and TOTP factor only after the owner has been verified out-of-band.
+8. Run end-to-end tests through the actual first-party HTTPS hostname for cookie issuance/expiry, sign-in, token refresh, TOTP, sign-out, CSRF/origin rejection, owner AAL2 and customer isolation.
+9. Complete POPIA section 72 cross-border assessment, GitHub Pages sensitive-transaction review, production monitoring, restore rehearsal and incident-response approval.
+
+No item above is considered complete solely because the repository workflow passed; live deployment verification is required.
