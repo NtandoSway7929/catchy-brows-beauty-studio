@@ -63,3 +63,12 @@ PR #25 commit `b98e185a634ea92c8d44ce0f8b28453b6eb3d19b` passed:
 - [Website lint and GitHub Pages static export](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52317136041)
 
 These runs validate the repository implementation against disposable PostgreSQL 17 and the website build. They do not indicate that the live CBBS Supabase project has been migrated or deployed.
+
+
+## Notification provider readiness
+
+The current provider decision and technical release gates are documented in [CBBS-NOTIFICATION-PROVIDER-READINESS.md](CBBS-NOTIFICATION-PROVIDER-READINESS.md).
+
+The research recommends Brevo Transactional Email as the first email candidate (free tier with 300 sends/day, with a visible provider sticker) and Meta direct WhatsApp Cloud API as the WhatsApp candidate (per-delivered-message pricing, approved utility templates and explicit recipient opt-in). This is not a provider account approval or deployment instruction.
+
+The current dispatcher remains disabled. It has one all-or-nothing transport-ready flag, and the event quote raw bearer token cannot be recovered from the database because only its hash is stored. Both issues must be addressed before automated provider delivery is enabled. POPIA section 72 and provider DPAs/subprocessors require an independent review.
