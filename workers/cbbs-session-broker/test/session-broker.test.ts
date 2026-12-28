@@ -3,12 +3,14 @@ import { createExecutionContext, runInDurableObject } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SessionVault } from "../src/session-vault";
 import type { BrokerEnv } from "../src/types";
-import type { BrokerExecutionContext } from "../src/index";
+import { createSessionBroker, type BrokerExecutionContext } from "../src/index";
 
 const testEnv = env as BrokerEnv;
-const worker = workerExports.default as {
-  fetch(request: Request, env: BrokerEnv, ctx: BrokerExecutionContext): Promise<Response>;
-};
+// workerd intentionally does not simulate jurisdiction pinning. Tests inject the
+// unpinned local namespace; the exported production handler always selects EU.
+const worker = createSessionBroker(
+  (ctx, name) => ctx.exports.SessionVault.getByName(name)
+);
 
 const allowedOrigin = "https://cbbs.example.test";
 
@@ -116,7 +118,7 @@ describe("CBBS first-party session broker", () => {
 
     const sid = cookieValue(response);
     const name = await hashSid(sid);
-    const stub = ctx.exports.SessionVault.jurisdiction("eu").getByName(name);
+    const stub = ctx.exports.SessionVault.getByName(name);
     const rows = await runInDurableObject(
       stub as never,
       async (_instance: SessionVault, state) => state.storage.sql.exec<{

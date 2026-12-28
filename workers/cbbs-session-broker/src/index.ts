@@ -19,6 +19,7 @@ export type BrokerExecutionContext = Omit<ExecutionContext, "exports"> & {
       jurisdiction(region: "eu"): {
         getByName(name: string): SessionVaultStub;
       };
+      getByName(name: string): SessionVaultStub;
     };
   };
 };
@@ -188,7 +189,9 @@ async function hashSessionId(value: string): Promise<string> {
   return encodeBase64Url(new Uint8Array(digest));
 }
 
-function getVault(ctx: BrokerExecutionContext, hash: string): SessionVaultStub {
+type SessionVaultResolver = (ctx: BrokerExecutionContext, hash: string) => SessionVaultStub;
+
+function getEuVault(ctx: BrokerExecutionContext, hash: string): SessionVaultStub {
   return ctx.exports.SessionVault.jurisdiction("eu").getByName(hash);
 }
 
@@ -199,7 +202,8 @@ function supabaseEndpoint(env: BrokerEnv, path: string): URL {
 async function passwordSignIn(
   request: Request,
   env: BrokerEnv,
-  ctx: BrokerExecutionContext
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver
 ): Promise<Response> {
   if (!hasExactOrigin(request, env)) {
     return jsonResponse({ error: "origin_not_allowed" }, 403);
@@ -252,7 +256,7 @@ async function passwordSignIn(
   if (!session) return jsonResponse({ error: "authentication_unavailable" }, 503);
 
   const sid = encodeBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-  const vault = getVault(ctx, await hashSessionId(sid));
+  const vault = resolveVault(ctx, await hashSessionId(sid));
   try {
     await vault.createSession(session, now);
   } catch {
@@ -269,7 +273,8 @@ async function passwordSignIn(
 async function readBrowserSession(
   request: Request,
   env: BrokerEnv,
-  ctx: BrokerExecutionContext
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver
 ): Promise<Response> {
   if (!isSafeReadRequest(request, env)) {
     return jsonResponse({ error: "origin_not_allowed" }, 403);
@@ -280,7 +285,7 @@ async function readBrowserSession(
     return jsonResponse({ error: "not_authenticated" }, 401);
   }
 
-  const vault = getVault(ctx, await hashSessionId(sid));
+  const vault = resolveVault(ctx, await hashSessionId(sid));
   let lookup: SessionLookup;
   try {
     lookup = await vault.readSession(Date.now());
@@ -367,7 +372,8 @@ async function readBrowserSession(
 async function signOut(
   request: Request,
   env: BrokerEnv,
-  ctx: BrokerExecutionContext
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver
 ): Promise<Response> {
   if (!hasExactOrigin(request, env)) {
     return jsonResponse({ error: "origin_not_allowed" }, 403);
@@ -378,7 +384,7 @@ async function signOut(
 
   const sid = decodeCookie(request);
   if (sid) {
-    const vault = getVault(ctx, await hashSessionId(sid));
+    const vault = resolveVault(ctx, await hashSessionId(sid));
     const session = await vault.deleteSession().catch(() => null);
     if (session) {
       try {
@@ -400,24 +406,30 @@ async function signOut(
   return emptyResponse(204, { "Set-Cookie": clearSessionCookie() });
 }
 
-export default {
-  async fetch(
-    request: Request,
-    env: BrokerEnv,
-    executionContext: ExecutionContext
-  ): Promise<Response> {
-    const url = new URL(request.url);
-    if (url.pathname !== "/api/session") {
-      return jsonResponse({ error: "not_found" }, 404);
-    }
-    if (!isConfigured(env)) {
-      return jsonResponse({ error: "session_broker_not_configured" }, 503);
-    }
+export function createSessionBroker(
+  resolveVault: SessionVaultResolver = getEuVault
+): ExportedHandler<BrokerEnv> {
+  return {
+    async fetch(
+      request: Request,
+      env: BrokerEnv,
+      executionContext: ExecutionContext
+    ): Promise<Response> {
+      const url = new URL(request.url);
+      if (url.pathname !== "/api/session") {
+        return jsonResponse({ error: "not_found" }, 404);
+      }
+      if (!isConfigured(env)) {
+        return jsonResponse({ error: "session_broker_not_configured" }, 503);
+      }
 
-    const ctx = executionContext as BrokerExecutionContext;
-    if (request.method === "POST") return passwordSignIn(request, env, ctx);
-    if (request.method === "GET") return readBrowserSession(request, env, ctx);
-    if (request.method === "DELETE") return signOut(request, env, ctx);
-    return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET, POST, DELETE" });
-  }
-} satisfies ExportedHandler<BrokerEnv>;
+      const ctx = executionContext as BrokerExecutionContext;
+      if (request.method === "POST") return passwordSignIn(request, env, ctx, resolveVault);
+      if (request.method === "GET") return readBrowserSession(request, env, ctx, resolveVault);
+      if (request.method === "DELETE") return signOut(request, env, ctx, resolveVault);
+      return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET, POST, DELETE" });
+    }
+  };
+}
+
+export default createSessionBroker();

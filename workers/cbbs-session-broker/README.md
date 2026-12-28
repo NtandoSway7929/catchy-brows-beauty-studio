@@ -26,7 +26,7 @@ npm run dev
 
 The project uses Cloudflare's \`cf\` CLI and \`cloudflare.config.ts\`; do not add a Wrangler configuration to this new project. \`npm run build\` runs \`cf build\` only. There is intentionally no deploy script or production deployment workflow.
 
-Tests run in the local Workers runtime with Cloudflare's Vitest integration. Supabase requests are mocked; tests do not make network calls or require a Cloudflare account.
+Tests run in the local Workers runtime with Cloudflare's Vitest integration. Supabase requests are mocked; tests do not make network calls or require a Cloudflare account. Local `workerd` does not implement Durable Object jurisdiction restrictions, so the test harness injects an unpinned local namespace. The deployed Worker handler itself always resolves sessions through `jurisdiction("eu")`; local tests do not prove or simulate EU data residency.
 
 ## Configuration intentionally not supplied
 
