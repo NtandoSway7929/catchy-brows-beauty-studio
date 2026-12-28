@@ -115,6 +115,13 @@ Deno.test("rejects requests without the private worker secret before database ac
   assert(test.calls.length === 0, "Unauthenticated request reached the database");
 });
 
+Deno.test("rejects an incorrect private worker secret", async () => {
+  const test = harness();
+  const response = await test.handler(test.request("POST", "incorrect-worker-secret"));
+  assert(response.status === 401, "Incorrect bearer secret was accepted");
+  assert(test.calls.length === 0, "Incorrect bearer secret reached the database");
+});
+
 Deno.test("fails closed when the worker secret is not configured", async () => {
   const test = harness({ secret: "" });
   const response = await test.handler(test.request());
@@ -211,7 +218,7 @@ Deno.test("does not send or acknowledge a denied notification", async () => {
 Deno.test("schedules a bounded exponential retry after provider rejection", async () => {
   const test = harness({
     claims: [claim({ attempt_number: 2 })],
-    sendResult: { accepted: false, errorCode: "temporary provider failure" },
+    sendResult: { accepted: false, errorCode: "provider_temporary_failure" },
   });
   const response = await test.handler(test.request());
   const body = await response.json();
@@ -221,7 +228,7 @@ Deno.test("schedules a bounded exponential retry after provider rejection", asyn
     completion?.args.p_retry_at === "2026-12-28T12:02:00.000Z",
     "Retry delay did not use the bounded exponential schedule",
   );
-  assert(completion?.args.p_error_code === "temporary_provider_failure", "Provider error code was not sanitised");
+  assert(completion?.args.p_error_code === "provider_temporary_failure", "Safe provider error code was not retained");
 });
 
 Deno.test("does not report a sent message as acknowledged when completion fails", async () => {
