@@ -134,3 +134,42 @@ The worker and database claim routine now support a list of independently enable
 The current Edge Function configuration remains `readyChannels: []`, so both channels stay disabled and the worker performs no reminder enqueue, database claim or external send.
 
 **Operational note:** rows queued for a channel that is not enabled remain pending. Before that channel is enabled in a future release, review and expire or reconcile its pending backlog so old booking or reminder notices are not sent unexpectedly. The provider-readiness review and no-production-change boundary remain in force.
+
+
+## Brevo transactional email adapter and delivery reconciliation
+
+The draft dispatcher now includes a provider-specific Brevo adapter. It sends only existing reviewed plain-text templates through `POST /v3/smtp/email`, authenticates with the Brevo `api-key` request header, and uses the immutable notification UUID in the `IdempotencyKey` custom email header. It also sends a minimal `X-Mailin-custom` correlation value containing only the outbox UUID.
+
+The adapter exposes the `email` channel as ready only when all four settings are valid:
+- `CBBS_EMAIL_DISPATCH_ENABLED=true`;
+- `CBBS_BREVO_API_KEY` is present;
+- `CBBS_BREVO_SENDER_EMAIL` is a valid sender address;
+- `CBBS_BREVO_SENDER_NAME` is present.
+
+With these values absent, the ready-channel list remains empty, so the dispatcher exits before enqueueing reminders or claiming outbox rows. WhatsApp remains independently disabled.
+
+Network and server errors are treated as ambiguous provider outcomes and retried after 60 seconds with the same UUID. Brevo documents a 30-minute idempotency lifetime; this protects an immediate retry, but is not a substitute for reconciliation where a retry is delayed beyond the provider's window. A recognised duplicate-key response is treated as already accepted, not resent.
+
+### Delivery webhook
+
+A separate `cbbs-brevo-webhook` Edge Function verifies the Bearer token configured in Brevo, bounds request size, accepts only allowlisted delivery events, and passes only the notification UUID, SHA-256 event key, provider message ID, normalized event type and timestamp to a service-role-only database function. No raw webhook payload, recipient email, subject or message body is stored.
+
+The database stores a deduplicated `notification_delivery_events` ledger and latest `provider_delivery_status` on the outbox row. A valid Brevo event also reconciles an interrupted provider handoff, preventing an accepted email from being blindly retried because the dispatcher's acknowledgement failed. Older webhook events cannot regress a newer status. The ledger is owner-readable through RLS, not publicly readable.
+
+Brevo documents Bearer-token webhook authentication. A live webhook will still need creation in Brevo with the same secret configured in `CBBS_BREVO_WEBHOOK_BEARER_TOKEN`. No webhook or secret has been created. Subscribe only to the required transactional status events; do not enable marketing/open/click tracking as part of this delivery integration.
+
+### Future settings (not configured)
+
+| Variable | Purpose |
+| --- | --- |
+| `CBBS_EMAIL_DISPATCH_ENABLED` | Explicit email-only dispatch switch; must remain false/absent until separately approved |
+| `CBBS_BREVO_API_KEY` | Brevo transactional API key |
+| `CBBS_BREVO_SENDER_EMAIL` | CBBS-owned, Brevo-verified sender address |
+| `CBBS_BREVO_SENDER_NAME` | Approved sender display name |
+| `CBBS_BREVO_WEBHOOK_BEARER_TOKEN` | Independent webhook authentication secret (minimum 32 characters) |
+
+The sender domain, provider DPA/subprocessors, POPIA cross-border transfer basis, free-plan branding and account ownership still require CBBS owner review. Quote-link emails remain manual because raw quote bearer tokens are not stored in the outbox. The adapter does not send marketing copy, HTML, attachments, WhatsApp messages or event quote links.
+
+### Verification boundary
+
+Adapter and webhook tests use injected mock fetch/RPC implementations only and make no provider network calls. CI runs the migration against disposable PostgreSQL 17. No Brevo account, API key, sending domain, DNS record, webhook, Supabase secret, live migration or scheduled workflow has been configured.

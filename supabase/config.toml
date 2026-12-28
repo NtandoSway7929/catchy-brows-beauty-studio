@@ -23,3 +23,8 @@ verify_jwt = false
 [functions.cbbs-public-event-quote]
 # Public quote links use bearer-token authorization, exact-origin checks, Turnstile and server-side rate limiting.
 verify_jwt = false
+
+[functions.cbbs-brevo-webhook]
+# Brevo authenticates webhook calls using the configured Bearer token.
+# The handler verifies it before calling the service-role-only reconciliation RPC.
+verify_jwt = false

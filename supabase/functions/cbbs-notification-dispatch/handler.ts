@@ -132,7 +132,9 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
 function safeProviderReference(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const cleaned = value.trim();
-  return /^[a-z0-9._:-]{1,200}$/i.test(cleaned) ? cleaned : null;
+  if (/^[a-z0-9._:-]{1,200}$/i.test(cleaned)) return cleaned;
+  // Brevo returns a message-id in angle-bracketed email-address form.
+  return /^<[a-z0-9._+-]{1,150}@[a-z0-9.-]{1,80}>$/i.test(cleaned) ? cleaned : null;
 }
 
 function safeErrorCode(value: unknown): string {
@@ -360,7 +362,13 @@ export function createHandler(dependencies: DispatcherDependencies) {
         p_notification_id: claim.notification_id,
         p_lease_token: claim.lease_token,
         p_outcome: accepted ? "sent" : "failed",
-        p_retry_at: accepted ? null : retryAt(claim.attempt_number, now()),
+        // Keep ambiguous provider outcomes on a short same-key retry cadence
+        // inside Brevo's documented 30-minute idempotency window.
+        p_retry_at: accepted
+          ? null
+          : safeErrorCode(result.errorCode) === "provider_timeout"
+          ? new Date(now() + 60_000).toISOString()
+          : retryAt(claim.attempt_number, now()),
         p_provider_reference: accepted
           ? safeProviderReference(result.providerReference)
           : null,

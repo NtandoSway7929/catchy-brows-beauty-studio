@@ -77,6 +77,14 @@ jobs:
         run: deno check --config supabase/functions/cbbs-notification-dispatch/deno.json supabase/functions/cbbs-notification-dispatch/index.ts
       - name: Test CBBS notification dispatch worker
         run: deno test supabase/functions/cbbs-notification-dispatch/index_test.ts
+      - name: Type-check Brevo transactional email adapter
+        run: deno check --config supabase/functions/cbbs-notification-dispatch/deno.json supabase/functions/cbbs-notification-dispatch/brevo.ts
+      - name: Test Brevo transactional email adapter
+        run: deno test --config supabase/functions/cbbs-notification-dispatch/deno.json supabase/functions/cbbs-notification-dispatch/brevo_test.ts
+      - name: Type-check Brevo delivery webhook
+        run: deno check --config supabase/functions/cbbs-brevo-webhook/deno.json supabase/functions/cbbs-brevo-webhook/index.ts
+      - name: Test Brevo delivery webhook
+        run: deno test --config supabase/functions/cbbs-brevo-webhook/deno.json supabase/functions/cbbs-brevo-webhook/index_test.ts
       - name: Type-check CBBS owner summary scheduler Edge Function
         run: deno check --config supabase/functions/cbbs-owner-summary-scheduler/deno.json supabase/functions/cbbs-owner-summary-scheduler/index.ts
       - name: Test CBBS owner summary scheduler Edge Function
@@ -111,6 +119,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_rls_access_tests.sql
       - name: Verify notification outbox leases and external-channel isolation
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_notification_outbox_lease_tests.sql
+      - name: Verify Brevo delivery webhook reconciliation
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_brevo_delivery_reconciliation_tests.sql
       - name: Verify daily and weekly owner summaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_operational_summaries_tests.sql
       - name: Verify direct-marketing notification consent enforcement

@@ -4,17 +4,11 @@ import {
   type RpcName,
   type RpcResult,
 } from "./handler.ts";
+import { createBrevoTransport } from "./brevo.ts";
 
-// No email or WhatsApp provider has been configured for CBBS.
-// Keep both channels disabled until independent, tested adapters are approved.
-// The worker will return before enqueueing reminders or claiming outbox rows.
-const disabledTransport = {
-  readyChannels: [],
-  send: async () => ({
-    accepted: false,
-    errorCode: "provider_not_configured",
-  }),
-};
+// Brevo exposes email only after explicit enablement and complete sender/API
+// configuration. No provider credentials are hard-coded in source.
+const transport = createBrevoTransport((name) => Deno.env.get(name) ?? "");
 
 export default {
   fetch: withSupabase({ auth: "none" }, async (request, context) => {
@@ -34,7 +28,7 @@ export default {
     return createHandler({
       env: (name) => Deno.env.get(name) ?? "",
       rpc,
-      transport: disabledTransport,
+      transport,
     })(request);
   }),
 };
