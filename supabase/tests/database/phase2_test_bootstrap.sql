@@ -30,7 +30,7 @@ create or replace function auth.jwt()
 returns jsonb
 language sql
 stable
-as $
+as $$
   select jsonb_strip_nulls(jsonb_build_object(
     'sub', nullif(current_setting('request.jwt.claim.sub', true), ''),
     'aal', case
@@ -41,7 +41,7 @@ as $
       )
     end
   ));
-$;
+$$;
 grant execute on function auth.jwt() to anon, authenticated, service_role;
 
 -- Model Supabase's documented ensure_rls event-trigger behavior rather than

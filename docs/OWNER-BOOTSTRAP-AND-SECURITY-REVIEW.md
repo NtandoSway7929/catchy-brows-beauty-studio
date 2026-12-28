@@ -21,12 +21,12 @@ Advisor remediation reference: https://supabase.com/docs/guides/database/databas
 ### Controls present in the migration source
 
 - RLS is enabled on all 24 application tables.
-- Operational tables use owner-only policies; the owner predicate reads the database-controlled `user_roles` table and checks `auth.uid()`.
+- Operational tables use owner-only policies; `app_private.is_owner()` requires both the database-controlled `user_roles` owner role and a verified Supabase Auth JWT assurance claim of `aal2`.
 - The `user_roles` table has a read-only owner policy and no authenticated insert/update/delete policy. An authenticated user therefore cannot grant themselves the owner role through the Data API. A regression test attempts owner self-elevation as a non-owner and asserts that it is rejected. The test harness grants the simulated API roles `USAGE` on the `auth` schema and `EXECUTE` on the `auth.uid()` stub only; it does not grant access to `auth.users`.
 - Public catalogue policies expose only published categories, active services under published categories, active add-ons and currently valid prices.
 - Privileged booking RPCs check `app_private.is_owner()`, use a fixed `search_path`, and explicitly revoke execution from `PUBLIC` and `anon` before granting execution to `authenticated`.
 - The deadline worker explicitly revokes execution from `PUBLIC`, `anon` and `authenticated`, then grants it to `service_role`.
-- The owner predicate is in the non-public `app_private` schema. Its execution is granted to authenticated users for RLS evaluation; its body only returns whether the caller's database role row is owner.
+- The central owner predicate is in the non-public `app_private` schema. It is executable by authenticated users only so PostgreSQL can evaluate owner RLS policies, and it returns true only for the assigned owner role plus JWT `aal2`. Its role-only helper, `app_private.is_owner_identity()`, is internal and not executable by API roles.
 - Audit events are protected against update and delete by a trigger.
 
 ### Important release checks still required
