@@ -61,6 +61,11 @@ begin
     raise exception 'Authenticated browser unexpectedly called event enquiry rate limiter';
   exception when insufficient_privilege then null;
   end;
+  begin
+    perform count(*) from public.event_enquiries;
+    raise exception 'Authenticated browser unexpectedly read event enquiries directly';
+  exception when insufficient_privilege then null;
+  end;
   reset role;
 
   -- A verified Edge Function uses the service-role-only RPCs.

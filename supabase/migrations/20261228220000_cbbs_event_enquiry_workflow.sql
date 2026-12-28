@@ -383,9 +383,8 @@ grant execute on function public.cbbs_owner_set_event_enquiry_status(uuid, text,
 
 -- All event-enquiry reads go through the owner-only projection. Writes go
 -- through the audited owner RPC, never direct browser table mutations.
-revoke insert, update, delete, truncate, references, trigger
-  on public.event_enquiries from authenticated;
-grant select on public.event_enquiries to authenticated;
+revoke all on table public.event_enquiries
+  from public, anon, authenticated;
 
 comment on function public.cbbs_submit_public_event_enquiry(
   text, text, text, date, text, text, integer, time without time zone, jsonb, text, uuid
