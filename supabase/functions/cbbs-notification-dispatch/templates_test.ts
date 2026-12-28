@@ -219,7 +219,12 @@ Deno.test("renders training request receipt, owner alert, confirmation and decli
 
   const confirmed = renderNotification("training.enrolment_confirmed", "whatsapp", base);
   assert(confirmed !== null && confirmed.subject.includes("place is confirmed") && confirmed.text.includes("enrolment with Catchy Brows Beauty Studio is confirmed"), "Training confirmation was not rendered");
-  assert(confirmed.text.includes("13 January 2027"), "Training payment deadline was not rendered");
+  const expectedDeadline = new Intl.DateTimeFormat("en-ZA", {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "Africa/Johannesburg",
+  }).format(new Date(base.payment_deadline_at));
+  assert(confirmed.text.includes(expectedDeadline), "Training payment deadline was not rendered");
   assert(!confirmed.text.includes("Private owner response"), "Owner response leaked into customer message");
 
   const ownerConfirmed = renderNotification("training.enrolment_confirmed", "internal", base);
