@@ -9,10 +9,11 @@ The worker is designed to use the existing service-role-only database RPCs in th
 1. Claim a bounded batch through `cbbs_claim_notification_batch(integer,integer)`.
 2. Call `cbbs_authorize_notification_send(uuid,uuid)` for each lease.
 3. Stop when the authorisation RPC does not return `authorized = true`.
-4. Pass the authorised message to the configured transport adapter.
-5. Acknowledge the provider result through `cbbs_complete_notification_attempt(...)`.
+4. Render the authorised event with the versioned template catalogue; stop and defer any unknown or malformed message.
+5. Pass only the rendered subject/plain-text content and authorised destination to the configured transport adapter.
+6. Acknowledge the provider result through `cbbs_complete_notification_attempt(...)`.
 
-This order is important. The claim RPC deliberately withholds direct-marketing recipient details and message payloads. The final authorisation RPC checks the current lease and, for marketing, current customer status, channel-specific consent and the stored destination. The worker does not hand a message to a provider unless that RPC succeeds.
+This order is important. The claim RPC deliberately withholds direct-marketing recipient details and message payloads. The final authorisation RPC checks the current lease and, for marketing, current customer status, channel-specific consent and the stored destination. A strict versioned renderer then converts known event payloads to fixed plain-text copy; the transport receives that rendered content, not the raw database payload. The worker does not hand a message to a provider unless both checks succeed.
 
 The current batch limit is 10 with a 120-second lease. Provider failures use bounded exponential retry delays beginning at 60 seconds and capped at six hours. The notification UUID is passed as the provider idempotency key. This is an at-least-once queue: a provider may accept a message while the database acknowledgement fails, so the future provider adapter must use idempotency where supported and operators must monitor unacknowledged handoffs.
 
@@ -29,7 +30,7 @@ The current batch limit is 10 with a 120-second lease. Provider failures use bou
 
 No email or WhatsApp provider has been selected, configured or tested for CBBS. The production entry point therefore supplies a disabled transport adapter. The handler returns `503 delivery_provider_not_configured` before it calls the claim RPC. This means it does not lease messages, increment attempt counters, create retries or invoke a provider.
 
-A later provider integration must implement and test a real adapter for every channel it will claim, provider idempotency, bounded request timeouts that fit inside the 120-second lease, error classification, secret storage and delivery receipt handling. Provider references are restricted to a short identifier character set, and only a small allowlist of normalised error codes is persisted; raw provider error text is not stored. Do not set a readiness flag without shipping that adapter. Customer-facing marketing consent capture, approved privacy notice wording and operational scheduling are separate gates; this worker does not resolve them.
+A later provider integration must implement and test a real adapter for every channel it will claim, provider idempotency, bounded request timeouts that fit inside the 120-second lease, error classification, secret storage and delivery receipt handling. Provider references are restricted to a short identifier character set, and only a small allowlist of normalised error codes is persisted; raw provider error text is not stored. Do not set a readiness flag without shipping that adapter. Customer-facing marketing consent capture, approved privacy notice wording and operational scheduling are separate gates; this worker does not resolve them. Generic marketing campaigns intentionally have no message template and are not delivered merely because consent exists.
 
 ## Operational boundary
 
