@@ -67,6 +67,10 @@ jobs:
         run: deno check --config supabase/functions/cbbs-public-event-enquiry/deno.json supabase/functions/cbbs-public-event-enquiry/index.ts
       - name: Test public event enquiry Edge Function
         run: deno test supabase/functions/cbbs-public-event-enquiry/index_test.ts
+      - name: Type-check public event quote Edge Function
+        run: deno check --config supabase/functions/cbbs-public-event-quote/deno.json supabase/functions/cbbs-public-event-quote/index.ts
+      - name: Test public event quote Edge Function
+        run: deno test supabase/functions/cbbs-public-event-quote/index_test.ts
       - name: Test public appointment intake Edge Function
         run: deno test supabase/functions/cbbs-public-appointment-intake/index_test.ts
       - name: Type-check CBBS notification dispatch Edge Function
@@ -135,6 +139,12 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_public_event_enquiry_tests.sql
       - name: Verify internal owner notification for event enquiries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_event_enquiry_owner_notification_tests.sql
+      - name: Verify event quote acceptance and owner-confirmed booking lifecycle
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_event_quote_lifecycle_tests.sql
+      - name: Verify event quote owner notifications
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_event_quote_owner_notification_tests.sql
+      - name: Verify concurrent event booking calendar reservation
+        run: bash supabase/tests/database/phase2_event_booking_calendar_concurrency.sh
       - name: Verify owner confirmed appointment agenda and privacy boundaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_confirmed_appointment_agenda_tests.sql
       - name: Verify owner weekly calendar projection and access boundaries

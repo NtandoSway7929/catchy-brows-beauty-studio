@@ -9,6 +9,24 @@ type Session = {
   user?: { id: string; email?: string };
 };
 
+type QuoteItem = { description: string; quantity: number; unit_amount: number; line_total: number };
+type EventBooking = {
+  booking_id: string; status: string; event_date: string; starts_at: string | null;
+  ends_at: string | null; confirmed_at: string | null; payment_deadline_at: string | null;
+  cancellation_reason: string | null;
+};
+type EventQuote = {
+  quote_id: string; quote_reference: string; total_amount: number; deposit_percentage: number;
+  deposit_amount: number; valid_until: string; terms: string | null;
+  status: "draft" | "sent" | "accepted" | "declined" | "expired" | "superseded";
+  sent_at: string | null; accepted_at: string | null; declined_at: string | null;
+  customer_response_note: string | null; has_active_acceptance_link: boolean;
+  items: QuoteItem[]; booking: EventBooking | null;
+};
+type QuoteDraftItem = { description: string; quantity: string; unitAmount: string };
+type QuoteDraft = { items: QuoteDraftItem[]; depositPercentage: string; validUntil: string; terms: string };
+type BookingTimeDraft = { startsAt: string; endsAt: string };
+
 type EventEnquiry = {
   enquiry_id: string;
   customer_name: string;
@@ -28,6 +46,7 @@ type EventEnquiry = {
   declined_at: string | null;
   created_at: string;
   updated_at: string;
+  quotes: EventQuote[];
 };
 
 type Workspace = { enquiries: EventEnquiry[] };
@@ -38,6 +57,55 @@ const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
 const storageKey = "cbbs.owner.session.v1";
 const configured = Boolean(supabaseUrl && anonKey);
 const timeZone = "Africa/Johannesburg";
+
+function formatLocalInputSast(timestamp: number) {
+  return new Date(timestamp + 2 * 60 * 60 * 1000).toISOString().slice(0, 16);
+}
+
+function quoteExpiryDefault(eventDate: string) {
+  const eventMidnight = Date.parse(eventDate + "T00:00:00+02:00");
+  const deadline = eventMidnight - (6 * 24 * 60 * 60 * 1000) - 1000;
+  const suggested = Math.min(Date.now() + 3 * 24 * 60 * 60 * 1000, deadline - 60 * 60 * 1000);
+  return suggested > Date.now() ? formatLocalInputSast(suggested) : "";
+}
+
+function localSastInputToIso(value: string) {
+  const parsed = new Date(value + ":00+02:00");
+  if (!value || !Number.isFinite(parsed.getTime())) throw new Error("Enter a valid South African date and time.");
+  return parsed.toISOString();
+}
+
+function newQuoteToken() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function hashQuoteToken(token: string) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function buildQuoteLink(token: string) {
+  const configuredSiteUrl = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  const base = configuredSiteUrl || (window.location.origin + "/catchy-brows-beauty-studio/");
+  const url = new URL("event-quote/", base.endsWith("/") ? base : base + "/");
+  url.hash = "token=" + encodeURIComponent(token);
+  return url.toString();
+}
+
+function initialQuoteDraft(item: EventEnquiry): QuoteDraft {
+  return {
+    items: [{ description: item.requested_services.join(", ") || item.event_type, quantity: "1", unitAmount: "" }],
+    depositPercentage: "",
+    validUntil: quoteExpiryDefault(item.event_date),
+    terms: "",
+  };
+}
+
+function money(value: number) {
+  return new Intl.NumberFormat("en-ZA", { style: "currency", currency: "ZAR", minimumFractionDigits: 2 }).format(value);
+}
 
 function saveSession(session: Session | null) {
   if (session) localStorage.setItem(storageKey, JSON.stringify(session));
@@ -179,6 +247,12 @@ export function OwnerEventEnquiryWorkspace() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [quoteDrafts, setQuoteDrafts] = useState<Record<string, QuoteDraft>>({});
+  const [quoteLinks, setQuoteLinks] = useState<Record<string, string>>({});
+  const [quoteSavingId, setQuoteSavingId] = useState<string | null>(null);
+  const [quoteLinkBusyId, setQuoteLinkBusyId] = useState<string | null>(null);
+  const [bookingTimes, setBookingTimes] = useState<Record<string, BookingTimeDraft>>({});
+  const [bookingSavingId, setBookingSavingId] = useState<string | null>(null);
 
   const load = useCallback(async (active: Session) => {
     const response = await rpc<Workspace>(active, "cbbs_owner_event_enquiry_workspace", {
@@ -336,6 +410,186 @@ export function OwnerEventEnquiryWorkspace() {
     }
   }
 
+
+  function updateQuoteDraft(item: EventEnquiry, patch: Partial<QuoteDraft>) {
+    setQuoteDrafts(current => {
+      const base = current[item.enquiry_id] ?? initialQuoteDraft(item);
+      return { ...current, [item.enquiry_id]: { ...base, ...patch } };
+    });
+  }
+
+  function updateQuoteDraftItem(item: EventEnquiry, index: number, patch: Partial<QuoteDraftItem>) {
+    setQuoteDrafts(current => {
+      const base = current[item.enquiry_id] ?? initialQuoteDraft(item);
+      return {
+        ...current,
+        [item.enquiry_id]: {
+          ...base,
+          items: base.items.map((line, lineIndex) => lineIndex === index ? { ...line, ...patch } : line),
+        },
+      };
+    });
+  }
+
+  function addQuoteDraftItem(item: EventEnquiry) {
+    const draft = quoteDrafts[item.enquiry_id] ?? initialQuoteDraft(item);
+    if (draft.items.length >= 50) {
+      setError("A quote can contain no more than 50 line items.");
+      return;
+    }
+    updateQuoteDraft(item, { items: [...draft.items, { description: "", quantity: "1", unitAmount: "" }] });
+  }
+
+  function removeQuoteDraftItem(item: EventEnquiry, index: number) {
+    const draft = quoteDrafts[item.enquiry_id] ?? initialQuoteDraft(item);
+    if (draft.items.length > 1) {
+      updateQuoteDraft(item, { items: draft.items.filter((_, lineIndex) => lineIndex !== index) });
+    }
+  }
+
+  async function createQuote(item: EventEnquiry) {
+    if (!session || quoteSavingId) return;
+    const draft = quoteDrafts[item.enquiry_id] ?? initialQuoteDraft(item);
+    const items = draft.items.map(line => ({
+      description: line.description.trim(),
+      quantity: Number(line.quantity),
+      unit_amount: Number(line.unitAmount),
+    }));
+    if (!items.length || items.length > 50 || items.some(line =>
+      !line.description || line.description.length > 200 ||
+      !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 1000 ||
+      !Number.isFinite(line.unit_amount) || line.unit_amount < 0 ||
+      Math.round(line.unit_amount * 100) !== line.unit_amount * 100
+    )) {
+      setError("Check each quote item: use a description, a whole-number quantity and an amount to two decimal places.");
+      return;
+    }
+    if (items.reduce((total, line) => total + line.quantity * line.unit_amount, 0) <= 0) {
+      setError("The quote total must be greater than R0.00.");
+      return;
+    }
+    const deposit = Number(draft.depositPercentage);
+    if (!Number.isFinite(deposit) || deposit <= 0 || deposit > 100 || Math.round(deposit * 100) !== deposit * 100) {
+      setError("Enter the agreed deposit percentage between 0.01 and 100.00.");
+      return;
+    }
+
+    let validUntil: string;
+    try {
+      validUntil = localSastInputToIso(draft.validUntil);
+      if (new Date(validUntil).getTime() <= Date.now()) throw new Error("Quote expiry must be in the future.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Enter a valid quote expiry.");
+      return;
+    }
+
+    setQuoteSavingId(item.enquiry_id);
+    setError("");
+    setNotice("");
+    try {
+      const token = newQuoteToken();
+      const tokenHash = await hashQuoteToken(token);
+      const result = await rpc<{
+        quote_id: string; quote_reference: string; total_amount: number;
+        deposit_amount: number; valid_until: string; status: string;
+      }>(session, "cbbs_owner_create_event_quote", {
+        p_enquiry_id: item.enquiry_id,
+        p_items: items,
+        p_deposit_percentage: deposit,
+        p_valid_until: validUntil,
+        p_terms: draft.terms.trim() || null,
+        p_token_hash: tokenHash,
+      });
+      setQuoteLinks(current => ({ ...current, [result.data.quote_id]: buildQuoteLink(token) }));
+      const next = await refresh(result.session);
+      setSession(next);
+      setNotice("Quote " + result.data.quote_reference + " created. Copy the private link below and send it manually through the appropriate contact channel. No email or WhatsApp message was sent.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not create the event quote.");
+    } finally {
+      setQuoteSavingId(null);
+    }
+  }
+
+  async function reissueQuoteLink(quote: EventQuote) {
+    if (!session || quoteLinkBusyId) return;
+    setQuoteLinkBusyId(quote.quote_id);
+    setError("");
+    setNotice("");
+    try {
+      const token = newQuoteToken();
+      const tokenHash = await hashQuoteToken(token);
+      const result = await rpc<{ status?: string }>(session, "cbbs_owner_reissue_event_quote_link", {
+        p_quote_id: quote.quote_id,
+        p_token_hash: tokenHash,
+      });
+      if (result.data.status === "expired") {
+        const refreshed = await refresh(result.session);
+        setSession(refreshed);
+        setNotice("The previous quote has expired and its link has been revoked. The enquiry is back under review so you can prepare a revised quote.");
+        return;
+      }
+      setQuoteLinks(current => ({ ...current, [quote.quote_id]: buildQuoteLink(token) }));
+      const refreshed = await refresh(result.session);
+      setSession(refreshed);
+      setNotice("A new private link was generated. The previous link is invalidated. Copy this link and send it manually; no customer message was sent.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not reissue the quote link.");
+    } finally {
+      setQuoteLinkBusyId(null);
+    }
+  }
+
+  async function copyQuoteLink(quoteId: string) {
+    const link = quoteLinks[quoteId];
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      setNotice("Private quote link copied. Send it manually through the customer's appropriate contact channel.");
+    } catch {
+      setNotice("Select and copy the private link shown below. It has not been sent to the customer.");
+    }
+  }
+
+  async function confirmBooking(item: EventEnquiry, quote: EventQuote) {
+    if (!session || bookingSavingId) return;
+    const time = bookingTimes[quote.quote_id] ?? { startsAt: "", endsAt: "" };
+    let startsAt: string;
+    let endsAt: string;
+    try {
+      startsAt = localSastInputToIso(time.startsAt);
+      endsAt = localSastInputToIso(time.endsAt);
+      if (new Date(endsAt).getTime() <= new Date(startsAt).getTime()) {
+        throw new Error("Event end time must be after the start time.");
+      }
+      const localStartDate = new Intl.DateTimeFormat("en-CA", {
+        timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+      }).format(new Date(startsAt));
+      if (localStartDate !== item.event_date) throw new Error("Event start must be on the date accepted in the quote.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Enter a valid event start and end time.");
+      return;
+    }
+
+    setBookingSavingId(quote.quote_id);
+    setError("");
+    setNotice("");
+    try {
+      const result = await rpc(session, "cbbs_owner_confirm_event_booking", {
+        p_quote_id: quote.quote_id,
+        p_starts_at: startsAt,
+        p_ends_at: endsAt,
+      });
+      const next = await refresh(result.session);
+      setSession(next);
+      setNotice("Event booking confirmed. The calendar is reserved and the full quoted amount is due by the seven-day final payment deadline. Payment is not collected here.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not confirm the event booking.");
+    } finally {
+      setBookingSavingId(null);
+    }
+  }
+
   const filtered = useMemo(
     () => workspace.enquiries.filter(item => filter === "all" || item.status === filter),
     [workspace.enquiries, filter],
@@ -343,6 +597,10 @@ export function OwnerEventEnquiryWorkspace() {
   const openCount = workspace.enquiries.filter(item =>
     item.status === "submitted" || item.status === "under_review"
   ).length;
+  const acceptedPendingCount = workspace.enquiries.reduce(
+    (total, item) => total + (item.quotes ?? []).filter(quote => quote.status === "accepted" && !quote.booking).length,
+    0,
+  );
 
   if (!ready) {
     return <div className="account-panel" role="status">Checking studio access…</div>;
@@ -384,7 +642,7 @@ export function OwnerEventEnquiryWorkspace() {
           <div>
             <p className="eyebrow">Owner workspace</p>
             <h2>Event enquiries</h2>
-            <p>{openCount} awaiting review · Showing the latest {workspace.enquiries.length} enquiries</p>
+            <p>{openCount} awaiting review · {acceptedPendingCount} accepted quotes awaiting confirmation · Showing the latest {workspace.enquiries.length} enquiries</p>
           </div>
           <div className="inline-links">
             <button className="outline-button" type="button" onClick={refreshNow} disabled={busy || loading}>
@@ -409,7 +667,7 @@ export function OwnerEventEnquiryWorkspace() {
         </div>
 
         <p className="account-footnote">
-          Submitting an enquiry does not reserve the date or confirm services. This workspace only supports owner review and decline. Quote creation, customer quote acceptance and event booking remain separate release work. Internal notes and decline reasons are not sent to customers.
+          Quotes are shared manually through the appropriate contact channel. Customer acceptance is not a booking and does not reserve the date. Only owner confirmation checks the calendar, creates the booking and reserves the event. The full quote total is due by the seven-day final payment deadline; payment is not collected here.
         </p>
 
         {notice && <p className="account-message" role="status">{notice}</p>}
@@ -493,6 +751,183 @@ export function OwnerEventEnquiryWorkspace() {
                         </button>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {item.status === "under_review" && (
+                  <div className="owner-event-quote-editor">
+                    <div className="owner-event-quote-heading">
+                      <div>
+                        <h4>Prepare an event quotation</h4>
+                        <p>Use the agreed services and amounts. The customer can accept or decline through a private link.</p>
+                      </div>
+                    </div>
+                    {(() => {
+                      const draft = quoteDrafts[item.enquiry_id] ?? initialQuoteDraft(item);
+                      const quoteTotal = draft.items.reduce((total, line) => {
+                        const qty = Number(line.quantity);
+                        const amount = Number(line.unitAmount);
+                        return total + (Number.isInteger(qty) && qty > 0 && Number.isFinite(amount) ? qty * amount : 0);
+                      }, 0);
+                      return (
+                        <div className="owner-event-quote-form">
+                          {draft.items.map((line, index) => (
+                            <div className="owner-event-quote-line" key={index}>
+                              <label className="field-label owner-event-quote-description">Description
+                                <input maxLength={200} value={line.description}
+                                  onChange={event => updateQuoteDraftItem(item, index, { description: event.target.value })}
+                                  placeholder="Service or agreed package" />
+                              </label>
+                              <label className="field-label">Quantity
+                                <input type="number" min={1} max={1000} step={1} value={line.quantity}
+                                  onChange={event => updateQuoteDraftItem(item, index, { quantity: event.target.value })} />
+                              </label>
+                              <label className="field-label">Unit amount (ZAR)
+                                <input type="number" min={0} step="0.01" value={line.unitAmount}
+                                  onChange={event => updateQuoteDraftItem(item, index, { unitAmount: event.target.value })}
+                                  placeholder="0.00" />
+                              </label>
+                              <button className="outline-button owner-event-quote-remove" type="button"
+                                disabled={draft.items.length <= 1 || Boolean(quoteSavingId)}
+                                onClick={() => removeQuoteDraftItem(item, index)}>Remove</button>
+                            </div>
+                          ))}
+                          <button className="outline-button" type="button"
+                            disabled={draft.items.length >= 50 || Boolean(quoteSavingId)}
+                            onClick={() => addQuoteDraftItem(item)}>Add quote line</button>
+
+                          <div className="owner-event-quote-fields">
+                            <label className="field-label">Agreed deposit percentage
+                              <input type="number" min="0.01" max="100" step="0.01"
+                                value={draft.depositPercentage}
+                                onChange={event => updateQuoteDraft(item, { depositPercentage: event.target.value })}
+                                placeholder="Enter agreed percentage" />
+                            </label>
+                            <label className="field-label">Quote expires (South African time)
+                              <input type="datetime-local"
+                                min={formatLocalInputSast(Date.now() + 60 * 1000)}
+                                value={draft.validUntil}
+                                onChange={event => updateQuoteDraft(item, { validUntil: event.target.value })} />
+                            </label>
+                            <label className="field-label owner-event-quote-terms">Quote terms (optional)
+                              <textarea rows={3} maxLength={3000} value={draft.terms}
+                                onChange={event => updateQuoteDraft(item, { terms: event.target.value })}
+                                placeholder="Add the agreed scope, exclusions or conditions." />
+                            </label>
+                          </div>
+                          <div className="owner-event-quote-total">
+                            <span>Calculated quote total</span>
+                            <strong>{money(quoteTotal)}</strong>
+                          </div>
+                          <p className="account-footnote">
+                            Quote expiry cannot extend beyond the seven-day final payment deadline. The deposit percentage is part of the quote only; payment collection remains paused.
+                          </p>
+                          <button className="button" type="button"
+                            disabled={quoteSavingId === item.enquiry_id || Boolean(quoteSavingId) || Boolean(bookingSavingId)}
+                            onClick={() => createQuote(item)}>
+                            {quoteSavingId === item.enquiry_id ? "Creating quote…" : "Create quote and private link"}
+                          </button>
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
+
+                {(item.quotes ?? []).length > 0 && (
+                  <div className="owner-event-quote-history">
+                    <div className="owner-event-quote-heading">
+                      <div>
+                        <h4>Quotation history</h4>
+                        <p>Customer acceptance requires a separate owner booking confirmation.</p>
+                      </div>
+                    </div>
+                    {(item.quotes ?? []).map(quote => (
+                      <section className="owner-event-quote-card" key={quote.quote_id}>
+                        <div className="owner-event-quote-card-heading">
+                          <div>
+                            <span className="account-status">{quote.status.replaceAll("_", " ")}</span>
+                            <h5>{quote.quote_reference}</h5>
+                          </div>
+                          <strong>{money(Number(quote.total_amount))}</strong>
+                        </div>
+                        <div className="owner-event-quote-card-meta">
+                          <span>Deposit: {quote.deposit_percentage}% ({money(Number(quote.deposit_amount))})</span>
+                          <span>Expires: {displayDateTime(quote.valid_until)}</span>
+                        </div>
+                        <div className="owner-event-quote-items">
+                          {quote.items.map((line, index) => (
+                            <div key={index}>
+                              <span>{line.description} · {line.quantity} × {money(Number(line.unit_amount))}</span>
+                              <strong>{money(Number(line.line_total))}</strong>
+                            </div>
+                          ))}
+                        </div>
+                        {quote.terms && <p className="owner-event-quote-terms-text"><strong>Terms:</strong> {quote.terms}</p>}
+                        {quote.customer_response_note && <p className="owner-event-quote-terms-text"><strong>Customer response:</strong> {quote.customer_response_note}</p>}
+                        {quote.status === "sent" && (
+                          <div className="owner-event-quote-link">
+                            {quoteLinks[quote.quote_id] ? (
+                              <>
+                                <label className="field-label">Private customer link
+                                  <input readOnly value={quoteLinks[quote.quote_id]} onFocus={event => event.currentTarget.select()} />
+                                </label>
+                                <button className="outline-button" type="button" onClick={() => copyQuoteLink(quote.quote_id)}>Copy private link</button>
+                              </>
+                            ) : (
+                              <>
+                                <p>{quote.has_active_acceptance_link
+                                  ? "An active private link exists, but its raw token is not stored. Generate a new link to share it again."
+                                  : "The current acceptance link is unavailable. Generate a new link before sharing."}</p>
+                                <button className="outline-button" type="button"
+                                  disabled={quoteLinkBusyId === quote.quote_id || Boolean(quoteLinkBusyId)}
+                                  onClick={() => reissueQuoteLink(quote)}>
+                                  {quoteLinkBusyId === quote.quote_id ? "Generating…" : "Generate new private link"}
+                                </button>
+                              </>
+                            )}
+                            <p className="account-footnote">Copy the link and send it manually. Reissuing invalidates any older link; no email or WhatsApp is sent by this workspace.</p>
+                          </div>
+                        )}
+                        {quote.status === "accepted" && !quote.booking && (
+                          <div className="owner-event-booking-confirm">
+                            <h5>Owner confirmation required</h5>
+                            <p>The customer accepted this quote. Select the actual event start and end times. Confirmation will reserve the calendar and create the full-total payment obligation due seven days before the event.</p>
+                            <div className="owner-event-quote-fields">
+                              <label className="field-label">Event start (South African time)
+                                <input type="datetime-local"
+                                  value={(bookingTimes[quote.quote_id] ?? { startsAt: "", endsAt: "" }).startsAt}
+                                  onChange={event => setBookingTimes(current => ({
+                                    ...current,
+                                    [quote.quote_id]: { ...(current[quote.quote_id] ?? { startsAt: "", endsAt: "" }), startsAt: event.target.value },
+                                  }))} />
+                              </label>
+                              <label className="field-label">Event end (South African time)
+                                <input type="datetime-local"
+                                  value={(bookingTimes[quote.quote_id] ?? { startsAt: "", endsAt: "" }).endsAt}
+                                  onChange={event => setBookingTimes(current => ({
+                                    ...current,
+                                    [quote.quote_id]: { ...(current[quote.quote_id] ?? { startsAt: "", endsAt: "" }), endsAt: event.target.value },
+                                  }))} />
+                              </label>
+                            </div>
+                            <button className="button" type="button"
+                              disabled={bookingSavingId === quote.quote_id || Boolean(bookingSavingId)}
+                              onClick={() => confirmBooking(item, quote)}>
+                              {bookingSavingId === quote.quote_id ? "Confirming booking…" : "Confirm event booking"}
+                            </button>
+                            <p className="account-footnote">Confirmation may be rejected if the time overlaps another reservation or calendar block. Customer acceptance alone does not reserve the date.</p>
+                          </div>
+                        )}
+                        {quote.booking && (
+                          <div className="owner-event-booking-confirm">
+                            <h5>Event booking {quote.booking.status.replaceAll("_", " ")}</h5>
+                            <p>{quote.booking.starts_at ? displayDateTime(quote.booking.starts_at) : "Start time not set"} – {quote.booking.ends_at ? displayDateTime(quote.booking.ends_at) : "End time not set"}</p>
+                            <p>Final payment deadline: {quote.booking.payment_deadline_at ? displayDateTime(quote.booking.payment_deadline_at) : "Not set"}</p>
+                            {quote.booking.cancellation_reason && <p>Cancellation: {quote.booking.cancellation_reason}</p>}
+                          </div>
+                        )}
+                      </section>
+                    ))}
                   </div>
                 )}
               </article>

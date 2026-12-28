@@ -49,6 +49,9 @@ declare
     'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)',
     'public.cbbs_owner_training_workspace(date,date)',
     'public.cbbs_owner_event_enquiry_workspace(integer)',
+    'public.cbbs_owner_create_event_quote(uuid,jsonb,numeric,timestamp with time zone,text,text)',
+    'public.cbbs_owner_reissue_event_quote_link(uuid,text)',
+    'public.cbbs_owner_confirm_event_booking(uuid,timestamp with time zone,timestamp with time zone)',
     'public.cbbs_owner_set_event_enquiry_status(uuid,text,text)',
     'public.cbbs_owner_mark_notification_read(uuid)',
     'public.cbbs_owner_mark_all_notifications_read()'
@@ -270,6 +273,9 @@ begin
           'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)'::regprocedure,
           'public.cbbs_owner_training_workspace(date,date)'::regprocedure,
           'public.cbbs_owner_event_enquiry_workspace(integer)'::regprocedure,
+          'public.cbbs_owner_create_event_quote(uuid,jsonb,numeric,timestamp with time zone,text,text)'::regprocedure,
+          'public.cbbs_owner_reissue_event_quote_link(uuid,text)'::regprocedure,
+          'public.cbbs_owner_confirm_event_booking(uuid,timestamp with time zone,timestamp with time zone)'::regprocedure,
           'public.cbbs_owner_set_event_enquiry_status(uuid,text,text)'::regprocedure,
           'public.cbbs_owner_mark_notification_read(uuid)'::regprocedure,
           'public.cbbs_owner_mark_all_notifications_read()'::regprocedure,
@@ -300,6 +306,30 @@ begin
   if has_function_privilege('service_role', 'public.cbbs_submit_public_event_enquiry(text,text,text,date,text,text,integer,time without time zone,jsonb,text,uuid)', 'EXECUTE') is not true
      or has_function_privilege('service_role', 'public.cbbs_allow_public_event_enquiry(text)', 'EXECUTE') is not true then
     raise exception 'service_role is missing event enquiry intake database function execution';
+  end if;
+
+  if has_function_privilege('anon','public.cbbs_allow_public_event_quote_request(text)','EXECUTE')
+     or has_function_privilege('authenticated','public.cbbs_allow_public_event_quote_request(text)','EXECUTE')
+     or has_function_privilege('anon','public.cbbs_public_get_event_quote(text)','EXECUTE')
+     or has_function_privilege('authenticated','public.cbbs_public_get_event_quote(text)','EXECUTE')
+     or has_function_privilege('anon','public.cbbs_public_respond_to_event_quote(text,text,text)','EXECUTE')
+     or has_function_privilege('authenticated','public.cbbs_public_respond_to_event_quote(text,text,text)','EXECUTE') then
+    raise exception 'Public event quote server RPCs must not be directly executable by browser roles';
+  end if;
+  if has_function_privilege('service_role','public.cbbs_allow_public_event_quote_request(text)','EXECUTE') is not true
+     or has_function_privilege('service_role','public.cbbs_public_get_event_quote(text)','EXECUTE') is not true
+     or has_function_privilege('service_role','public.cbbs_public_respond_to_event_quote(text,text,text)','EXECUTE') is not true then
+    raise exception 'service_role is missing public event quote RPC execution';
+  end if;
+
+  if has_table_privilege('anon','public.event_quotes','SELECT')
+     or has_table_privilege('authenticated','public.event_quotes','SELECT')
+     or has_table_privilege('anon','public.event_quote_items','SELECT')
+     or has_table_privilege('authenticated','public.event_quote_items','SELECT')
+     or has_table_privilege('anon','app_private.event_quote_acceptance_tokens','SELECT')
+     or has_table_privilege('authenticated','app_private.event_quote_acceptance_tokens','SELECT')
+     or has_table_privilege('service_role','app_private.event_quote_acceptance_tokens','SELECT') then
+    raise exception 'Event quote internals must be read through restricted RPC projections only';
   end if;
 
   if has_function_privilege('anon', 'public.cbbs_owner_notification_inbox(integer,boolean)', 'EXECUTE')

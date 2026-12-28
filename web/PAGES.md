@@ -30,3 +30,18 @@ The public Events form can submit an online enquiry through the `cbbs-public-eve
 The function verifies the configured website origin and the Turnstile action `cbbs_event_enquiry`, then applies a separate ten-verified-submission-per-hour pseudonymous rate limit before calling service-role-only database functions. The database stores a structured enquiry and a new customer record for each new idempotency key; matching unverified email addresses or phone numbers are not treated as proof of identity.
 
 Owners review the latest 100 enquiries at `/studio/events`. The review workflow permits only `submitted → under_review → declined`; decline reasons and review notes stay internal. This release does not issue quotes, accept quotes, create event bookings, reserve calendar capacity, create payment obligations or send customer messages. Those are separate business and release decisions.
+
+
+## Event quotations and owner-confirmed bookings
+
+The owner can prepare an itemised quotation for an event enquiry in `/studio/events`. The quote includes a total, a deposit percentage, terms and an expiry time. The deposit percentage is displayed as a quote term; the current launch flow does not collect a deposit or use the paused payment gateways.
+
+The owner generates a private single-customer quote link and shares it manually through the appropriate contact channel. The 256-bit raw token is placed in the URL fragment (`#token=...`), which is not sent in the static page request. The browser posts it only to the quote Edge Function; the database stores only its SHA-256 hash. The public `/event-quote/` page requires the configured Turnstile security check for both viewing and responding, and applies a separate server-side rate limit. The page does not display the customer's email address or phone number.
+
+A customer can accept or decline the quote. Acceptance records the decision but does not reserve the event date, create a booking, issue a payment request or send a customer message. An accepted quote appears in the owner dashboard as awaiting final confirmation.
+
+Only the owner can confirm an accepted quote. The owner must select the actual event start and end times. The database then checks the calendar, creates the booking, reserves the calendar interval, copies the quoted line items and creates the full quoted amount as a payment obligation due by the established seven-day final payment deadline. The deadline has no grace period. The current implementation does not automatically initiate payment or send transactional messages.
+
+The quote page URL uses the configured GitHub Pages base path. Configure the `NEXT_PUBLIC_SITE_URL` build value as described above; the production value must remain `https://ntandosway7929.github.io/catchy-brows-beauty-studio/`.
+
+The quote endpoint requires the existing public browser values plus the following Supabase Edge Function secrets: `CBBS_ALLOWED_ORIGIN`, `CBBS_TURNSTILE_EXPECTED_HOSTNAME`, `TURNSTILE_SECRET_KEY`, and `CBBS_RATE_LIMIT_HMAC_SECRET`. Never put a Supabase service-role key, Turnstile secret or raw quote token in a browser bundle or database record.

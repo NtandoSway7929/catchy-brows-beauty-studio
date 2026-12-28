@@ -45,7 +45,7 @@ function loadTurnstileScript(): Promise<void> {
   return turnstileScriptPromise;
 }
 
-function TurnstileChallenge({ siteKey, action, onToken }: { siteKey: string; action: string; onToken: (token: string) => void }) {
+export function TurnstileChallenge({ siteKey, action, onToken }: { siteKey: string; action: string; onToken: (token: string) => void }) {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState("Loading security verification…");
 

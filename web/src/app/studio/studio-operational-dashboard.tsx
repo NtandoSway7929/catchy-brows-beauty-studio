@@ -15,6 +15,7 @@ type DashboardSummary = {
   pending_reschedule_requests: number;
   customer_records_added_last_7_days: number;
   pending_event_enquiries: number;
+  accepted_event_quotes_pending_confirmation: number;
   unread_payment_alerts: number;
   unread_owner_alerts: number;
 };
@@ -121,6 +122,7 @@ async function loadSummary(session: Session): Promise<DashboardSummary> {
     pending_reschedule_requests: countValue(values.pending_reschedule_requests, "reschedule request"),
     customer_records_added_last_7_days: countValue(values.customer_records_added_last_7_days, "customer activity"),
     pending_event_enquiries: countValue(values.pending_event_enquiries, "event enquiry"),
+    accepted_event_quotes_pending_confirmation: countValue(values.accepted_event_quotes_pending_confirmation, "accepted event quote"),
     unread_payment_alerts: countValue(values.unread_payment_alerts, "payment alert"),
     unread_owner_alerts: countValue(values.unread_owner_alerts, "owner alert"),
   };
@@ -313,6 +315,13 @@ export function StudioOperationalDashboard() {
       description: "Event requests waiting for owner review. An enquiry is not a quote or booking.",
       href: "/studio/events",
       action: "Review event enquiries",
+    },
+    {
+      label: "Event quotes awaiting confirmation",
+      count: summary.accepted_event_quotes_pending_confirmation,
+      description: "Customers have accepted these quotes. The owner must still confirm availability and reserve the event.",
+      href: "/studio/events",
+      action: "Confirm accepted event quotes",
     },
     {
       label: "Reschedule requests",

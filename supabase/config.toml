@@ -19,3 +19,7 @@ verify_jwt = false
 [functions.cbbs-public-event-enquiry]
 # Public event enquiries require exact-origin checks, verified Turnstile, pseudonymous rate limiting and service-role-only database RPCs.
 verify_jwt = false
+
+[functions.cbbs-public-event-quote]
+# Public quote links use bearer-token authorization, exact-origin checks, Turnstile and server-side rate limiting.
+verify_jwt = false

@@ -12,6 +12,8 @@ declare
   v_pending_appointments_before bigint;
   v_pending_reschedules_before bigint;
   v_pending_event_enquiries_before bigint;
+  v_accepted_event_quotes_before bigint;
+  v_quote_enquiry_id uuid;
   v_unread_payment_alerts_before bigint;
   v_unread_owner_alerts_before bigint;
   v_appointment_id uuid;
@@ -39,6 +41,11 @@ begin
   select count(*) into v_pending_event_enquiries_before
   from public.event_enquiries
   where status in ('submitted', 'under_review');
+
+  select count(*) into v_accepted_event_quotes_before
+  from public.event_quotes q
+  where q.status = 'accepted'
+    and not exists (select 1 from public.event_bookings eb where eb.quote_id = q.id);
 
   select count(*) into v_unread_payment_alerts_before
   from public.notification_outbox
@@ -94,6 +101,26 @@ begin
     'submitted'
   );
 
+  insert into public.event_enquiries(
+    customer_id, event_type, event_date, group_size, requested_services, status
+  ) values (
+    v_appointment_customer_id,
+    'Dashboard accepted quote event',
+    (timezone('Africa/Johannesburg', now())::date + 41),
+    3,
+    '["Individual eyelashes"]'::jsonb,
+    'accepted'
+  ) returning id into v_quote_enquiry_id;
+
+  insert into public.event_quotes(
+    enquiry_id, quote_reference, total_amount, deposit_percentage,
+    valid_until, status, created_by, sent_at, accepted_at
+  ) values (
+    v_quote_enquiry_id, 'CBBS-DASHBOARD-ACCEPTED-QUOTE',
+    1000, 30, now() + interval '5 days', 'accepted',
+    v_owner_id, now(), now()
+  );
+
   insert into public.notification_outbox(
     idempotency_key, event_type, recipient_name, channel, payload, purpose
   ) values
@@ -136,6 +163,10 @@ begin
     raise exception 'Expected one new pending event enquiry above baseline %, got %',
       v_pending_event_enquiries_before, v_summary.pending_event_enquiries;
   end if;
+  if v_summary.accepted_event_quotes_pending_confirmation <> v_accepted_event_quotes_before + 1 then
+    raise exception 'Expected one customer-accepted quote awaiting owner confirmation above baseline %, got %',
+      v_accepted_event_quotes_before, v_summary.accepted_event_quotes_pending_confirmation;
+  end if;
   if v_summary.customer_records_added_last_7_days <> v_recent_customer_count_before + 2 then
     raise exception 'Expected two new recent customer records above the baseline of %, got %',
       v_recent_customer_count_before, v_summary.customer_records_added_last_7_days;
@@ -144,10 +175,11 @@ begin
     raise exception 'Expected one new unread internal payment alert above baseline %, got %',
       v_unread_payment_alerts_before, v_summary.unread_payment_alerts;
   end if;
-  -- The appointment rows emit two lifecycle owner alerts; the dashboard
-  -- fixture event enquiry emits one; two additional fixture alerts are inserted.
-  if v_summary.unread_owner_alerts <> v_unread_owner_alerts_before + 5 then
-    raise exception 'Expected two fixture alerts, two appointment lifecycle alerts and one event enquiry alert above baseline %, got %',
+  -- The two appointment rows emit two lifecycle owner alerts; the two event
+  -- enquiry fixtures each create an owner alert; two additional fixture alerts
+  -- are inserted above the recorded baseline.
+  if v_summary.unread_owner_alerts <> v_unread_owner_alerts_before + 6 then
+    raise exception 'Expected two fixture alerts, two appointment lifecycle alerts and two event enquiry alerts above baseline %, got %',
       v_unread_owner_alerts_before, v_summary.unread_owner_alerts;
   end if;
 
