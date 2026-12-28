@@ -1,5 +1,6 @@
 import {
   createHandler,
+  type DeliveryChannel,
   type DeliveryMessage,
   type DispatcherDependencies,
   type NotificationTransport,
@@ -56,7 +57,8 @@ function approved(overrides: Record<string, unknown> = {}) {
 
 function harness(options: {
   secret?: string;
-  transportReady?: boolean;
+  readyChannels?: readonly string[];
+  bypassChannelFilter?: boolean;
   reminderEnqueueError?: boolean;
   reminderEnqueueData?: unknown;
   claims?: unknown[];
@@ -91,7 +93,14 @@ function harness(options: {
       if (name === "cbbs_claim_notification_batch") {
         return options.claimError
           ? { data: null, error: { message: "database unavailable" } }
-          : { data: options.claims ?? [claim()], error: null };
+          : {
+            data: (options.claims ?? [claim()]).filter((item) => {
+              if (options.bypassChannelFilter || options.readyChannels === undefined) return true;
+              if (typeof item !== "object" || item === null || Array.isArray(item)) return true;
+              return options.readyChannels.includes(String((item as Record<string, unknown>).channel));
+            }),
+            error: null,
+          };
       }
       if (name === "cbbs_authorize_notification_send") {
         return options.authorizationError
@@ -106,7 +115,7 @@ function harness(options: {
         : { data: null, error: null };
     },
     transport: {
-      ready: options.transportReady ?? true,
+      readyChannels: (options.readyChannels ?? ["email", "whatsapp"]) as readonly DeliveryChannel[],
       send: async (message) => {
         events.push("provider.send");
         sent.push(message);
@@ -157,13 +166,75 @@ Deno.test("rejects non-POST methods", async () => {
 });
 
 Deno.test("does not claim queue rows while a provider adapter is unavailable", async () => {
-  const test = harness({ transportReady: false });
+  const test = harness({ readyChannels: [] });
   const response = await test.handler(test.request());
   const body = await response.json();
   assert(response.status === 503, "Missing provider did not disable dispatch");
   assert(body.code === "delivery_provider_not_configured", "Wrong disabled status");
   assert(test.calls.length === 0, "The disabled worker claimed or changed queue rows");
   assert(test.sent.length === 0, "The disabled worker invoked a provider");
+});
+
+
+Deno.test("email-only readiness claims and sends email without enabling WhatsApp", async () => {
+  const test = harness({
+    readyChannels: ["email"],
+    claims: [
+      claim(),
+      claim({ channel: "whatsapp", recipient_email: null, recipient_phone: "+27820000000" }),
+    ],
+  });
+  const response = await test.handler(test.request());
+  const body = await response.json();
+  const claimCall = test.calls.find((call) => call.name === "cbbs_claim_notification_batch");
+  assert(response.status === 200 && body.sent === 1, "Email-only dispatch did not process its eligible message");
+  assert(test.sent.length === 1 && test.sent[0].content.channel === "email", "Email-only worker sent a different channel");
+  assert(JSON.stringify(claimCall?.args.p_channels) === JSON.stringify(["email"]), "Email-only channel filter was not passed to the database");
+});
+
+Deno.test("WhatsApp-only readiness claims and sends WhatsApp without enabling email", async () => {
+  const test = harness({
+    readyChannels: ["whatsapp"],
+    claims: [claim({
+      channel: "whatsapp",
+      recipient_email: null,
+      recipient_phone: "+27820000000",
+    })],
+    authorizationRows: approved({
+      channel: "whatsapp",
+      recipient_email: null,
+      recipient_phone: "+27820000000",
+    }),
+  });
+  const response = await test.handler(test.request());
+  const body = await response.json();
+  const claimCall = test.calls.find((call) => call.name === "cbbs_claim_notification_batch");
+  assert(response.status === 200 && body.sent === 1, "WhatsApp-only dispatch did not process its eligible message");
+  assert(test.sent.length === 1 && test.sent[0].content.channel === "whatsapp", "WhatsApp-only worker sent a different channel");
+  assert(JSON.stringify(claimCall?.args.p_channels) === JSON.stringify(["whatsapp"]), "WhatsApp-only channel filter was not passed to the database");
+});
+
+Deno.test("rejects a claim that does not match the enabled channel list", async () => {
+  const test = harness({
+    readyChannels: ["email"],
+    bypassChannelFilter: true,
+    claims: [claim({ channel: "whatsapp", recipient_email: null, recipient_phone: "+27820000000" })],
+  });
+  const response = await test.handler(test.request());
+  const body = await response.json();
+  assert(response.status === 200 && body.malformed === 1, "Mismatched channel claim was not rejected");
+  assert(!test.events.includes("cbbs_authorize_notification_send"), "Mismatched channel reached pre-send authorization");
+  assert(!test.events.includes("provider.send") && test.sent.length === 0, "Mismatched channel reached a provider");
+});
+
+Deno.test("fails closed on unsupported or duplicate configured channels", async () => {
+  for (const readyChannels of [["internal"], ["email", "email"], ["sms"], ["email", "whatsapp", "sms"]]) {
+    const test = harness({ readyChannels });
+    const response = await test.handler(test.request());
+    const body = await response.json();
+    assert(response.status === 503 && body.code === "delivery_provider_not_configured", "Invalid channel configuration did not fail closed");
+    assert(test.calls.length === 0 && test.sent.length === 0, "Invalid channel configuration reached the database or provider");
+  }
 });
 
 Deno.test("does not claim or send notifications when reminder enqueue fails", async () => {
@@ -212,6 +283,7 @@ Deno.test("claims, authorises, renders, sends and acknowledges in that order", a
   const claimCall = test.calls.find((call) => call.name === "cbbs_claim_notification_batch");
   assert(claimCall?.args.p_batch_size === 10, "Unexpected batch size");
   assert(claimCall?.args.p_lease_seconds === 120, "Unexpected lease duration");
+  assert(JSON.stringify(claimCall?.args.p_channels) === JSON.stringify(["email", "whatsapp"]), "Default dispatch must declare both explicitly enabled channels");
 });
 
 
@@ -253,6 +325,7 @@ Deno.test("dispatches customer training enrolment lifecycle messages through aut
 
   for (const scenario of scenarios) {
     const test = harness({
+      readyChannels: [scenario.channel],
       claims: [claim({
         event_type: scenario.eventType,
         channel: scenario.channel,

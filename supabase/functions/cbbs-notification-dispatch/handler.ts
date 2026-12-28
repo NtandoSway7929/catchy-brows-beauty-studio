@@ -28,12 +28,11 @@ export type TransportResult = {
   errorCode?: string | null;
 };
 
+export type DeliveryChannel = "email" | "whatsapp";
+
 export type NotificationTransport = {
-  /**
-   * Must be false until a real, tested provider adapter is available for every
-   * channel this worker is expected to dispatch.
-   */
-  ready: boolean;
+  /** Only channels backed by a real, tested adapter may be listed here. */
+  readyChannels: readonly DeliveryChannel[];
   send: (message: DeliveryMessage) => Promise<TransportResult>;
 };
 
@@ -194,12 +193,20 @@ export function createHandler(dependencies: DispatcherDependencies) {
       return jsonResponse(401, { code: "unauthorized" });
     }
 
-    // Never enqueue reminders or claim an outbox row until a real provider
-    // adapter is configured. This prevents a dormant scheduler from building
-    // a queue of reminders that cannot be delivered.
-    if (!dependencies.transport.ready) {
+    // Each enabled channel is independently backed by a real provider adapter.
+    // An empty, duplicated or unsupported channel list fails closed before
+    // reminders are enqueued or outbox rows are claimed.
+    const configuredChannels = dependencies.transport.readyChannels;
+    if (
+      !Array.isArray(configuredChannels)
+      || configuredChannels.length < 1
+      || configuredChannels.length > 2
+      || configuredChannels.some((channel) => channel !== "email" && channel !== "whatsapp")
+      || new Set(configuredChannels).size !== configuredChannels.length
+    ) {
       return jsonResponse(503, { code: "delivery_provider_not_configured" });
     }
+    const enabledChannels = [...configuredChannels];
 
     // Generate due six-hour reminders immediately before claiming the batch.
     // This keeps reminder creation and dispatch on the same enabled invocation.
@@ -231,6 +238,7 @@ export function createHandler(dependencies: DispatcherDependencies) {
       claimResult = await dependencies.rpc("cbbs_claim_notification_batch", {
         p_batch_size: BATCH_SIZE,
         p_lease_seconds: LEASE_SECONDS,
+        p_channels: enabledChannels,
       });
     } catch {
       return jsonResponse(503, { code: "notification_claim_unavailable" });
@@ -260,6 +268,12 @@ export function createHandler(dependencies: DispatcherDependencies) {
     for (const rawClaim of claimResult.data) {
       const claim = parseClaim(rawClaim);
       if (!claim) {
+        summary.malformed += 1;
+        continue;
+      }
+      // Defence in depth: even a malformed or stale claim response cannot
+      // cause a channel that this deployment has not enabled to be sent.
+      if (!enabledChannels.includes(claim.channel as "email" | "whatsapp")) {
         summary.malformed += 1;
         continue;
       }

@@ -343,15 +343,15 @@ begin
     raise exception 'Authenticated owner inbox RPC privileges are missing';
   end if;
 
-  if has_function_privilege('anon', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
-     or has_function_privilege('authenticated', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
+  if has_function_privilege('anon', 'public.cbbs_claim_notification_batch(integer,integer,text[])', 'EXECUTE')
+     or has_function_privilege('authenticated', 'public.cbbs_claim_notification_batch(integer,integer,text[])', 'EXECUTE')
      or has_function_privilege('anon', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE')
      or has_function_privilege('anon', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE') then
     raise exception 'Notification worker functions must not be executable by API roles';
   end if;
-  if has_function_privilege('service_role', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE') is not true
+  if has_function_privilege('service_role', 'public.cbbs_claim_notification_batch(integer,integer,text[])', 'EXECUTE') is not true
      or has_function_privilege('service_role', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE') is not true
      or has_function_privilege('service_role', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE') is not true then
     raise exception 'service_role is missing notification worker function execution';

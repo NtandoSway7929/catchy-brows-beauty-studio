@@ -7,6 +7,10 @@ do $$
 declare
   v_id uuid := gen_random_uuid();
   v_internal_id uuid := gen_random_uuid();
+  v_whatsapp_id uuid := gen_random_uuid();
+  v_whatsapp_claim record;
+  v_authorization record;
+  v_internal_lease uuid;
   v_claim record;
   v_retry_claim record;
   v_attempt_count integer;
@@ -27,10 +31,18 @@ begin
     jsonb_build_object('message','owner inbox only')
   );
 
-  -- A claim exposes the payload only to the service-role worker and records
-  -- an expiring token which is required for acknowledgement.
+  insert into public.notification_outbox(
+    id, idempotency_key, event_type, recipient_phone, channel, purpose, payload
+  ) values (
+    v_whatsapp_id, 'test-whatsapp-notification-' || v_whatsapp_id::text,
+    'appointment.confirmed', '+27820000000', 'whatsapp', 'transactional',
+    jsonb_build_object('message','test whatsapp')
+  );
+
+  -- An email-only worker must not lease an otherwise eligible WhatsApp row
+  -- or the internal owner inbox, even when both are pending.
   select * into v_claim
-  from public.cbbs_claim_notification_batch(1, 30)
+  from public.cbbs_claim_notification_batch(10, 30, array['email']::text[])
   where notification_id = v_id;
 
   if v_claim.notification_id is null or v_claim.notification_id <> v_id
@@ -41,7 +53,53 @@ begin
   end if;
 
   if exists (
-    select 1 from public.cbbs_claim_notification_batch(100,30)
+    select 1 from public.cbbs_claim_notification_batch(100,30,array['email']::text[])
+    where notification_id in (v_whatsapp_id,v_internal_id)
+  ) then
+    raise exception 'Email-only dispatch claimed a WhatsApp or internal notification';
+  end if;
+
+  if (select status from public.notification_outbox where id = v_whatsapp_id) <> 'pending'
+     or (select attempts from public.notification_outbox where id = v_whatsapp_id) <> 0 then
+    raise exception 'Email-only dispatch modified a pending WhatsApp notification';
+  end if;
+
+  -- Enable WhatsApp in isolation. The email and internal rows must not be
+  -- leased by this channel-specific claim.
+  select * into v_whatsapp_claim
+  from public.cbbs_claim_notification_batch(10,30,array['whatsapp']::text[])
+  where notification_id = v_whatsapp_id;
+  if v_whatsapp_claim.notification_id is null
+     or v_whatsapp_claim.channel <> 'whatsapp'
+     or v_whatsapp_claim.lease_token is null then
+    raise exception 'WhatsApp-only dispatch did not claim its eligible message';
+  end if;
+  if exists (
+    select 1 from public.cbbs_claim_notification_batch(100,30,array['whatsapp']::text[])
+    where notification_id in (v_id,v_internal_id)
+  ) then
+    raise exception 'WhatsApp-only dispatch claimed an email or internal notification';
+  end if;
+
+  -- Unsupported channels and malformed lists must fail closed.
+  begin
+    perform * from public.cbbs_claim_notification_batch(1,30,array['internal']::text[]);
+    raise exception 'Internal channel was accepted as an external dispatch filter';
+  exception when sqlstate '22023' then null;
+  end;
+  begin
+    perform * from public.cbbs_claim_notification_batch(1,30,null::text[]);
+    raise exception 'Null channel filter was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+  begin
+    perform * from public.cbbs_claim_notification_batch(1,30,array['email','email']::text[]);
+    raise exception 'Duplicate channel filter was accepted';
+  exception when sqlstate '22023' then null;
+  end;
+
+  if exists (
+    select 1 from public.cbbs_claim_notification_batch(100,30,array['email','whatsapp']::text[])
     where notification_id = v_internal_id
   ) then
     raise exception 'Internal owner inbox notification was exposed to the external delivery worker';
@@ -53,11 +111,37 @@ begin
     raise exception 'Internal owner inbox notification was leased or modified by external dispatch';
   end if;
 
+  -- Even if an internal record somehow obtains a processing lease, the final
+  -- pre-send authorization checkpoint must cancel it rather than expose it.
+  update public.notification_outbox
+  set status = 'processing',
+      locked_at = clock_timestamp(),
+      lease_token = gen_random_uuid(),
+      lease_expires_at = clock_timestamp() + interval '30 seconds'
+  where id = v_internal_id
+  returning lease_token into v_internal_lease;
+  select * into v_authorization
+  from public.cbbs_authorize_notification_send(v_internal_id,v_internal_lease);
+  if v_authorization.authorized is not false
+     or v_authorization.reason <> 'channel_not_supported'
+     or (select status from public.notification_outbox where id=v_internal_id) <> 'cancelled'
+     or (select last_error_code from public.notification_outbox where id=v_internal_id) <> 'external_channel_not_supported' then
+    raise exception 'Internal owner inbox event passed the final external dispatch authorization check';
+  end if;
+
   if (select status from public.notification_outbox where id = v_id) <> 'processing' then
     raise exception 'Claim did not move notification to processing';
   end if;
 
   -- Failure must record an attempt and schedule an explicit future retry.
+  perform public.cbbs_complete_notification_attempt(
+    v_whatsapp_id, v_whatsapp_claim.lease_token, 'sent', null, 'whatsapp-test-provider-ref', null
+  );
+
+  if (select status from public.notification_outbox where id = v_whatsapp_id) <> 'sent' then
+    raise exception 'WhatsApp-only notification was not acknowledged';
+  end if;
+
   perform public.cbbs_complete_notification_attempt(
     v_id, v_claim.lease_token, 'failed',
     clock_timestamp() + interval '1 hour', null, 'temporary_delivery_failure'
@@ -123,8 +207,8 @@ begin
     raise exception 'Sent notification was unexpectedly reclaimed';
   end if;
 
-  delete from public.notification_attempts where notification_id = v_id;
-  delete from public.notification_outbox where id in (v_id, v_internal_id);
+  delete from public.notification_attempts where notification_id in (v_id, v_whatsapp_id);
+  delete from public.notification_outbox where id in (v_id, v_whatsapp_id, v_internal_id);
 end;
 $$;
 

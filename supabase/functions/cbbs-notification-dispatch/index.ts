@@ -5,12 +5,11 @@ import {
   type RpcResult,
 } from "./handler.ts";
 
-// No email or WhatsApp provider has been selected or configured for CBBS.
-// Keep the endpoint non-delivering until an explicit, tested adapter replaces
-// this disabled transport. The handler will return before claiming any outbox
-// rows while ready is false.
+// No email or WhatsApp provider has been configured for CBBS.
+// Keep both channels disabled until independent, tested adapters are approved.
+// The worker will return before enqueueing reminders or claiming outbox rows.
 const disabledTransport = {
-  ready: false,
+  readyChannels: [],
   send: async () => ({
     accepted: false,
     errorCode: "provider_not_configured",

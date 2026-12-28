@@ -125,3 +125,12 @@ The current dispatcher must not be enabled as-is:
 ## Verification and deployment boundary
 
 This document records provider research and implementation requirements only. No provider account was created, no API key was requested or stored, no DNS record or Supabase secret was changed, the dispatcher remains non-delivering, and no live customer message was sent.
+
+
+## Channel-scoped dispatcher implementation
+
+The worker and database claim routine now support a list of independently enabled external channels. The database validates the channel list, claims only matching email or WhatsApp rows, and rejects the internal owner inbox channel. The dispatcher also checks the claimed row against its enabled channel list before pre-send authorization.
+
+The current Edge Function configuration remains `readyChannels: []`, so both channels stay disabled and the worker performs no reminder enqueue, database claim or external send.
+
+**Operational note:** rows queued for a channel that is not enabled remain pending. Before that channel is enabled in a future release, review and expire or reconcile its pending backlog so old booking or reminder notices are not sent unexpectedly. The provider-readiness review and no-production-change boundary remain in force.
