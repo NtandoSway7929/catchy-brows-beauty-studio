@@ -109,6 +109,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_customer_possible_matches_tests.sql
       - name: Verify owner marketing consent evidence and privacy boundaries
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_marketing_consent_evidence_tests.sql
+      - name: Verify owner notification inbox and acknowledgement controls
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_notification_inbox_tests.sql
       - name: Verify public appointment request intake and idempotency
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_public_appointment_intake_tests.sql
       - name: Verify owner-only appointment reschedule review queue

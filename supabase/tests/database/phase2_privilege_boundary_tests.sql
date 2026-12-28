@@ -40,7 +40,10 @@ declare
     'public.cbbs_owner_customer_audit_history(uuid,integer)',
     'public.cbbs_owner_customer_possible_matches(uuid,integer)',
     'public.cbbs_owner_record_customer_marketing_consent(uuid,text,text,text,text)',
-    'public.cbbs_owner_customer_consent_history(uuid,integer)'
+    'public.cbbs_owner_customer_consent_history(uuid,integer)',
+    'public.cbbs_owner_notification_inbox(integer,boolean)',
+    'public.cbbs_owner_mark_notification_read(uuid)',
+    'public.cbbs_owner_mark_all_notifications_read()'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -251,6 +254,9 @@ begin
          'public.cbbs_owner_customer_possible_matches(uuid,integer)'::regprocedure,
           'public.cbbs_owner_record_customer_marketing_consent(uuid,text,text,text,text)'::regprocedure,
           'public.cbbs_owner_customer_consent_history(uuid,integer)'::regprocedure,
+          'public.cbbs_owner_notification_inbox(integer,boolean)'::regprocedure,
+          'public.cbbs_owner_mark_notification_read(uuid)'::regprocedure,
+          'public.cbbs_owner_mark_all_notifications_read()'::regprocedure,
          'public.cbbs_customer_list_appointments()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
@@ -269,6 +275,17 @@ begin
     raise exception 'service_role is missing appointment intake database function execution';
   end if;
 
+  if has_function_privilege('anon', 'public.cbbs_owner_notification_inbox(integer,boolean)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.cbbs_owner_mark_notification_read(uuid)', 'EXECUTE')
+     or has_function_privilege('anon', 'public.cbbs_owner_mark_all_notifications_read()', 'EXECUTE') then
+    raise exception 'Anonymous users must not execute owner notification inbox functions';
+  end if;
+  if has_function_privilege('authenticated', 'public.cbbs_owner_notification_inbox(integer,boolean)', 'EXECUTE') is not true
+     or has_function_privilege('authenticated', 'public.cbbs_owner_mark_notification_read(uuid)', 'EXECUTE') is not true
+     or has_function_privilege('authenticated', 'public.cbbs_owner_mark_all_notifications_read()', 'EXECUTE') is not true then
+    raise exception 'Authenticated owner inbox RPC privileges are missing';
+  end if;
+
   if has_function_privilege('anon', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
      or has_function_privilege('authenticated', 'public.cbbs_claim_notification_batch(integer,integer)', 'EXECUTE')
      or has_function_privilege('anon', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE')
@@ -281,6 +298,14 @@ begin
      or has_function_privilege('service_role', 'public.cbbs_authorize_notification_send(uuid,uuid)', 'EXECUTE') is not true
      or has_function_privilege('service_role', 'public.cbbs_complete_notification_attempt(uuid,uuid,text,timestamp with time zone,text,text)', 'EXECUTE') is not true then
     raise exception 'service_role is missing notification worker function execution';
+  end if;
+
+  if has_table_privilege('anon','public.notification_outbox','SELECT')
+     or has_table_privilege('authenticated','public.notification_outbox','SELECT')
+     or has_table_privilege('authenticated','public.notification_outbox','INSERT')
+     or has_table_privilege('authenticated','public.notification_outbox','UPDATE')
+     or has_table_privilege('authenticated','public.notification_outbox','DELETE') then
+    raise exception 'API roles must use the safe owner inbox RPC, not direct notification outbox table access';
   end if;
 
   if has_function_privilege('anon', 'public.process_expired_payment_deadlines(integer)', 'EXECUTE')

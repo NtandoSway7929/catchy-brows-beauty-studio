@@ -11,6 +11,7 @@ export default function AppointmentManagementPage() {
       <Link className="outline-button" href="/studio/reschedule-requests">Review reschedule requests</Link>
       <Link className="outline-button" href="/studio/customers">Customer directory</Link>
       <Link className="outline-button" href="/studio/customer-accounts">Customer account linking</Link>
+      <Link className="outline-button" href="/studio/notifications">Notification inbox</Link>
     </div>
     <OwnerAppointmentQueue />
   </section>;

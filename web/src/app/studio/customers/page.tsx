@@ -14,6 +14,7 @@ export default function CustomerDirectoryPage() {
     <div className="inline-links">
       <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
       <Link className="outline-button" href="/studio/customer-accounts">Customer account linking</Link>
+      <Link className="outline-button" href="/studio/notifications">Notification inbox</Link>
     </div>
     <CustomerDirectory />
   </section>;

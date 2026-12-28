@@ -11,6 +11,7 @@ export default function RescheduleReviewPage() {
       <Link className="outline-button" href="/studio/appointments">Review new appointment requests</Link>
       <Link className="outline-button" href="/studio/customers">Customer directory</Link>
       <Link className="outline-button" href="/studio/customer-accounts">Customer account linking</Link>
+      <Link className="outline-button" href="/studio/notifications">Notification inbox</Link>
     </div>
     <OwnerRescheduleQueue />
   </section>;

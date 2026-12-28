@@ -1,0 +1,21 @@
+import Link from "next/link";
+import { OwnerNotificationInbox } from "./owner-notification-inbox";
+import { StudioPageHeading } from "../../studio-page-heading";
+
+export const metadata = { title: "Studio notification inbox" };
+
+export default function StudioNotificationsPage() {
+  return <section className="section content-page studio-page">
+    <StudioPageHeading
+      label="Studio operations"
+      title="Notification inbox"
+      intro="Review internal appointment and operational alerts in one place. Acknowledging an alert does not change its underlying booking or payment status."
+    />
+    <div className="inline-links">
+      <Link className="outline-button" href="/studio/appointments">Appointment requests</Link>
+      <Link className="outline-button" href="/studio/reschedule-requests">Reschedule requests</Link>
+      <Link className="outline-button" href="/studio/customers">Customer directory</Link>
+    </div>
+    <OwnerNotificationInbox />
+  </section>;
+}

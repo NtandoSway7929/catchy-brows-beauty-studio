@@ -15,6 +15,7 @@ export default function CustomerAccountLinkingPage() {
       <Link className="outline-button" href="/studio/customers">Open customer directory</Link>
       <Link className="outline-button" href="/studio/appointments">Review appointment requests</Link>
       <Link className="outline-button" href="/studio/reschedule-requests">Review reschedule requests</Link>
+      <Link className="outline-button" href="/studio/notifications">Notification inbox</Link>
     </div>
     <CustomerAccountLinking />
   </section>;
