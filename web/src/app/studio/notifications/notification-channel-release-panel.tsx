@@ -75,7 +75,6 @@ function formatDate(value: string) {
 }
 
 async function callOwnerRpc<T>(
-  _session: OwnerSession,
   functionName: string,
   args: Record<string, unknown>,
 ): Promise<T> {
@@ -102,9 +101,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
     cursor: ReviewCursor | null = null,
     append = false,
   ) => {
-    const result = await callOwnerRpc<ChannelReview>(
-      session.user.id,
-      "cbbs_owner_notification_channel_review",
+    const result = await callOwnerRpc<ChannelReview>("cbbs_owner_notification_channel_review",
       {
         p_channel: channel,
         p_limit: 50,
@@ -155,9 +152,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
     setMessage("");
     setSelectedIds(currentState => ({ ...currentState, [channel]: [] }));
     try {
-      await callOwnerRpc<unknown>(
-        session.user.id,
-        "cbbs_owner_start_notification_channel_review",
+      await callOwnerRpc<unknown>("cbbs_owner_start_notification_channel_review",
         { p_channel: channel },
       );
       await loadReview(channel);
@@ -197,9 +192,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
       const result = await callOwnerRpc<{
         decided_count?: number;
         skipped_count?: number;
-      }>(
-        session.user.id,
-        "cbbs_owner_decide_notification_channel_backlog",
+      }>("cbbs_owner_decide_notification_channel_backlog",
         {
           p_channel: channel,
           p_notification_ids: selected,
@@ -242,9 +235,7 @@ export function NotificationChannelReleasePanel({ session }: { session: OwnerSes
     setError("");
     setMessage("");
     try {
-      await callOwnerRpc<unknown>(
-        session.user.id,
-        "cbbs_owner_approve_notification_channel",
+      await callOwnerRpc<unknown>("cbbs_owner_approve_notification_channel",
         { p_channel: channel, p_reason: cleanReason },
       );
       setSelectedIds(current => ({ ...current, [channel]: [] }));

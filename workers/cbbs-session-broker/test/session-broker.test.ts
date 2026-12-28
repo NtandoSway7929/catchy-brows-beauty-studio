@@ -744,6 +744,7 @@ describe("CBBS first-party session broker", () => {
   });
 
 
+});
 
 describe("CBBS allowlisted application API", () => {
   it("forwards an owner RPC only after the cookie session and AAL2 owner status are verified", async () => {

@@ -50,7 +50,7 @@ async function readMfaStatus(): Promise<MfaStatus> {
   return getOwnerMfaStatus();
 }
 
-async function readFactors(): Promise<MfaFactor[]> {
+async function readFactors(_session?: Session): Promise<MfaFactor[]> {
   const data = await listMfaFactors();
   return data.all;
 }
