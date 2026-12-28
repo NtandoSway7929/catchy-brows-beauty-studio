@@ -128,6 +128,10 @@ begin
     raise exception 'Expiry result did not distinguish expired from skipped IDs: %',v_result;
   end if;
 
+  -- Verify underlying state as the privileged test role. The owner session
+  -- deliberately has no direct SELECT privilege on notification_outbox.
+  reset role;
+
   if (select status from public.notification_outbox where id=v_email_old_id) <> 'cancelled'
      or (select status from public.notification_outbox where id=v_whatsapp_old_id) <> 'cancelled' then
     raise exception 'Eligible stale external notifications were not cancelled';
@@ -138,8 +142,6 @@ begin
      or (select status from public.notification_outbox where id=v_sent_id) <> 'sent' then
     raise exception 'Expiry changed a recent, internal, processing or sent notification';
   end if;
-
-  reset role;
 
   select count(*) into v_audits
   from public.audit_events a
