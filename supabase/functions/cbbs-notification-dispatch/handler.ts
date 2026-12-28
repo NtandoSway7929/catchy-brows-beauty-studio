@@ -1,3 +1,5 @@
+import { renderNotification, type RenderedNotification } from "./templates.ts";
+
 export type RpcName =
   | "cbbs_claim_notification_batch"
   | "cbbs_authorize_notification_send"
@@ -16,7 +18,7 @@ export type DeliveryMessage = {
   recipientName: string | null;
   recipientEmail: string | null;
   recipientPhone: string | null;
-  payload: unknown;
+  content: RenderedNotification;
 };
 
 export type TransportResult = {
@@ -141,6 +143,7 @@ function safeErrorCode(value: unknown): string {
     "provider_rejected",
     "provider_timeout",
     "provider_configuration_missing",
+    "notification_template_unavailable",
     "provider_delivery_failed",
   ]);
   if (typeof value !== "string") return "provider_delivery_failed";
@@ -266,6 +269,31 @@ export function createHandler(dependencies: DispatcherDependencies) {
         continue;
       }
 
+      const renderedContent = renderNotification(
+        approved.event_type,
+        approved.channel,
+        approved.payload,
+      );
+      if (!renderedContent) {
+        summary.malformed += 1;
+        summary.templateErrors = (summary.templateErrors ?? 0) + 1;
+        try {
+          const completion = await dependencies.rpc("cbbs_complete_notification_attempt", {
+            p_notification_id: claim.notification_id,
+            p_lease_token: claim.lease_token,
+            p_outcome: "failed",
+            p_retry_at: retryAt(claim.attempt_number, now()),
+            p_provider_reference: null,
+            p_error_code: "notification_template_unavailable",
+          });
+          if (completion.error) summary.completionErrors += 1;
+          else summary.failed += 1;
+        } catch {
+          summary.completionErrors += 1;
+        }
+        continue;
+      }
+
       const message: DeliveryMessage = {
         notificationId: claim.notification_id,
         idempotencyKey: claim.notification_id,
@@ -274,7 +302,7 @@ export function createHandler(dependencies: DispatcherDependencies) {
         recipientName: approved.recipient_name,
         recipientEmail: approved.recipient_email,
         recipientPhone: approved.recipient_phone,
-        payload: approved.payload,
+        content: renderedContent,
       };
 
       let result: TransportResult;
