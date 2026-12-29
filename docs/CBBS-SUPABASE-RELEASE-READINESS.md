@@ -89,6 +89,12 @@ The raw event-quote bearer token is generated client-side and only its hash is s
 
 
 
+## Reachable Git-history secret scan — 29 December 2026
+
+The dedicated [CBBS Git-history secret-pattern scan](CBBS-GIT-HISTORY-SECRET-SCAN.md) covers **635 distinct commits reachable from the ten branch heads** enumerated during this review. All 637 commit-diff retrievals completed successfully. No confirmed live credential was found. The Brevo-shaped value was the explicit synthetic test string `xkeysib-test-key-that-is-not-real`; long access/refresh-token and password assignments were confined to session-broker test fixtures.
+
+The scan's scope and limitations are documented: tags could not be enumerated through the connected read interface, unreachable/deleted refs and binary objects were not scanned, and the result is not a substitute for a dedicated Gitleaks/TruffleHog full-ref scan. The GitHub connector did not expose native secret-scanning configuration or alert results. No secret rotation, Git rewrite or production change was made.
+
 ## Live security-advisor and public repository review — 29 December 2026
 
 The latest live Supabase security check and the read-only privilege review are documented in [CBBS-LIVE-SUPABASE-SECURITY-REVIEW.md](CBBS-LIVE-SUPABASE-SECURITY-REVIEW.md).
