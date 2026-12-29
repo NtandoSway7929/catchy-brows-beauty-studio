@@ -177,9 +177,11 @@ jobs:
               --metadata --transfers 4 --checkers 8 \
               --retries 3 --low-level-retries 5 --stats 30s
 
-            # Check checksums where the S3 implementations expose a common
-            # hash; the restore rehearsal also performs a full --download check.
-            rclone check "$source" "$destination" --retries 1 --low-level-retries 1
+            # Download both sides and compare file contents. This is more
+            # bandwidth-intensive than relying on provider-specific ETags,
+            # but avoids treating matching object sizes as proof of integrity.
+            rclone check "$source" "$destination" --download \
+              --retries 1 --low-level-retries 1
 
             source_stats="$(rclone size "$source" --json)"
             target_stats="$(rclone size "$destination" --json)"
