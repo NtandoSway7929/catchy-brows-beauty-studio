@@ -194,11 +194,11 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Type | Name | Value |
 |---|---|---|
 | Variable | `CBBS_BACKUP_ENABLED` | Leave unset or `false` until all setup and recovery tests are approved |
-| Variable | `CBBS_CLOUDFLARE_ACCOUNT_ID` | Account ID of the separately verified CBBS Cloudflare account |
-| Variable | `CBBS_R2_BUCKET` | Name of the private bucket in the dedicated CBBS Cloudflare account |
+| Variable | `CBBS_CLOUDFLARE_ACCOUNT_ID` | `2c1e767e1eb333b1125d2e8bad334db9` (verified CBBS account) |
+| Variable | `CBBS_R2_BUCKET` | `cbbs-production-backups` |
 | Variable | `CBBS_BACKUP_AGE_RECIPIENT` | Public `age1...` recipient derived from the offline recovery key |
 | Secret | `CBBS_SUPABASE_DB_URL` | Supabase Session Pooler PostgreSQL connection string |
-| Secret | `CBBS_R2_ENDPOINT` | `https://<account-id>.eu.r2.cloudflarestorage.com` for the CBBS account EU jurisdiction |
+| Secret | `CBBS_R2_ENDPOINT` | `https://2c1e767e1eb333b1125d2e8bad334db9.eu.r2.cloudflarestorage.com` |
 | Secret | `CBBS_R2_ACCESS_KEY_ID` | Bucket-scoped R2 Object Read & Write access key |
 | Secret | `CBBS_R2_SECRET_ACCESS_KEY` | Matching R2 secret access key |
 | Secret | `CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID` | Supabase Storage S3 access key ID, required only when Storage objects exist |
