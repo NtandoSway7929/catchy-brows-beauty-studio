@@ -30,6 +30,8 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - name: Install locked dependencies
         run: npm ci
+      - name: Enforce first-party browser API boundary
+        run: node scripts/check-first-party-api-boundary.mjs
       - name: Check formatting and code quality
         run: npm run lint
       - name: Build GitHub Pages static export
