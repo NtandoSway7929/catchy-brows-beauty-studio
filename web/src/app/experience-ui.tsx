@@ -223,7 +223,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         location === "Outside Matsulu" ? "Location request: Outside Matsulu; owner quotation required." : "",
       ].filter(Boolean).join(String.fromCharCode(10));
 
-      const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-appointment-intake`, {
+      const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-appointment-intake?forceFunctionRegion=eu-west-1`, {
         method: "POST",
         headers: { apikey: anonKey, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -286,7 +286,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         requestFields.Message || "",
       ].filter(Boolean).join(String.fromCharCode(10));
 
-      const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-event-enquiry`, {
+      const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-event-enquiry?forceFunctionRegion=eu-west-1`, {
         method: "POST",
         headers: { apikey: anonKey, "Content-Type": "application/json" },
         body: JSON.stringify({
