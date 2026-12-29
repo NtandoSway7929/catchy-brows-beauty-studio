@@ -4,7 +4,7 @@ set -euo pipefail
 for name in SUPABASE_DB_URL CBBS_R2_ENDPOINT CBBS_R2_BUCKET \
             CBBS_R2_ACCESS_KEY_ID CBBS_R2_SECRET_ACCESS_KEY \
             CBBS_BACKUP_AGE_RECIPIENT CBBS_CLOUDFLARE_ACCOUNT_ID; do
-  if [[ -z "\${!name:-}" ]]; then
+  if [[ -z "${!name:-}" ]]; then
     echo "::error::Required backup setting $name is empty."
     exit 1
   fi
