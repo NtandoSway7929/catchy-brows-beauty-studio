@@ -106,9 +106,9 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     ).toArray();
     if (touched.length !== 1) return { status: "missing" };
 
-    // Move the idle cleanup alarm forward, but never past the absolute expiry.
-    await this.ctx.storage.setAlarm(Math.min(now + IDLE_TIMEOUT_MS, row.expires_at));
-
+    // Do not rewrite the Durable Object alarm on every request. The existing
+    // alarm wakes at the previous idle deadline, then rechecks last_seen_at
+    // and reschedules itself if the user has remained active.
     if (session.expiresAt > now + 60 * 1000) {
       return { status: "ready", session };
     }
