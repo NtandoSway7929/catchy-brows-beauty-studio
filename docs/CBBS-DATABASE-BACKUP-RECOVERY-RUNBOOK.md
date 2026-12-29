@@ -29,19 +29,30 @@ Therefore, a pair of `public`/`app_private` schema and data dumps is **not a com
 
 Do not treat a successful CLI dump as proof that a full project restore is possible.
 
-## 3. Minimum manual database export
+## 3. Minimum manual application-database export
 
-Once a secure destination and execution environment have been prepared, use the current CLI flags (confirm the installed version with `supabase --version` and review `supabase db dump --help`):
+For a trusted runner, use a Supabase **Session Pooler** connection string supplied as the `SUPABASE_DB_URL` environment variable. GitHub-hosted runners support IPv4, while the project's direct database hostname is IPv6-only unless an IPv4 add-on is enabled. Do not paste a password into a committed file, workflow YAML, command literal or shell history.
+
+Check the installed CLI version and flags first:
 
 ```powershell
-supabase db dump --remote=bvqelwkeoqfzdacaoerp --schema public,app_private --file "<SECURE_BACKUP_PATH>\cbbs-schema.sql"
-
-supabase db dump --remote=bvqelwkeoqfzdacaoerp --schema public,app_private --data-only --file "<SECURE_BACKUP_PATH>\cbbs-data.sql"
+supabase --version
+supabase db dump --help
 ```
 
-The CLI requires a Docker-compatible container runtime to run its bundled `pg_dump`. If the local Windows machine does not have one, use a trusted isolated runner rather than installing a heavy local stack solely for backup. Authenticate using the approved Supabase CLI workflow and supply the database password through its supported secure prompt/credential flow. Never put the database password in this repository, in a committed script, in terminal history, or in workflow logs.
+Then, after securely setting `SUPABASE_DB_URL` in the trusted execution environment, export schema, data and custom roles separately:
 
-Export files contain business and potentially personal data. Encrypt them before upload, keep the destination private, restrict access to the minimum necessary, and keep a separate decryption key outside the storage account. Do not commit dumps to this public GitHub repository or publish them as unencrypted workflow artifacts.
+```powershell
+supabase db dump --remote="$env:SUPABASE_DB_URL" --schema public,app_private --file "<SECURE_BACKUP_PATH>\cbbs-schema.sql"
+
+supabase db dump --remote="$env:SUPABASE_DB_URL" --schema public,app_private --data-only --use-copy --file "<SECURE_BACKUP_PATH>\cbbs-data.sql"
+
+supabase db dump --remote="$env:SUPABASE_DB_URL" --role-only --file "<SECURE_BACKUP_PATH>\cbbs-roles.sql"
+```
+
+The CLI runs `pg_dump` in a container, so the execution environment needs Docker compatibility. If the local Windows machine does not have that, use the gated GitHub Actions workflow after its secrets, dedicated CBBS R2 destination and recovery prerequisites have been configured. Do not install a heavy local stack solely for this task.
+
+These are still application-schema exports only. The Supabase CLI excludes the managed `auth`, `storage` and extension schemas; a separate Auth/factor and Storage-object recovery path remains necessary. Encrypt the files before upload, keep the destination private, restrict access to the minimum necessary, and keep a separate decryption key outside the storage account. Do not commit dumps to this public GitHub repository or publish them as unencrypted workflow artifacts.
 
 ## 4. Recovery requirements before production
 
