@@ -274,6 +274,63 @@ describe("CBBS first-party session broker", () => {
     expect(remaining).toHaveLength(0);
   });
 
+  it("schedules automatic cleanup and purges idle or absolutely expired rows without a browser request", async () => {
+    const idleLogin = await signIn();
+    const idleSid = cookieValue(idleLogin.response);
+    const idleStub = idleLogin.ctx.exports.SessionVault.getByName(await hashSid(idleSid));
+    const initialAlarm = await runInDurableObject(
+      idleStub as never,
+      async (_instance: SessionVault, state) => state.storage.getAlarm()
+    );
+
+    expect(initialAlarm).not.toBeNull();
+    expect(initialAlarm).toBeGreaterThan(Date.now());
+    expect(initialAlarm).toBeLessThanOrEqual(Date.now() + 30 * 60 * 1000 + 1_000);
+
+    const idleCleanup = await runInDurableObject(
+      idleStub as never,
+      async (instance: SessionVault, state) => {
+        const now = Date.now();
+        state.storage.sql.exec(
+          "UPDATE cbbs_sessions SET last_seen_at = ?, expires_at = ? WHERE singleton = 1",
+          now - (30 * 60 * 1000 + 1),
+          now + 60 * 60 * 1000
+        );
+        await instance.alarm();
+        return {
+          rows: state.storage.sql.exec("SELECT singleton FROM cbbs_sessions").toArray(),
+          alarm: await state.storage.getAlarm()
+        };
+      }
+    );
+
+    expect(idleCleanup.rows).toHaveLength(0);
+    expect(idleCleanup.alarm).toBeNull();
+
+    const absoluteLogin = await signIn();
+    const absoluteSid = cookieValue(absoluteLogin.response);
+    const absoluteStub = absoluteLogin.ctx.exports.SessionVault.getByName(await hashSid(absoluteSid));
+    const absoluteCleanup = await runInDurableObject(
+      absoluteStub as never,
+      async (instance: SessionVault, state) => {
+        const now = Date.now();
+        state.storage.sql.exec(
+          "UPDATE cbbs_sessions SET last_seen_at = ?, expires_at = ? WHERE singleton = 1",
+          now,
+          now - 1
+        );
+        await instance.alarm();
+        return {
+          rows: state.storage.sql.exec("SELECT singleton FROM cbbs_sessions").toArray(),
+          alarm: await state.storage.getAlarm()
+        };
+      }
+    );
+
+    expect(absoluteCleanup.rows).toHaveLength(0);
+    expect(absoluteCleanup.alarm).toBeNull();
+  });
+
   it("rotates an expired access/refresh token pair without returning either token", async () => {
     const { response: login } = await signIn({ expiresIn: 0 });
     const sid = cookieValue(login);
