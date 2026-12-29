@@ -87,20 +87,25 @@ The backup workflow now includes a conditional object-copy path for non-empty St
 storage/<backup-id>/<bucket-name>/
 ```
 
-The workflow uses `rclone copy --metadata` to preserve object metadata such as Cache-Control, compares the source bucket inventory to the database bucket list, and checks the copied object count and total bytes against Storage metadata. It then runs `rclone check --download`, which downloads both copies and compares file contents rather than relying on matching object sizes or provider-specific ETags. This is more bandwidth-intensive, but gives a stronger integrity check.
+The workflow uses `rclone copy --metadata` through an rclone crypt remote. This encrypts file contents and bucket/object names client-side before any bytes are sent to R2. The crypt password and salt are separate from the database archive's age key and from the R2 access key. Object metadata needed by the application, such as content type and Cache-Control, is copied using `--metadata`. The workflow compares the source bucket inventory to the database bucket list, checks object counts and total bytes through the decrypting crypt remote, and runs `rclone check --download` to compare actual file contents. This is more bandwidth-intensive, but stronger than relying on matching object sizes or provider-specific ETags.
+
+The crypt password pair is stored as GitHub Actions secrets only so the scheduled workflow can encrypt new objects. Keep an offline recovery copy in a separate secure password manager or encrypted offline store. If either password is lost, the corresponding Storage backups cannot be decrypted. Do not store the passwords in the same R2 bucket as the encrypted files.
 
 To protect against concurrent file uploads/replacements/deletions during a backup, the workflow fingerprints the complete `storage.objects` metadata and `storage.buckets` configuration before copying. After the database schema/data export, it calculates the same fingerprints again. If either changes during capture, the job aborts and does not publish the database archive. The fingerprint excludes `last_accessed_at`, because normal reads during copying can update that field without changing the file content. This is a conservative consistency guard; it does not lock customer uploads or replace a controlled maintenance window if the application later permits high-volume Storage writes.
 
-The manifest records each source bucket, destination prefix, object count and byte total. Each scheduled run gets its own prefix, so it does not overwrite the prior backup. Old prefixes are retained until an explicit R2 lifecycle/retention policy is approved.
+The manifest records each logical source bucket, encrypted destination prefix, object count and byte total. Each scheduled run gets its own prefix, so it does not overwrite the prior backup. Old prefixes are retained until an explicit R2 lifecycle/retention policy is approved.
 
 During a managed-project restore, restore the database first (so the Storage object metadata rows and ownership references exist), then copy each stored bucket snapshot back into its original bucket. Use `--metadata --ignore-times` because metadata rows already exist in the restored database and the target object store may not yet contain the object bytes:
 
 ```sh
-rclone copy "r2:<CBBS_R2_BUCKET>/storage/<BACKUP_ID>/<BUCKET_NAME>" \
-  "platform:<BUCKET_NAME>" --metadata --ignore-times
+# Configure the rclone "crypt" remote over the R2 prefix for this backup.
+# Supply the same password pair stored in the CBBS_STORAGE_BACKUP_CRYPT_PASSWORD
+# and CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2 secrets, and obscure them with rclone.
 
-rclone check "r2:<CBBS_R2_BUCKET>/storage/<BACKUP_ID>/<BUCKET_NAME>" \
-  "platform:<BUCKET_NAME>" --download
+rclone copy "crypt:<BUCKET_NAME>" "platform:<BUCKET_NAME>" \
+  --metadata --ignore-times
+
+rclone check "crypt:<BUCKET_NAME>" "platform:<BUCKET_NAME>" --download
 ```
 
 Run the restore in an isolated target, not the live project. Confirm the restored Storage bucket list, object count, file sizes, downloaded checksums, Cache-Control/content-type metadata and owner/authorization behavior. The backup workflow's CI test validates source structure only; no real S3 transfer or file-restore rehearsal has been completed yet.
@@ -146,6 +151,10 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Secret | `CBBS_R2_SECRET_ACCESS_KEY` | Matching R2 secret access key |
 | Secret | `CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID` | Supabase Storage S3 access key ID, required only when Storage objects exist |
 | Secret | `CBBS_SUPABASE_STORAGE_SECRET_ACCESS_KEY` | Matching Supabase Storage S3 secret key, required only when Storage objects exist |
+| Secret | `CBBS_STORAGE_BACKUP_CRYPT_PASSWORD` | Strong rclone crypt password; required only when Storage objects exist |
+| Secret | `CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2` | Separate strong rclone crypt salt/password; required only when Storage objects exist |
+
+Generate both crypt secrets with a password manager using independently random values of at least 32 characters. Save each value in the matching GitHub secret and keep an offline recovery copy separately. These are not the database age decryption key and are not the R2 access keys.
 
 Create the source S3 key pair in the dedicated CBBS Supabase project under **Storage → Configuration → S3**. These credentials can access all Storage buckets and bypass Storage RLS, so keep them in GitHub Actions secrets only and never expose them to website code. The workflow has no need for the Storage S3 key pair while the object inventory is empty. Revoke and rotate the source key if it is exposed.
 
