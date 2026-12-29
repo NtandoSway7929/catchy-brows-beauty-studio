@@ -41,8 +41,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in SUPABASE_DB_URL CBBS_R2_ENDPOINT CBBS_R2_BUCKET \\
-                      CBBS_R2_ACCESS_KEY_ID CBBS_R2_SECRET_ACCESS_KEY \\
+          for name in SUPABASE_DB_URL CBBS_R2_ENDPOINT CBBS_R2_BUCKET \
+                      CBBS_R2_ACCESS_KEY_ID CBBS_R2_SECRET_ACCESS_KEY \
                       CBBS_BACKUP_AGE_RECIPIENT CBBS_CLOUDFLARE_ACCOUNT_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required backup setting $name is empty."
@@ -78,10 +78,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          counts="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc \\
+          counts="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc \
             "select (select count(*) from auth.users), (select count(*) from storage.buckets), (select count(*) from storage.objects);")"
           IFS='|' read -r auth_users storage_buckets storage_objects <<< "$counts"
-          printf 'Auth users: %s; Storage buckets: %s; Storage objects: %s\\n' \\
+          printf 'Auth users: %s; Storage buckets: %s; Storage objects: %s\n' \
             "$auth_users" "$storage_buckets" "$storage_objects"
           if [[ "$storage_objects" != "0" ]]; then
             echo "::error::Storage object bytes are not yet copied to off-site storage. The workflow will not create a misleading partial recovery point."
@@ -97,27 +97,27 @@ jobs:
 
           # Default schema dump captures application-owned schemas while the
           # CLI filters platform-managed schema definitions.
-          supabase db dump --remote="$SUPABASE_DB_URL" \\
+          supabase db dump --remote="$SUPABASE_DB_URL" \
             --file "$dump_dir/schema.sql"
 
           # Preserve user-created policies/triggers on managed Auth/Storage
           # tables. This file is an inspection source; do not restore it whole.
-          supabase db dump --remote="$SUPABASE_DB_URL" \\
-            --schema auth,storage \\
+          supabase db dump --remote="$SUPABASE_DB_URL" \
+            --schema auth,storage \
             --file "$dump_dir/auth-storage-customizations.sql"
 
           # Supabase's current recovery guide uses a full data-only dump.
           # It includes Auth password hashes, MFA factor secrets, refresh
           # tokens, and Storage metadata. Storage object bytes are separate.
-          supabase db dump --remote="$SUPABASE_DB_URL" \\
-            --data-only --use-copy \\
-            -x storage.buckets_vectors \\
-            -x storage.vector_indexes \\
-            -x storage.buckets_analytics \\
+          supabase db dump --remote="$SUPABASE_DB_URL" \
+            --data-only --use-copy \
+            -x storage.buckets_vectors \
+            -x storage.vector_indexes \
+            -x storage.buckets_analytics \
             --file "$dump_dir/data.sql"
 
-          supabase db dump --remote="$SUPABASE_DB_URL" \\
-            --role-only \\
+          supabase db dump --remote="$SUPABASE_DB_URL" \
+            --role-only \
             --file "$dump_dir/roles.sql"
 
           test -s "$dump_dir/schema.sql"
@@ -154,7 +154,7 @@ jobs:
           encrypted="$archive.age"
 
           tar -czf "$archive" -C "$RUNNER_TEMP/cbbs-db-dump" .
-          age --encrypt --recipient "$CBBS_BACKUP_AGE_RECIPIENT" \\
+          age --encrypt --recipient "$CBBS_BACKUP_AGE_RECIPIENT" \
             --output "$encrypted" "$archive"
           test -s "$encrypted"
 
@@ -172,12 +172,12 @@ jobs:
         run: |
           set -euo pipefail
           object_key="database/state/$BACKUP_ID.tar.gz.age"
-          aws s3 cp "$ENCRYPTED_PATH" "s3://$CBBS_R2_BUCKET/$object_key" \\
+          aws s3 cp "$ENCRYPTED_PATH" "s3://$CBBS_R2_BUCKET/$object_key" \
             --endpoint-url "$CBBS_R2_ENDPOINT" --only-show-errors
 
-          remote_size="$(aws s3api head-object \\
-            --bucket "$CBBS_R2_BUCKET" --key "$object_key" \\
-            --endpoint-url "$CBBS_R2_ENDPOINT" \\
+          remote_size="$(aws s3api head-object \
+            --bucket "$CBBS_R2_BUCKET" --key "$object_key" \
+            --endpoint-url "$CBBS_R2_ENDPOINT" \
             --query ContentLength --output text)"
           local_size="$(wc -c < "$ENCRYPTED_PATH" | tr -d ' ')"
           if [[ "$remote_size" != "$local_size" ]]; then
@@ -185,7 +185,7 @@ jobs:
             exit 1
           fi
 
-          aws s3 cp "s3://$CBBS_R2_BUCKET/$object_key" "$RUNNER_TEMP/roundtrip.age" \\
+          aws s3 cp "s3://$CBBS_R2_BUCKET/$object_key" "$RUNNER_TEMP/roundtrip.age" \
             --endpoint-url "$CBBS_R2_ENDPOINT" --only-show-errors
           echo "${{ steps.encrypt.outputs.sha256 }}  $RUNNER_TEMP/roundtrip.age" | sha256sum --check
           echo "Encrypted database-state backup uploaded and download-verified: $object_key"
