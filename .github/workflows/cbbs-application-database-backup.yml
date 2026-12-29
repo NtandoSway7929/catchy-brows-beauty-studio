@@ -113,8 +113,16 @@ jobs:
             --data-only --use-copy \
             -x storage.buckets_vectors \
             -x storage.vector_indexes \
-            -x storage.buckets_analytics \
             --file "$dump_dir/data.sql"
+
+          supabase db dump --remote="$SUPABASE_DB_URL" \
+            --schema supabase_migrations \
+            --file "$dump_dir/migration-history-schema.sql"
+
+          supabase db dump --remote="$SUPABASE_DB_URL" \
+            --schema supabase_migrations \
+            --data-only --use-copy \
+            --file "$dump_dir/migration-history-data.sql"
 
           supabase db dump --remote="$SUPABASE_DB_URL" \
             --role-only \
@@ -123,6 +131,8 @@ jobs:
           test -s "$dump_dir/schema.sql"
           test -s "$dump_dir/data.sql"
           test -s "$dump_dir/roles.sql"
+          test -s "$dump_dir/migration-history-schema.sql"
+          test -s "$dump_dir/migration-history-data.sql"
           test -f "$dump_dir/auth-storage-customizations.sql"
 
           auth_users="$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from auth.users')"
@@ -135,6 +145,8 @@ jobs:
             echo "storage_buckets=$storage_buckets"
             echo "storage_objects=$storage_objects"
             echo "storage_object_bytes_included=no"
+            echo "migration_history_rows=$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from supabase_migrations.schema_migrations')"
+            echo "migration_history_included=yes"
             echo "supabase_project_ref=bvqelwkeoqfzdacaoerp"
             echo "supabase_cli_version=$(supabase --version)"
             echo "git_commit=$GITHUB_SHA"
