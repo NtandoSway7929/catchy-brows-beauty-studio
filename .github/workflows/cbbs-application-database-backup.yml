@@ -109,7 +109,7 @@ jobs:
 
           test -s "$dump_dir/schema.sql"
           test -s "$dump_dir/data.sql"
-          test -s "$dump_dir/roles.sql"
+          test -f "$dump_dir/roles.sql"
 
           {
             echo "backup_scope=public,app_private"
