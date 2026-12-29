@@ -30,6 +30,8 @@ Supabase also documents a separate `--schema auth,storage` export to inspect cus
 
 **Important recovery boundary:** Supabase documents this full database export sequence for restoring a platform project to a self-hosted Supabase instance. This runbook does not treat that as proof that a database dump can be imported into a replacement managed Supabase project. A managed-to-managed Auth recovery procedure has not been demonstrated or tested for CBBS. The recovery destination and identity re-provisioning strategy must be settled before the first owner account or customer account is created.
 
+The live CBBS database catalog contains **28 foreign-key constraints referencing `auth.users`**, including customer account links, owner-role assignments, appointment/event/payment attribution and audit records. Preserving the original Auth user IDs is therefore important to preserve the relationships between account identities and business/audit records. A simple CSV export followed by creating replacement users with new IDs would not preserve those relationships by itself; any managed-project reconstruction would need a carefully controlled and rehearsed ID-mapping procedure. The current live project still has zero Auth users, so this dependency has not yet accumulated customer identity data.
+
 Supabase documentation:
 - Platform-to-self-hosted database export and restore: https://supabase.com/docs/guides/self-hosting/restore-from-platform
 - CLI backup and restore between Supabase projects: https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore
