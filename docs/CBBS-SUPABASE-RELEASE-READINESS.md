@@ -96,9 +96,9 @@ Before production, review data location, provider DPAs/subprocessors, retention/
 
 ## Updated production release gates — 28 December 2026
 
-The first 54 migrations have now been applied to the managed CBBS project. The remaining order is:
+The first 55 migrations have now been applied to the managed CBBS project. The remaining order is:
 
-1. Resolve the two private-table RLS hardening decisions and the four authenticated-execution grants that are not represented in the Worker allowlist.
+1. Review whether to revoke the three uncalled authenticated-execution grants that are not represented in the Worker allowlist. The two private notification tables now have RLS enabled without browser-role policies.
 2. Complete backup/PITR and restore-readiness verification before any further production data or identity provisioning.
 3. Complete review and merge of PR #25; the branch is still draft and the website source migration is not on main.
 4. Register and verify the CBBS first-party domain, then create its Cloudflare zone and DNS records. The requested catchybrowsbeautystudio.co.za domain was confirmed available, not registered, by the ZARC WHOIS lookup on 28 December 2026.
@@ -109,3 +109,8 @@ The first 54 migrations have now been applied to the managed CBBS project. The r
 9. Complete POPIA section 72 cross-border assessment, GitHub Pages sensitive-transaction review, production monitoring, restore rehearsal and incident-response approval.
 
 No item above is considered complete solely because the repository workflow passed; live deployment verification is required.
+
+
+### Private notification table RLS — 29 December 2026
+
+Migration `20261229094535_cbbs_harden_private_notification_tables` has been applied and committed. Both `app_private.notification_channel_release_gates` and `app_private.notification_channel_backlog_decisions` now have RLS enabled. No direct API-role grants or RLS policies were added, and FORCE ROW LEVEL SECURITY was not enabled, preserving the intended postgres-owned internal function access path. Live checks confirmed the flags and grants.

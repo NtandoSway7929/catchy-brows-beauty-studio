@@ -5,16 +5,16 @@
 **Supabase project:** bvqelwkeoqfzdacaoerp  
 **Region:** eu-west-1  
 **PostgreSQL:** 17.12.0.010  
-**Scope:** Read-only audit following application of the repository migrations. This is a technical configuration review, not a legal compliance certification or penetration test.
+**Scope:** Post-deployment database security audit and subsequent private-table RLS hardening. This is a technical configuration review, not a legal compliance certification or penetration test.
 
 ## 1. Deployment state verified
 
-All **54** SQL migrations in the PR #25 branch were applied successfully to the dedicated managed Supabase project. The migration history contains all 54 entries.
+All **55** SQL migrations in the PR #25 branch were applied successfully to the dedicated managed Supabase project. The migration history contains all 54 entries.
 
 Catalogue checks then confirmed:
 
 - 30 tables in the public schema; all 30 have row-level security (RLS) enabled.
-- The app_private schema exists. Six application tables were found there; four have RLS enabled and two currently do not.
+- The app_private schema exists. Six application tables were found there; all six now have RLS enabled.
 - The ensure_rls event trigger remains present after the initial migration revoked API-role execution of public.rls_auto_enable().
 - The database contains the application functions, seed service catalogue and internal notification release-gate rows.
 - No Supabase Edge Functions are deployed.
@@ -22,9 +22,9 @@ Catalogue checks then confirmed:
 - The first-party domain remains unregistered, and no production Worker secret or binding is configured.
 - The project has no owner or customer Auth users provisioned for CBBS at this point.
 
-## 2. Two private tables missing RLS
+## 2. Private notification tables: RLS enabled
 
-The Supabase table inventory identifies these two tables as RLS-disabled:
+These two internal tables initially lacked RLS. With explicit approval, migration `20261229094535_cbbs_harden_private_notification_tables` was applied successfully. Both now have RLS enabled, are owned by `postgres`, and do not have FORCE ROW LEVEL SECURITY enabled:
 
 - app_private.notification_channel_release_gates
 - app_private.notification_channel_backlog_decisions
@@ -41,7 +41,7 @@ A direct PostgreSQL privilege audit found:
 
 The anon role also has no schema USAGE on app_private. These actual grants do **not** support the inventory advisory's statement that the two tables are currently readable and writable by API roles. The API-role direct-access path was not demonstrated in this audit.
 
-Nevertheless, RLS remains disabled on both tables. RLS is a valuable defence-in-depth control against a future accidental grant. The proposed statements are:
+The post-change privilege check confirms that neither table has direct `anon`, `authenticated` or `service_role` table privileges. No RLS policies were added. The migration deliberately does not use FORCE ROW LEVEL SECURITY: the reviewed `postgres`-owned SECURITY DEFINER routines retain ordinary table-owner bypass, while any future non-owner access will be subject to RLS. The migration statements were:
 
     ALTER TABLE app_private.notification_channel_release_gates
       ENABLE ROW LEVEL SECURITY;
@@ -92,12 +92,12 @@ No grants were changed as part of this audit.
 ## 4. What has and has not been tested
 
 Verified against the managed project:
-- Migration history: 54 entries.
+- Migration history: 55 entries.
 - Public table RLS: 30/30 enabled.
-- Two private-table grant sets and schema usage.
+- Both private notification tables have RLS enabled, no FORCE RLS, and no direct table grants for `anon`, `authenticated` or `service_role`.
 - Event-trigger presence.
 - Public function execution grants, search-path settings and authorization-source markers.
-- The current Supabase issue scan returned no findings at the critical severity threshold. The security scan still reports warnings for authenticated-executable SECURITY DEFINER functions and an inventory advisory for the two private tables.
+- The current Supabase issue scan returned no findings at the critical severity threshold. The security scan still reports warnings for authenticated-executable SECURITY DEFINER functions. The two private-table RLS finding is addressed by the applied migration; advisor output should be refreshed independently if the old inventory advisory remains cached.
 
 Not verified:
 - Live browser-to-Worker authentication.
@@ -110,11 +110,15 @@ The repository CI tests use disposable PostgreSQL 17 and local/mocked Worker ser
 
 ## 5. Recommended next actions
 
-1. Decide the two private-table RLS statements and whether any policies are required. Avoid granting direct table access to browser roles.
-2. Decide whether the four non-allowlisted authenticated function grants should be removed. Keep any required internal helper execution for the verified-email wrapper.
-3. Add approved changes as forward-only migrations and add regression tests for API-role denials and internal function calls.
-4. Complete the domain registration and Cloudflare Worker deployment; the domain lookup established that the hostname is available, not that it is owned or verified.
-5. Deploy the six Supabase Edge Functions with independently provisioned secrets.
-6. Provision the verified owner and TOTP, then complete browser end-to-end and isolation tests.
+1. Decide whether the three uncalled, non-allowlisted authenticated function grants should be revoked. Keep the internal verified-customer helper's function-owner execution path intact.
+2. Add regression tests for private-table API-role denials and internal notification function behaviour.
+3. Complete the domain registration and Cloudflare Worker deployment; the domain lookup established that the hostname is available, not that it is owned or verified.
+4. Deploy the six Supabase Edge Functions with independently provisioned secrets.
+5. Provision the verified owner and TOTP, then complete browser end-to-end and isolation tests.
 
 **Production activation remains blocked.** The migration application is complete, but the authenticated website is not connected to a deployed first-party Worker.
+
+
+## 6. Private-table RLS hardening change
+
+Migration `supabase/migrations/20261229094535_cbbs_harden_private_notification_tables.sql` was applied to the managed Supabase project and committed to PR #25. It enables RLS on both internal notification tables, adds no browser-role policies, and does not force RLS. Live verification confirms both flags are enabled and the `anon`, `authenticated` and `service_role` roles still have no direct table privileges. The six reviewed PostgreSQL-owned SECURITY DEFINER routines referencing these tables remain the approved internal access path.
