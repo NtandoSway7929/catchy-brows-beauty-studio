@@ -51,9 +51,9 @@ jobs:
               exit 1
             fi
           done
-          expected_endpoint="https://$CBBS_CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+          expected_endpoint="https://$CBBS_CLOUDFLARE_ACCOUNT_ID.eu.r2.cloudflarestorage.com"
           if [[ "$CBBS_R2_ENDPOINT" != "$expected_endpoint" ]]; then
-            echo "::error::CBBS_R2_ENDPOINT must exactly match the declared dedicated CBBS Cloudflare account ID."
+            echo "::error::CBBS_R2_ENDPOINT must match the declared CBBS account ID and the EU jurisdiction endpoint."
             exit 1
           fi
           command -v aws >/dev/null
