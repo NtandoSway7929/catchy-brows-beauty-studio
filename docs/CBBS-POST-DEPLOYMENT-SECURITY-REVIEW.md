@@ -140,3 +140,28 @@ Verification after application:
 - The full PostgreSQL 17 database workflow passed, including privilege boundaries, wrapper-based customer linking, owner checkout allocation, calendar-block RPCs and the concurrency suites.
 
 This is database privilege hardening, not production deployment. No CBBS Worker, domain, Edge Function or owner identity has been provisioned.
+
+
+## 8. API schema, function and direct-grant boundary review — 29 December 2026
+
+A second live privilege audit reviewed all public and private application functions and relations after the private-table RLS and unrouted-RPC migrations.
+
+| Control | Verified result |
+|---|---:|
+| Public application relations | 30; all 30 tables have RLS enabled |
+| Private application relations | 6; all 6 tables have RLS enabled |
+| Public functions executable by anon | 0 |
+| `app_private` functions | 23 |
+| `app_private` functions executable by anon | 0 |
+| `app_private` functions executable by authenticated | 1 |
+| `app_private` functions executable by service_role | 0 |
+| `app_private` tables with direct anon/authenticated/service_role privileges | 0 |
+| `app_private` schema USAGE | anon: no; authenticated: yes; service_role: no |
+
+The only authenticated-executable helper in `app_private` is `app_private.is_owner()`. It is used by authenticated-role RLS policies to enforce the owner role and AAL2 requirement; removing its EXECUTE grant would break those policy checks. Its source calls the separate owner-identity check and verifies the JWT assurance level. The schema is not granted to anon or service_role.
+
+The five relations with anon table privileges are the public service catalogue only: `service_categories`, `services`, `service_price_versions`, `service_addons` and `service_addon_price_versions`. The grants are SELECT-only; their RLS policies expose only published categories, active services/add-ons and currently valid prices. No anon INSERT, UPDATE or DELETE privileges were found.
+
+The 46 authenticated-executable public SECURITY DEFINER functions remain the intentionally supported API surface: 43 owner functions with `app_private.is_owner()`, two customer functions scoped to `auth.uid()`, and the caller-specific `cbbs_owner_mfa_status()`. All 46 pin `search_path=pg_catalog`. Four other owner functions were removed from direct browser-role execution by migration `20261229095500_cbbs_restrict_unrouted_owner_rpcs`.
+
+No additional database privilege change was indicated by this audit. The result is a live privilege/configuration review, not a penetration test or deployed browser end-to-end test.
