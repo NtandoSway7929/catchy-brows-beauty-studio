@@ -116,6 +116,11 @@ Additional contractual controls: both the currently published Cloudflare Self-Se
 
 The website source also includes optional Cloudflare Turnstile checks on guest intake. Production activation depends on configuration and is unverified. When enabled, Turnstile processes anti-bot signals (IP, TLS fingerprint, User-Agent, site key and origin), not the form contents. Cloudflare describes itself as processor for website protection and as a separate controller for improving Turnstile detection. The draft Privacy Policy now explains this distinction and links the Turnstile Privacy Addendum. Verify the deployed site key, applicable Free Services terms and processing locations before enabling online intake.
 
+Additional execution-location and backup-runner findings have been added to the POPIA assessment and provider review. Supabase Edge Functions execute near the caller by default; the website source now sets `forceFunctionRegion=eu-west-1` on appointment intake, event enquiry and event quote requests. After deployment, verify the `x-sb-edge-region` response header for all three endpoints before accepting real enquiries. This pins Function runtime execution, not every gateway, telemetry or vendor path.
+
+The prepared GitHub Actions backup job temporarily processes plaintext database exports and, where present, Storage object bytes on a GitHub-hosted `ubuntu-latest` runner before encrypting them for R2. The runner's geographic region is not pinned in workflow configuration and the applicable GitHub agreement/DPA and POPIA transfer ground remain unverified. The workflow now requires both `CBBS_BACKUP_ENABLED=true` and `CBBS_BACKUP_GITHUB_RUNNER_APPROVED=true`. Keep both unset or false; the second variable is an execution safeguard, not legal approval. No backup was run and no live customer data was processed by the runner.
+
+
 
 The unsigned [CBBS–Swayphics Operator and Personal Information Processing Agreement draft](CBBS-SWAYPHICS-OPERATOR-AGREEMENT-DRAFT.md) is now available for legal and party review. It is not executed and does not authorise production processing. Exact legal identities, authority to sign, fees/liability terms, provider agreements, retention schedule and section 72 assessments remain open.
 
@@ -132,11 +137,11 @@ Before production, review data location, provider DPAs/subprocessors, retention/
 
 All 56 repository migrations have now been applied to the managed CBBS project. The two private notification tables have RLS enabled, and the four owner functions without Worker routes have had direct browser-role EXECUTE privileges revoked. The remaining order is:
 
-1. Complete backup/PITR and restore-readiness verification before any further production data or identity provisioning.
+1. Complete the approved encrypted backup and isolated managed-project restore rehearsal before any further production data or identity provisioning. PITR is not available on the current Free plan; the GitHub-hosted runner path must remain disabled until its separate contractual and POPIA transfer gate is approved.
 2. Complete review and merge of PR #25; the branch is still draft and the website source migration is not on main.
 3. Register and verify the CBBS first-party domain, then create its Cloudflare zone and DNS records. The requested catchybrowsbeautystudio.co.za domain was confirmed available, not registered, by the ZARC WHOIS lookup on 29 December 2026.
 4. Deploy cbbs-session-broker, configure its origin, Supabase URL, publishable/anon API key and 32-byte encryption secret using secure secret provisioning, then attach the same-host /api/* route.
-5. Deploy the six Edge Functions and configure only their individual required secrets. Keep scheduled jobs and external notifications disabled until their separate gates pass.
+5. Deploy the six Edge Functions and configure only their individual required secrets. Verify `x-sb-edge-region: eu-west-1` for the three public intake/quote endpoints pinned by source. Keep scheduled jobs and external notifications disabled until their separate gates pass.
 6. Provision the verified owner identity and TOTP factor only after the owner has been verified out-of-band.
 7. Run end-to-end tests through the actual first-party HTTPS hostname for cookie issuance/expiry, sign-in, token refresh, TOTP, sign-out, CSRF/origin rejection, owner AAL2 and customer isolation.
 8. Complete POPIA section 72 cross-border assessment, GitHub Pages sensitive-transaction review, production monitoring, restore rehearsal and incident-response approval.
