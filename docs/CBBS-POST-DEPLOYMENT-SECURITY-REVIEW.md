@@ -165,3 +165,28 @@ The five relations with anon table privileges are the public service catalogue o
 The 46 authenticated-executable public SECURITY DEFINER functions remain the intentionally supported API surface: 43 owner functions with `app_private.is_owner()`, two customer functions scoped to `auth.uid()`, and the caller-specific `cbbs_owner_mfa_status()`. All 46 pin `search_path=pg_catalog`. Four other owner functions were removed from direct browser-role execution by migration `20261229095500_cbbs_restrict_unrouted_owner_rpcs`.
 
 No additional database privilege change was indicated by this audit. The result is a live privilege/configuration review, not a penetration test or deployed browser end-to-end test.
+
+
+## 9. Database performance and health review — 29 December 2026
+
+The managed Supabase performance and health checks were reviewed after the security hardening.
+
+| Finding | Count / result | Assessment |
+|---|---:|---|
+| Health checks | No findings | No health issue was returned by the completed check |
+| Multiple permissive RLS policies | 5 | Limited to the five public service-catalogue tables |
+| Unindexed foreign keys | 28 | Informational; candidate for workload-led review |
+| Unused indexes | 36 | Informational; not a basis for removal without production workload evidence |
+
+The five multiple-policy warnings arise because the authenticated role receives both owner-management access and public catalogue-read access on the service catalogue. The anonymous role has only the catalogue-read policy. Removing one policy without replacing its semantics could either block signed-in customers from reading the catalogue or weaken owner-only writes/deletes. The policies were therefore left unchanged.
+
+Database statistics at review time showed:
+
+- Database size: approximately 14 MB.
+- Estimated live rows across the 36 application tables: approximately 30.
+- Statistics reset timestamp: 17 December 2026.
+- 90 of 97 tracked application indexes had zero recorded scans since the statistics reset.
+
+This is not a representative production workload. The application has no provisioned owner/customer Auth accounts and no real customer booking history. An index showing zero scans in this state is not evidence that it is safe to drop. Likewise, adding all 28 suggested foreign-key indexes without reviewing actual query paths would add write and storage overhead without a demonstrated benefit.
+
+**Decision:** no performance DDL was applied. Preserve the existing indexes and policy semantics until production query volume, query plans and table growth provide evidence for selective tuning. Reassess the foreign-key candidates and catalogue policy plan after end-to-end smoke tests and initial real usage.
