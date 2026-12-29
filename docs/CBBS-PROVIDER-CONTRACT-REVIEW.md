@@ -131,6 +131,20 @@ This list covers Cloudflare services generally. It does not establish that every
 - **Regional Services:** Cloudflare's Data Localization Suite documentation says Regional Services can regionalise TLS termination and Worker execution for a configured hostname. The documentation states that Regional Services is an Enterprise add-on and applies to configured Regional Hostnames/custom domains; it does not automatically apply to every Worker Route. The CBBS Worker is not deployed and its current source/ADR path-based Route is not evidence that Regional Services is available or configured. Do not promise EU-only Worker ingress on the current architecture.
 - **Private bucket:** a private bucket and client-side archive/file encryption are valuable security controls, but they do not by themselves settle the legal basis for cross-border processing.
 
+### 4.3.1 Self-Serve Agreement and Free Services payment restriction
+
+**Documents reviewed:**
+- [Current Cloudflare Self-Serve Subscription Agreement](https://www.cloudflare.com/terms/)
+- [Updated Self-Serve Subscription Agreement effective 15 January 2027](https://www.cloudflare.com/terms-update/)
+
+The current Self-Serve Subscription Agreement says it becomes effective when the customer accepts it, uses/accesses the Services or otherwise indicates acceptance. A person accepting for an entity represents that they are authorised to bind that entity. The current version states that an updated agreement takes effect on **15 January 2027**; the updated text was reviewed separately and retains the same relevant card-data restriction.
+
+Both the current and published future versions prohibit processing or collecting personal or business credit-card information on any Internet Property receiving Cloudflare **Free Services**, unless Cloudflare expressly permits it in writing. The current version places this in section 2.2.1(h); the future version retains the corresponding restriction. The future version also continues to incorporate applicable product/plan and service-specific terms.
+
+**CBBS consequence:** do not add card-number or card-security-code fields to any CBBS website/property receiving Cloudflare Free Services. Retain a payment-provider-hosted checkout flow that redirects the customer to the provider's own hosted checkout page. Before selecting a provider, verify that the checkout is genuinely hosted on the provider's domain and does not place card-entry fields or card data on the CBBS Internet Property (for example, an embedded/iframe form may need separate contractual review). No payment provider or card collection is currently active.
+
+This is a Cloudflare contractual restriction for the relevant Free Services property, not a general ban on all external payment providers. The exact CBBS Free Services and Internet Properties covered must be confirmed against the account's accepted terms. Do not assume a connected Cloudflare account or an EU R2 bucket proves which Self-Serve Agreement version the CBBS customer accepted.
+
 ### 4.4 Account evidence required
 
 Before production approval, retain:
@@ -178,6 +192,22 @@ GitHub's Subprocessor page says its list applies to Enterprise customers and to 
 
 The General Privacy Statement separately describes GitHub's controller-side processing of account and service information. It says this can include account details, user content/files, device/IP/service-use information and website usage information. It describes product development and improvement, including AI and machine-learning technology, among its purposes for Personal Data it processes as controller. This statement does **not** establish that CBBS customer data in the Supabase database is sent to GitHub or used to train models. It does mean CBBS must keep customer information and secrets out of GitHub repositories/issues and clarify which data is GitHub customer content versus GitHub controller-side account/usage data.
 
+### 5.2.1 GitHub Terms of Service: public repository content and AI-training licence
+
+**Document reviewed:** [GitHub Terms of Service, effective 27 April 2026](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service), particularly sections A, D.3–D.5 and J.1–J.3.
+
+The Terms distinguish an individual **Personal Account** from an **Organization** (a shared workspace potentially associated with an entity and multiple users). The CBBS repository is currently owned by the individual GitHub User account `NtandoSway7929`, not a CBBS organisation or verified entity account.
+
+The Terms state that:
+- the account user owns the content it creates, but grants GitHub and its affiliates the licences in D.4–D.8;
+- section D.4 gives GitHub and its affiliates a worldwide licence to store, host, archive, parse, display and copy repository content as necessary to provide, develop and improve the service, expressly including training AI Features and training/developing/improving affiliate AI and machine-learning models/technologies;
+- section D.5 allows other GitHub users to view and fork content placed in public repositories; and
+- section J.3 permits an individual account user to opt out of certain AI Feature Input/Output use going forward, but expressly says that this opt-out does not limit the separate rights granted under D.4–D.8 and does not apply to content stored in public repositories that is not itself AI Feature Input/Output.
+
+**CBBS consequence:** the source code and other files committed to this public repository are publicly viewable/forkable and fall within the published GitHub content licence. The personal-account AI Feature opt-out is not a control that removes the D.4 licence for repository content. This is a licence concerning content committed to GitHub; it is **not evidence that GitHub receives CBBS's Supabase customer database** or that such database content has been used to train a model.
+
+Keep all customer Personal Information, enquiry exports, production database dumps, access tokens, passwords, API keys, backup recovery keys, private certificates and support screenshots containing customer information out of the repository, issues, pull requests and CI logs. Do not rely on making a repository private or opting out of AI Feature input/output use as permission to commit customer data or secrets. A move to an organisation or a negotiated Customer Agreement would require a separate account-contract decision and would not retrospectively make public repository content private or withdraw rights already granted.
+
 ### 5.3 GitHub Pages sensitive-transaction boundary
 
 GitHub states that GitHub Pages sites should not be used for sensitive transactions such as sending passwords or credit-card numbers. HTTPS is supported, but HTTPS alone does not override that warning.
@@ -219,9 +249,10 @@ Do not use a blanket privacy-notice consent checkbox as a substitute for this as
 | P0 | Verify Supabase Main Agreement/DPA acceptance, date and account customer | Supabase account/billing agreement copy and acceptance record | Blocks live customer data in Supabase |
 | P0 | Obtain service-specific Supabase subprocessor confirmation for the actual DB/Auth/Storage/support products | Dated Supabase response or applicable service subprocessor schedule; subscribe to 30-day notices and route five-day objection window | Blocks section 72 approval |
 | P0 | Verify Cloudflare Main Agreement/DPA acceptance, customer legal entity and plan | CBBS Cloudflare billing/terms record and DPA effective date | Blocks live customer data or backup upload to Cloudflare |
+| P0 | Confirm which CBBS Internet Properties receive Cloudflare Free Services and keep card data off those properties | Accepted Self-Serve Agreement/version and property/service map; payment flow must use an externally hosted checkout page unless Cloudflare gives written permission | Blocks any card-entry flow on a Free Services property |
 | P0 | Confirm Cloudflare subprocessor scope and notice routing | Dated product/service-specific list; subscribe to update notices and calendar ten-day objection period | Blocks section 72 approval |
 | P0 | Resolve whether Workers Regional Services is available and needed | Cloudflare entitlement record and final Worker hostname/routing diagram | No EU-only Worker ingress claim before evidence |
-| P0 | Decide the GitHub contractual role and move to an entity account if required by CBBS's legal/contract structure | GitHub account owner/legal entity, plan and executed/accepted DPA evidence if applicable | Blocks treating GitHub as an approved processor |
+| P0 | Decide the GitHub contractual role and public-repository posture, and assess whether an entity account/Customer Agreement is needed | Account owner/legal entity and executed/accepted agreement evidence if applicable; confirm that no customer data or secrets are committed | Blocks treating GitHub as an approved processor; public content remains visible/forkable |
 | P0 | Complete a South African section 72 legal determination for each actual foreign transfer | Written legal/Information Officer assessment citing the particular statutory ground and onward-transfer analysis | Blocks production launch with live Personal Information |
 | P0 | Keep GitHub Pages password/card processing disabled until a secure backend topology is deployed and tested | Architecture approval plus browser-level request tests | Blocks account authentication/payment activation |
 | P1 | Subscribe to vendor contract/subprocessor change notices and assign monitored contacts | Supabase, Cloudflare and GitHub notification settings/records | Operational contract monitoring |
@@ -235,7 +266,7 @@ Do not use a blanket privacy-notice consent checkbox as a substitute for this as
 | Supabase DPA | https://supabase.com/legal/customer-resources/data-processing-addendum | DPA effective as of underlying Customer Agreement effective date; page's current version to be retained at account acceptance |
 | Supabase data-location FAQ | https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq | Version 1 — 6 October 2026 |
 | Supabase subprocessor list | https://supabase.com/legal/customer-resources/subprocessor-list | Current downloadable list reviewed: 12 October 2026 |
-| Cloudflare DPA | https://www.cloudflare.com/cloudflare-customer-dpa/ | Version 6.4 — effective 3 April 2026 |
+| Cloudflare Self-Serve Agreement (current) | https://www.cloudflare.com/terms/ | Current version is effective on acceptance/use/access; page states updated terms take effect 15 January 2027; section 2.2.1(h) prohibits collecting/processing personal or business card information on an Internet Property receiving Free Services |\n| Cloudflare Self-Serve Agreement (updated) | https://www.cloudflare.com/terms-update/ | Published updated version effective 15 January 2027; retains the Free Services card-data restriction |\n| Cloudflare DPA | https://www.cloudflare.com/cloudflare-customer-dpa/ | Version 6.4 — effective 3 April 2026 |
 | Cloudflare service subprocessors | https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/ | Last updated 1 October 2025 |
 | Cloudflare R2 location | https://developers.cloudflare.com/r2/reference/data-location/ | Last updated 8 December 2026 |
 | Cloudflare Durable Objects location | https://developers.cloudflare.com/durable-objects/reference/data-location/ | Last updated 26 June 2026 |
