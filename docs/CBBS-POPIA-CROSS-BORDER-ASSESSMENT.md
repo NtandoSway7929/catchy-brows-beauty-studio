@@ -127,6 +127,9 @@ Outstanding safeguards include deployed end-to-end tests, monitoring, final sess
 
 ## 7. Required actions before production
 
+The draft [CBBS–Swayphics Operator and Personal Information Processing Agreement](CBBS-SWAYPHICS-OPERATOR-AGREEMENT-DRAFT.md) has been added as a starting point for section 20/21 obligations. It remains unsigned and is not a section 72 approval. The Parties must confirm legal identity, actual roles, provider contracts and the final cross-border transfer grounds before production data processing.
+
+
 A companion [data retention and deletion decision register](CBBS-DATA-RETENTION-REGISTER.md) inventories the application records and current expiry behaviour. It leaves periods unassigned until CBBS approves the purposes, statutory/accounting exceptions and deletion approach. This is a separate open release gate; it does not implement deletion or authorise longer retention.
 
 
