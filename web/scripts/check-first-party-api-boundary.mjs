@@ -79,6 +79,19 @@ function getFunctionConfig(config, functionName) {
   return nextSection < 0 ? remainder : remainder.slice(0, nextSection);
 }
 
+function extractSetEntries(source, setName) {
+  const declaration = `const ${setName} = new Set([`;
+  const start = source.indexOf(declaration);
+  if (start < 0) return null;
+
+  const contentStart = start + declaration.length;
+  const end = source.indexOf("]);", contentStart);
+  if (end < 0) return null;
+
+  return [...source.slice(contentStart, end).matchAll(/"([^"]+)"/g)]
+    .map((match) => match[1]);
+}
+
 const errors = [];
 const sourceFiles = await collectSourceFiles(sourceRoot);
 const sourceFileSet = new Set(
@@ -127,6 +140,44 @@ for (const absolutePath of sourceFiles) {
   }
 }
 
+const browserApiPath = resolve(sourceRoot, "lib/cbbs-api.ts");
+const workerApiPath = resolve(
+  repositoryRoot,
+  "workers/cbbs-session-broker/src/index.ts"
+);
+const [browserApiSource, workerApiSource] = await Promise.all([
+  readFile(browserApiPath, "utf8"),
+  readFile(workerApiPath, "utf8")
+]);
+
+for (const setName of ["OWNER_RPC_ALLOWLIST", "CUSTOMER_RPC_ALLOWLIST"]) {
+  const browserEntries = extractSetEntries(browserApiSource, setName);
+  const workerEntries = extractSetEntries(workerApiSource, setName);
+
+  if (!browserEntries || !workerEntries) {
+    errors.push(`API contract: unable to read ${setName} from browser helper or Worker.`);
+    continue;
+  }
+
+  const browserSet = new Set(browserEntries);
+  const workerSet = new Set(workerEntries);
+  if (browserSet.size !== browserEntries.length) {
+    errors.push(`web/src/lib/cbbs-api.ts: duplicate entries in ${setName}.`);
+  }
+  if (workerSet.size !== workerEntries.length) {
+    errors.push(`workers/cbbs-session-broker/src/index.ts: duplicate entries in ${setName}.`);
+  }
+
+  const onlyBrowser = [...browserSet].filter((name) => !workerSet.has(name));
+  const onlyWorker = [...workerSet].filter((name) => !browserSet.has(name));
+  for (const name of onlyBrowser) {
+    errors.push(`${setName}: browser helper exposes ${name}, but the Worker does not allow it.`);
+  }
+  for (const name of onlyWorker) {
+    errors.push(`${setName}: Worker allows ${name}, but the browser helper does not expose it.`);
+  }
+}
+
 const supabaseConfig = await readFile(supabaseConfigPath, "utf8");
 for (const functionName of [...publicApiFiles.values()].flatMap((set) => [...set])) {
   const section = getFunctionConfig(supabaseConfig, functionName);
@@ -145,6 +196,7 @@ if (errors.length > 0) {
   console.log(
     `First-party browser API boundary passed across ${sourceFiles.length} source files. ` +
     `Authenticated application code is restricted to the same-origin API broker; ` +
-    `three guest-facing public Edge Functions remain in two explicit, reviewed files.`
+    `browser and Worker owner/customer RPC allowlists match; three guest-facing public Edge Functions ` +
+    `remain in two explicit, reviewed files.`
   );
 }
