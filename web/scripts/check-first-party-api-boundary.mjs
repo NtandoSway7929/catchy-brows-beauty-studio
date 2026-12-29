@@ -75,7 +75,7 @@ function getFunctionConfig(config, functionName) {
 
   const contentStart = start + header.length;
   const remainder = config.slice(contentStart);
-  const nextSection = remainder.search(/^\\s*\\[/m);
+  const nextSection = remainder.indexOf("\n[");
   return nextSection < 0 ? remainder : remainder.slice(0, nextSection);
 }
 
