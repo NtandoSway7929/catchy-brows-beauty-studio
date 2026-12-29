@@ -89,6 +89,16 @@ The raw event-quote bearer token is generated client-side and only its hash is s
 
 
 
+## Live security-advisor and public repository review — 29 December 2026
+
+The latest live Supabase security check and the read-only privilege review are documented in [CBBS-LIVE-SUPABASE-SECURITY-REVIEW.md](CBBS-LIVE-SUPABASE-SECURITY-REVIEW.md).
+
+The advisor reports 46 authenticated-executable `SECURITY DEFINER` functions and ten RLS-enabled tables without policies. The 46 functions were inspected: all deny `anon`, use `search_path = pg_catalog`, and are constrained as 43 owner RPCs with owner identity plus AAL2 checks, two customer identity-scoped functions, and one owner MFA-status endpoint. The ten tables have no direct table privileges for `anon` or `authenticated`; the no-policy configuration is a deliberate deny-by-default boundary. These generic lint warnings remain visible and must be re-reviewed when access grants or helper logic change.
+
+The PR #25 patch scan covered all 235 changed-file patches. It found no confirmed live credential in the checked additions. The only key-shaped value was the synthetic Brevo test fixture `xkeysib-test-key-that-is-not-real`. Test recipient addresses and phone-like values were confined to test fixtures. One unnecessary connected-profile email was removed from the public provider review. This is not a complete scan of all repository history; a dedicated history scan remains recommended before production approval.
+
+No live database access configuration, table grants, RLS policies, functions or provider resources were changed during this review. The review does not close the outstanding legal, cross-border, provider acceptance, owner provisioning, Worker deployment, backup/restore or notification activation gates.
+
 ## Cross-border and privacy controls
 
 The dated [provider contractual and transfer review](CBBS-PROVIDER-CONTRACT-REVIEW.md) records the current public Supabase, Cloudflare and GitHub terms and separates them from account-specific evidence. The public terms review is complete; no account-level Customer/Main Agreement or DPA acceptance record has been verified for the exact CBBS contracting entity. This remains a P0 gate.
