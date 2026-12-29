@@ -127,6 +127,9 @@ Outstanding safeguards include deployed end-to-end tests, monitoring, final sess
 
 ## 7. Required actions before production
 
+A dated [provider contractual and transfer review](CBBS-PROVIDER-CONTRACT-REVIEW.md) now distinguishes public DPA terms from account-specific acceptance. It records the Supabase DPA's conditional 48-hour confirmed-incident notice and 30-day deletion (with specified log retention up to 365 days), Cloudflare DPA v6.4's acceptance condition and ten-day subprocessor objection window, and the GitHub DPA's legal-entity/customer-agreement scope. The current repository is public and user-owned. None of these public documents proves that the relevant DPA is accepted by the correct CBBS legal entity, and none closes POPIA section 72.
+
+
 The draft [CBBS–Swayphics Operator and Personal Information Processing Agreement](CBBS-SWAYPHICS-OPERATOR-AGREEMENT-DRAFT.md) has been added as a starting point for section 20/21 obligations. It remains unsigned and is not a section 72 approval. The Parties must confirm legal identity, actual roles, provider contracts and the final cross-border transfer grounds before production data processing.
 
 
