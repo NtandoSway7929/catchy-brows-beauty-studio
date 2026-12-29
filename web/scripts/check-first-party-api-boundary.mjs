@@ -1,0 +1,147 @@
+import { readdir, readFile } from "node:fs/promises";
+import { dirname, relative, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const scriptDirectory = dirname(fileURLToPath(import.meta.url));
+const repositoryRoot = resolve(scriptDirectory, "../..");
+const sourceRoot = resolve(repositoryRoot, "web/src");
+const supabaseConfigPath = resolve(repositoryRoot, "supabase/config.toml");
+
+const publicApiFiles = new Map([
+  [
+    "app/experience-ui.tsx",
+    new Set([
+      "cbbs-public-appointment-intake",
+      "cbbs-public-event-enquiry"
+    ])
+  ],
+  [
+    "app/event-quote/event-quote-client.tsx",
+    new Set(["cbbs-public-event-quote"])
+  ]
+]);
+
+const forbiddenPatterns = [
+  ["Supabase JavaScript client import", /@supabase\/(?:supabase-js|ssr)/i],
+  ["direct Supabase client construction", /\bcreate(?:Browser|Server)?Client\s*\(/i],
+  ["direct Supabase Auth API", /\b(?:supabase|supabaseClient|supabaseAdmin)\s*\.\s*auth\s*\./i],
+  ["direct Supabase table or RPC client call", /\b(?:supabase|supabaseClient|supabaseAdmin)\s*\.\s*(?:from|rpc)\s*\(/i],
+  ["direct Supabase REST/Auth endpoint", /\/(?:rest|auth)\/v1\//i],
+  ["hard-coded Supabase project host", /https?:\/\/[a-z0-9-]+\.supabase\.co/i],
+  ["public Supabase URL or anon key outside the public API boundary", /\bNEXT_PUBLIC_SUPABASE_(?:URL|ANON_KEY)\b/i],
+  ["direct Supabase Edge Function outside the public API boundary", /\/functions\/v1\/cbbs-/i],
+  ["browser-held bearer token header", /(?:authorization|Authorization)\s*:\s*[\x22'\x60][^\n]{0,80}Bearer\s/i],
+  ["browser-persisted Supabase token", /(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\([^\n]*(?:access_token|refresh_token|supabase\.auth\.token)/i]
+];
+
+const publicFileForbiddenPatterns = [
+  ["Supabase JavaScript client import", /@supabase\/(?:supabase-js|ssr)/i],
+  ["direct Supabase client construction", /\bcreate(?:Browser|Server)?Client\s*\(/i],
+  ["direct Supabase Auth API", /\b(?:supabase|supabaseClient|supabaseAdmin)\s*\.\s*auth\s*\./i],
+  ["direct Supabase table or RPC client call", /\b(?:supabase|supabaseClient|supabaseAdmin)\s*\.\s*(?:from|rpc)\s*\(/i],
+  ["direct Supabase REST/Auth endpoint", /\/(?:rest|auth)\/v1\//i],
+  ["hard-coded Supabase project host", /https?:\/\/[a-z0-9-]+\.supabase\.co/i],
+  ["service-role key reference in browser code", /\bservice_role\b/i],
+  ["browser-held bearer token header", /(?:authorization|Authorization)\s*:\s*[\x22'\x60][^\n]{0,80}Bearer\s/i],
+  ["browser-persisted Supabase token", /(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\([^\n]*(?:access_token|refresh_token|supabase\.auth\.token)/i]
+];
+
+async function collectSourceFiles(directory) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  const files = [];
+
+  for (const entry of entries) {
+    const absolutePath = resolve(directory, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...await collectSourceFiles(absolutePath));
+    } else if (/\.(?:ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) {
+      files.push(absolutePath);
+    }
+  }
+
+  return files;
+}
+
+function extractPublicFunctionNames(source) {
+  return new Set(
+    [...source.matchAll(/\bcbbs-public-[a-z0-9-]+\b/g)].map((match) => match[0])
+  );
+}
+
+function getFunctionConfig(config, functionName) {
+  const escapedName = functionName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const section = config.match(
+    new RegExp(`^\\[functions\\.${escapedName}\\]\\s*$([\\s\\S]*?)(?=^\\[|\\s*$)`, "m")
+  );
+  return section?.[1] ?? null;
+}
+
+const errors = [];
+const sourceFiles = await collectSourceFiles(sourceRoot);
+const sourceFileSet = new Set(
+  sourceFiles.map((file) => relative(sourceRoot, file).split("\\").join("/"))
+);
+
+for (const expectedPath of publicApiFiles.keys()) {
+  if (!sourceFileSet.has(expectedPath)) {
+    errors.push(`Expected public API boundary file is missing: web/src/${expectedPath}`);
+  }
+}
+
+for (const absolutePath of sourceFiles) {
+  const relativePath = relative(sourceRoot, absolutePath).split("\\").join("/");
+  const source = await readFile(absolutePath, "utf8");
+  const isPublicBoundary = publicApiFiles.has(relativePath);
+  const patterns = isPublicBoundary ? publicFileForbiddenPatterns : forbiddenPatterns;
+
+  for (const [description, pattern] of patterns) {
+    pattern.lastIndex = 0;
+    const match = pattern.exec(source);
+    if (match) {
+      const line = source.slice(0, match.index).split("\n").length;
+      errors.push(`web/src/${relativePath}:${line}: ${description}`);
+    }
+  }
+
+  if (!isPublicBoundary) continue;
+
+  const expectedFunctions = publicApiFiles.get(relativePath);
+  const actualFunctions = extractPublicFunctionNames(source);
+  const missing = [...expectedFunctions].filter((name) => !actualFunctions.has(name));
+  const unexpected = [...actualFunctions].filter((name) => !expectedFunctions.has(name));
+
+  for (const name of missing) {
+    errors.push(`web/src/${relativePath}: expected public function is missing: ${name}`);
+  }
+  for (const name of unexpected) {
+    errors.push(`web/src/${relativePath}: unreviewed public function reference: ${name}`);
+  }
+
+  if (!source.includes("NEXT_PUBLIC_SUPABASE_URL") ||
+      !source.includes("NEXT_PUBLIC_SUPABASE_ANON_KEY") ||
+      !/turnstileToken|turnstile_token/i.test(source)) {
+    errors.push(`web/src/${relativePath}: expected public URL/key and Turnstile request flow was not found`);
+  }
+}
+
+const supabaseConfig = await readFile(supabaseConfigPath, "utf8");
+for (const functionName of [...publicApiFiles.values()].flatMap((set) => [...set])) {
+  const section = getFunctionConfig(supabaseConfig, functionName);
+  if (!section) {
+    errors.push(`supabase/config.toml: missing function configuration for ${functionName}`);
+  } else if (!/^\s*verify_jwt\s*=\s*false\s*$/m.test(section)) {
+    errors.push(`supabase/config.toml: ${functionName} must remain explicitly public with verify_jwt = false`);
+  }
+}
+
+if (errors.length > 0) {
+  console.error("First-party browser API boundary check failed:");
+  for (const error of errors) console.error(`- ${error}`);
+  process.exitCode = 1;
+} else {
+  console.log(
+    `First-party browser API boundary passed across ${sourceFiles.length} source files. ` +
+    `Authenticated application code is restricted to the same-origin API broker; ` +
+    `three guest-facing public Edge Functions remain in two explicit, reviewed files.`
+  );
+}
