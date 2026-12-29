@@ -120,6 +120,40 @@ jobs:
           echo "Pinned rclone crypt encrypt/decrypt and plaintext integrity checks passed."
           rm -rf "$RUNNER_TEMP/rclone-test-bin" "$RUNNER_TEMP/rclone-test-source" "$RUNNER_TEMP/rclone-test-backend" "$RUNNER_TEMP/rclone-test-restored" "$RUNNER_TEMP/rclone"
           rm -f "$archive"
+      - name: Self-test database archive age encryption and recovery
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          sudo apt-get update
+          sudo apt-get install --yes age
+          age --version
+
+          test_dir="$RUNNER_TEMP/cbbs-age-self-test"
+          mkdir -p "$test_dir/source" "$test_dir/restored"
+          trap 'rm -rf "$test_dir"' EXIT
+
+          printf 'CBBS_DATABASE_ARCHIVE_ENCRYPTION_SELF_TEST\\n' > "$test_dir/source/manifest.txt"
+          printf 'CREATE TABLE backup_fixture (id integer primary key);\\n' > "$test_dir/source/schema.sql"
+          tar -czf "$test_dir/source.tar.gz" -C "$test_dir/source" .
+
+          age-keygen -o "$test_dir/identity.txt"
+          recipient="$(age-keygen -y "$test_dir/identity.txt")"
+          [[ "$recipient" == age1* ]]
+          age --encrypt --recipient "$recipient" --output "$test_dir/source.tar.gz.age" "$test_dir/source.tar.gz"
+          test -s "$test_dir/source.tar.gz.age"
+
+          if grep -a -q 'CBBS_DATABASE_ARCHIVE_ENCRYPTION_SELF_TEST' "$test_dir/source.tar.gz.age"; then
+            echo "::error::The database archive encryption test found plaintext in the encrypted output."
+            exit 1
+          fi
+
+          age --decrypt --identity "$test_dir/identity.txt" --output "$test_dir/restored.tar.gz" "$test_dir/source.tar.gz.age"
+          cmp "$test_dir/source.tar.gz" "$test_dir/restored.tar.gz"
+          tar -xzf "$test_dir/restored.tar.gz" -C "$test_dir/restored"
+          cmp "$test_dir/source/manifest.txt" "$test_dir/restored/manifest.txt"
+          cmp "$test_dir/source/schema.sql" "$test_dir/restored/schema.sql"
+          echo "Database archive age encryption, decryption and payload integrity checks passed."
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
