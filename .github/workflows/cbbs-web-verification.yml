@@ -32,6 +32,8 @@ jobs:
         run: npm ci
       - name: Enforce first-party browser API boundary
         run: node scripts/check-first-party-api-boundary.mjs
+      - name: Verify public intake privacy disclosure
+        run: node scripts/check-public-intake-privacy.mjs
       - name: Check formatting and code quality
         run: npm run lint
       - name: Build GitHub Pages static export
