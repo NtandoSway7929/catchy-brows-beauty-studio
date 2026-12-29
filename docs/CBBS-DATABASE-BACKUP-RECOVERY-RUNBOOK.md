@@ -89,7 +89,7 @@ storage/<backup-id>/<bucket-name>/
 
 The workflow uses `rclone copy --metadata` through an rclone crypt remote. This encrypts file contents and bucket/object names client-side before any bytes are sent to R2. The crypt password and salt are separate from the database archive's age key and from the R2 access key. Object metadata needed by the application, such as content type and Cache-Control, is copied using `--metadata`. The workflow compares the source bucket inventory to the database bucket list, checks object counts and total bytes through the decrypting crypt remote, and runs `rclone check --download` to compare actual file contents. This is more bandwidth-intensive, but stronger than relying on matching object sizes or provider-specific ETags.
 
-The crypt password pair is stored as GitHub Actions secrets only so the scheduled workflow can encrypt new objects. Keep an offline recovery copy in a separate secure password manager or encrypted offline store. If either password is lost, the corresponding Storage backups cannot be decrypted. Do not store the passwords in the same R2 bucket as the encrypted files.
+The crypt password pair is stored as GitHub Actions secrets only so the scheduled workflow can encrypt new objects. Keep an offline recovery copy in a separate secure password manager or encrypted offline store. If either password is lost, the corresponding Storage backups cannot be decrypted. Do not store the passwords in the same R2 bucket as the encrypted files. The current encrypted object format is labelled `rclone-crypt-v1` in the encrypted manifest. Do not replace the V1 secret values while any V1 snapshots must remain restorable. A future rotation must introduce a new versioned secret pair and update the workflow/manifest version while keeping the previous pair offline until all backups encrypted with it have expired.
 
 To protect against concurrent file uploads/replacements/deletions during a backup, the workflow fingerprints the complete `storage.objects` metadata and `storage.buckets` configuration before copying. After the database schema/data export, it calculates the same fingerprints again. If either changes during capture, the job aborts and does not publish the database archive. The fingerprint excludes `last_accessed_at`, because normal reads during copying can update that field without changing the file content. This is a conservative consistency guard; it does not lock customer uploads or replace a controlled maintenance window if the application later permits high-volume Storage writes.
 
@@ -99,8 +99,8 @@ During a managed-project restore, restore the database first (so the Storage obj
 
 ```sh
 # Configure the rclone "crypt" remote over the R2 prefix for this backup.
-# Supply the same password pair stored in the CBBS_STORAGE_BACKUP_CRYPT_PASSWORD
-# and CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2 secrets, and obscure them with rclone.
+# Supply the same password pair stored in the CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1
+# and CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V12_V1 secrets, and obscure them with rclone.
 
 rclone copy "crypt:<BUCKET_NAME>" "platform:<BUCKET_NAME>" \
   --metadata --ignore-times
@@ -151,8 +151,8 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Secret | `CBBS_R2_SECRET_ACCESS_KEY` | Matching R2 secret access key |
 | Secret | `CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID` | Supabase Storage S3 access key ID, required only when Storage objects exist |
 | Secret | `CBBS_SUPABASE_STORAGE_SECRET_ACCESS_KEY` | Matching Supabase Storage S3 secret key, required only when Storage objects exist |
-| Secret | `CBBS_STORAGE_BACKUP_CRYPT_PASSWORD` | Strong rclone crypt password; required only when Storage objects exist |
-| Secret | `CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2` | Separate strong rclone crypt salt/password; required only when Storage objects exist |
+| Secret | `CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1` | Strong rclone crypt password; required only when Storage objects exist |
+| Secret | `CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V12_V1` | Separate strong rclone crypt salt/password; required only when Storage objects exist |
 
 Generate both crypt secrets with a password manager using independently random values of at least 32 characters. Save each value in the matching GitHub secret and keep an offline recovery copy separately. These are not the database age decryption key and are not the R2 access keys.
 
