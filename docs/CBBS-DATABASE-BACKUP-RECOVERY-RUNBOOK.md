@@ -144,7 +144,7 @@ Supabase documentation:
 
 ## 4. Gated GitHub Actions workflow
 
-The preparatory workflow is committed at `.github/workflows/cbbs-application-database-backup.yml` on the Phase 2 pull-request branch. It is not operational and does not execute until the secrets/variables exist and `CBBS_BACKUP_ENABLED=true` is deliberately set on the default branch.
+The preparatory workflow is committed at `.github/workflows/cbbs-application-database-backup.yml` on the Phase 2 pull-request branch. It is not operational and does not execute until the secrets/variables exist, `CBBS_BACKUP_ENABLED=true` is deliberately set, and the separate `CBBS_BACKUP_GITHUB_RUNNER_APPROVED=true` gate is explicitly set on the default branch after contractual and POPIA review.
 
 The workflow:
 - Runs only on `refs/heads/main`, never on pull-request branches.
@@ -159,6 +159,15 @@ The workflow:
 - Removes temporary plaintext files and archives from the runner.
 
 The database archive may include Auth password hashes, MFA factor secrets and active refresh tokens. The encryption private key must stay offline and outside GitHub and Cloudflare. The public `age1...` recipient is safe to store in a repository variable; the private key is required to decrypt the archive.
+
+### Additional processing boundary: GitHub-hosted runner
+
+This workflow uses `runs-on: ubuntu-latest`, so GitHub provisions and operates the VM that runs the backup job. The database dump commands write SQL files to the runner's temporary filesystem; the workflow then creates the tar archive and encrypts it with age on that same VM. When Storage objects exist, rclone reads their source bytes and encrypts them through the rclone crypt remote on the runner before uploading ciphertext to R2.
+
+Consequently, **GitHub-hosted compute temporarily processes plaintext CBBS database and Storage data**. The fact that R2 receives only encrypted backup material does not make the complete Supabase-to-runner-to-R2 path end-to-end encrypted against the runner operator. GitHub documents that a fresh VM is provisioned for each hosted job and decommissioned afterwards. This is a useful isolation/lifecycle control, but the `ubuntu-latest` label does not pin the job to a CBBS-approved geographic region. The runner location and the agreement/DPA applicable to this public, user-owned repository remain unverified.
+
+No backup has been exported and this runner has not received live CBBS database or Storage content. Keep both `CBBS_BACKUP_ENABLED` and `CBBS_BACKUP_GITHUB_RUNNER_APPROVED` absent or false until the responsible party/Information Officer and legal adviser document acceptance of this additional provider and transfer path. The second variable is a software gate only; setting it is not a substitute for legal approval. If GitHub-hosted processing is not approved, choose and security-review another controlled backup execution environment before enabling the job. Do not attach a persistent self-hosted runner to this public repository without a dedicated isolation design, because untrusted workflow changes and pull requests must never gain access to production backup credentials.
+
 
 The workflow is **not a complete production recovery solution yet**. The conditional Storage-copy code has not been executed against real Supabase/R2 credentials, and no file restore has been rehearsed. It does not configure Auth provider settings/API keys, Edge Functions, Realtime settings, Vault root-key handling, R2 retention or lifecycle rules, and has not been run against the live project or restored in an isolated managed target. The workflow's CI validates YAML and Bash syntax, exercises destination configuration validation with positive and negative cases, and self-tests the rclone crypt layer locally. It does not perform a live database export, Supabase-to-R2 transfer, or managed-project restore.
 
@@ -194,6 +203,7 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Type | Name | Value |
 |---|---|---|
 | Variable | `CBBS_BACKUP_ENABLED` | Leave unset or `false` until all setup and recovery tests are approved |
+| Variable | `CBBS_BACKUP_GITHUB_RUNNER_APPROVED` | Leave unset or `false` until GitHub runner processing, location, contractual applicability and the POPIA transfer ground are expressly approved |
 | Variable | `CBBS_CLOUDFLARE_ACCOUNT_ID` | `2c1e767e1eb333b1125d2e8bad334db9` (verified CBBS account) |
 | Variable | `CBBS_R2_BUCKET` | `cbbs-production-backups` |
 | Variable | `CBBS_BACKUP_AGE_RECIPIENT` | Public `age1...` recipient derived from the offline recovery key |
@@ -277,7 +287,7 @@ The current project has zero Auth users, Storage buckets and Storage objects. Th
 | R2 retention/lifecycle | Not configured |
 | Isolated managed-project restore rehearsal | Not performed |
 
-**Production backup readiness remains blocked.** Keep `CBBS_BACKUP_ENABLED` unset or `false`. Do not provision the first owner Auth identity or accept customer data until an encrypted backup has been uploaded, Storage file recovery is implemented, a managed-target restore has been rehearsed, and the remaining project-level settings/retention controls are documented.
+**Production backup readiness remains blocked.** Keep both `CBBS_BACKUP_ENABLED` and `CBBS_BACKUP_GITHUB_RUNNER_APPROVED` unset or `false`. Do not provision the first owner Auth identity or accept customer data until an encrypted backup has been uploaded, Storage file recovery is implemented, a managed-target restore has been rehearsed, and the remaining project-level settings/retention controls are documented.
  
 ## References
 
