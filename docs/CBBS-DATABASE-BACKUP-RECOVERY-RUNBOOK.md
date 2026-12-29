@@ -131,7 +131,7 @@ rclone copy "crypt:<BUCKET_NAME>" "platform:<BUCKET_NAME>" \
 rclone check "crypt:<BUCKET_NAME>" "platform:<BUCKET_NAME>" --download
 ```
 
-Run the restore in an isolated target, not the live project. Confirm the restored Storage bucket list, object count, file sizes, downloaded checksums, Cache-Control/content-type metadata and owner/authorization behavior. The backup workflow's CI test validates source structure only; no real S3 transfer or file-restore rehearsal has been completed yet.
+Run the restore in an isolated target, not the live project. Confirm the restored Storage bucket list, object count, file sizes, downloaded checksums, Cache-Control/content-type metadata and owner/authorization behavior. The backup workflow's CI now validates YAML, syntax-checks each embedded Bash script and runs a credential-free rclone crypt encrypt/decrypt round-trip against a temporary local backend. This validates the encryption configuration and file-content comparison logic, but not real Supabase/R2 S3 compatibility; no live S3 transfer or file-restore rehearsal has been completed.
 
 Supabase documentation:
 - Storage S3 authentication and server-only key warning: https://supabase.com/docs/guides/storage/s3/authentication
@@ -156,7 +156,7 @@ The workflow:
 
 The database archive may include Auth password hashes, MFA factor secrets and active refresh tokens. The encryption private key must stay offline and outside GitHub and Cloudflare. The public `age1...` recipient is safe to store in a repository variable; the private key is required to decrypt the archive.
 
-The workflow is **not a complete production recovery solution yet**. The conditional Storage-copy code has not been executed against real Supabase/R2 credentials, and no file restore has been rehearsed. It does not configure Auth provider settings/API keys, Edge Functions, Realtime settings, Vault root-key handling, R2 retention or lifecycle rules, and has not been run against the live project or restored in an isolated managed target. The workflow's successful CI checks are source tests only; they are not a backup or restore test.
+The workflow is **not a complete production recovery solution yet**. The conditional Storage-copy code has not been executed against real Supabase/R2 credentials, and no file restore has been rehearsed. It does not configure Auth provider settings/API keys, Edge Functions, Realtime settings, Vault root-key handling, R2 retention or lifecycle rules, and has not been run against the live project or restored in an isolated managed target. The workflow's CI validates YAML and Bash syntax and self-tests the rclone crypt layer locally. It does not perform a live database export, Supabase-to-R2 transfer, or managed-project restore.
 
 ## 5. Workflow configuration prerequisites
 
