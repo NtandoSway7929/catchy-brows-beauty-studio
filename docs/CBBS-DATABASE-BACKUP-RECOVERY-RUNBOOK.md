@@ -78,3 +78,42 @@ A restore to the existing project replaces its current database state and create
 - Supabase Database Backups: https://supabase.com/docs/guides/platform/backups
 - Supabase CLI `db dump`: https://supabase.com/docs/reference/cli/supabase-db-dump
 - Supabase Restore to a New Project: https://supabase.com/docs/guides/platform/clone-project
+
+
+## 6. Gated application-database backup workflow
+
+A preparatory GitHub Actions workflow now exists at `.github/workflows/cbbs-application-database-backup.yml`. It is committed on the Phase 2 pull-request branch only. It is not currently active: the job requires the repository variable `CBBS_BACKUP_ENABLED=true`, runs only on the default `main` branch, and is not triggered by pull requests.
+
+When deliberately enabled and configured, it is scheduled daily at 02:00 South African time and can also be run manually. The job:
+
+- Uses the Supabase **Session Pooler** connection string (not the direct IPv6-only connection) stored as `CBBS_SUPABASE_DB_URL`.
+- Checks that `auth.users`, `storage.buckets` and `storage.objects` are all empty. It stops if any Auth or Storage data exists.
+- Dumps only the `public` and `app_private` schemas, their data, and a custom-role export.
+- Encrypts the archive locally with `age`, before any transfer.
+- Uploads to a private bucket in the **dedicated CBBS Cloudflare account**, then downloads the encrypted object again and compares its SHA-256 checksum.
+- Does not upload plain database dumps as GitHub artifacts and does not run on pull-request branches.
+
+### Configuration required before enabling
+
+GitHub repository **Settings → Secrets and variables → Actions**:
+
+| Type | Name | Value |
+|---|---|---|
+| Variable | `CBBS_BACKUP_ENABLED` | Leave unset or `false` until all configuration and recovery prerequisites are approved; set to `true` only when ready |
+| Variable | `CBBS_R2_BUCKET` | Name of the private bucket created in the dedicated CBBS Cloudflare account |
+| Variable | `CBBS_BACKUP_AGE_RECIPIENT` | Public `age1...` recipient generated from the offline recovery key |
+| Secret | `CBBS_SUPABASE_DB_URL` | Supabase Session Pooler connection string for PostgreSQL |
+| Secret | `CBBS_R2_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` from the dedicated CBBS Cloudflare account |
+| Secret | `CBBS_R2_ACCESS_KEY_ID` | Bucket-scoped R2 Object Read & Write access key |
+| Secret | `CBBS_R2_SECRET_ACCESS_KEY` | Matching R2 secret access key |
+
+Keep the matching age **private** key offline, separate from GitHub and Cloudflare. Without it, the encrypted backup cannot be decrypted. Restrict the R2 token to this bucket and do not enable public bucket access or attach an R2 public hostname.
+
+The workflow is intentionally an **application-schema/data snapshot only**. It excludes Supabase-managed Auth and Storage schemas and stops once an Auth user, Storage bucket or Storage object exists. It is not the complete recovery design required for production. A separate Auth/factor and Storage-object recovery method, backup retention policy, decryption check and isolated restore rehearsal remain mandatory.
+
+**Current state:** the workflow is disabled, the required secrets/variables are not confirmed, no CBBS-specific R2 destination has been verified, and no backup export or upload has been performed. Do not change `CBBS_BACKUP_ENABLED` to `true` yet.
+
+References:
+- Supabase automated backup workflow and Session Pooler requirement: https://supabase.com/docs/guides/deployment/ci/backups
+- Supabase CLI dump options and excluded schemas: https://supabase.com/docs/reference/cli/supabase-db-dump
+- Cloudflare R2 API tokens: https://developers.cloudflare.com/r2/api/tokens/
