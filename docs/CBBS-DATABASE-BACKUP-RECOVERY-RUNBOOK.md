@@ -140,6 +140,10 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Secret | `CBBS_R2_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` for the dedicated CBBS Cloudflare account |
 | Secret | `CBBS_R2_ACCESS_KEY_ID` | Bucket-scoped R2 Object Read & Write access key |
 | Secret | `CBBS_R2_SECRET_ACCESS_KEY` | Matching R2 secret access key |
+| Secret | `CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID` | Supabase Storage S3 access key ID, required only when Storage objects exist |
+| Secret | `CBBS_SUPABASE_STORAGE_SECRET_ACCESS_KEY` | Matching Supabase Storage S3 secret key, required only when Storage objects exist |
+
+Create the source S3 key pair in the dedicated CBBS Supabase project under **Storage → Configuration → S3**. These credentials can access all Storage buckets and bypass Storage RLS, so keep them in GitHub Actions secrets only and never expose them to website code. The workflow has no need for the Storage S3 key pair while the object inventory is empty. Revoke and rotate the source key if it is exposed.
 
 Generate the age key pair on a trusted machine with:
 
@@ -202,7 +206,7 @@ The current project has zero Auth users, Storage buckets and Storage objects. Th
 | Workflow secrets/variables | Not configured or confirmed |
 | Dedicated CBBS Cloudflare R2 destination | Not verified |
 | Encrypted off-site copy | Not created |
-| Storage object bytes | None currently; separate transfer not yet implemented |
+| Storage object bytes | None currently; conditional rclone copy/check code committed but not tested with live S3 credentials |
 | Auth provider/API-key reconfiguration | Not prepared for a replacement target |
 | Vault root key | Extension present, zero Vault secrets; workflow fails closed if secrets appear; no export made |
 | R2 retention/lifecycle | Not configured |
