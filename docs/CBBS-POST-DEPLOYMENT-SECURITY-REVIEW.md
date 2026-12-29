@@ -49,7 +49,7 @@ The post-change privilege check confirms that neither table has direct `anon`, `
     ALTER TABLE app_private.notification_channel_backlog_decisions
       ENABLE ROW LEVEL SECURITY;
 
-**These statements have not been executed.** Decide whether to add them as a forward-only migration after reviewing how these tables are used. With RLS enabled and no policies, direct non-owner table access is denied; PostgreSQL-owner SECURITY DEFINER functions continue to operate as table owner unless FORCE ROW LEVEL SECURITY is introduced. Do not add broad policies for anon or authenticated.
+**Applied and verified.** Both tables now report `relrowsecurity=true` and `relforcerowsecurity=false`. No broad policies were added for `anon` or `authenticated`. With RLS enabled and no policies, direct non-owner table access is denied; the reviewed PostgreSQL-owner SECURITY DEFINER functions retain ordinary table-owner access because FORCE ROW LEVEL SECURITY was not enabled.
 
 Reference: https://supabase.com/docs/guides/database/postgres/row-level-security
 
