@@ -77,6 +77,8 @@ Supabase also states that data may be processed outside the selected region for:
 
 Therefore, **the Ireland project-region setting is not a guarantee that all account, support, telemetry or other provider processing occurs in Ireland or the EU**.
 
+**Edge Function execution is a separate regional path.** Supabase's [Edge Functions documentation](https://supabase.com/docs/guides/functions) describes globally distributed execution, and its [Regional Invocations guide](https://supabase.com/docs/guides/functions/regional-invocation) states that requests execute near the caller by default unless a region is specified. The CBBS browser code now pins the appointment-intake, event-enquiry and event-quote invocations to `eu-west-1` using the documented `forceFunctionRegion` query parameter. This targets the Function runtime to the database region; it is not proof that all gateway ingress, logs, support processing or Turnstile verification are region-confined. After deployment, verify the `x-sb-edge-region` response header for each endpoint. The functions are not yet deployed, so the code change is not deployment evidence.
+
 ### 3.3 Published subprocessor evidence
 
 **Document reviewed:** [Supabase Subprocessor List page](https://supabase.com/legal/customer-resources/subprocessor-list), including the linked list **dated 12 October 2026**.
