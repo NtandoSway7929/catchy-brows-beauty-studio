@@ -7,7 +7,8 @@
 -- cbbs_owner_link_customer_account_by_verified_email. Both functions are
 -- owned by postgres, so the wrapper retains its owner execution path.
 --
--- Keep the explicit service_role grants for trusted server-side operations.
+-- This migration only removes browser-role execution. It leaves existing
+-- service_role privileges and the database-owner execution path unchanged.
 -- These functions continue to enforce app_private.is_owner() (owner + AAL2).
 
 begin;

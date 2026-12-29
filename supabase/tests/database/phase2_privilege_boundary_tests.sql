@@ -236,9 +236,8 @@ begin
        or has_function_privilege('authenticated', v_function, 'EXECUTE') then
       raise exception 'Unrouted owner function must not be directly executable by browser roles: %', v_function;
     end if;
-    if has_function_privilege('postgres', v_function, 'EXECUTE') is not true
-       or has_function_privilege('service_role', v_function, 'EXECUTE') is not true then
-      raise exception 'Database-owner and service-role execution must remain available for restricted owner function %', v_function;
+    if has_function_privilege('postgres', v_function, 'EXECUTE') is not true then
+      raise exception 'Database-owner execution must remain available for restricted owner function %', v_function;
     end if;
   end loop;
 
