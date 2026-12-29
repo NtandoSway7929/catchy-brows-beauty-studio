@@ -153,15 +153,15 @@ jobs:
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.CBBS_R2_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_REGION: auto
           RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.CBBS_R2_ENDPOINT }}
-          CBBS_STORAGE_BACKUP_CRYPT_PASSWORD: ${{ secrets.CBBS_STORAGE_BACKUP_CRYPT_PASSWORD }}
-          CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2: ${{ secrets.CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2 }}
+          CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1: ${{ secrets.CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1 }}
+          CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2_V1: ${{ secrets.CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2_V1 }}
           RCLONE_CONFIG_CRYPT_TYPE: crypt
           RCLONE_CONFIG_CRYPT_FILENAME_ENCRYPTION: standard
           RCLONE_CONFIG_CRYPT_DIRECTORY_NAME_ENCRYPTION: "true"
         run: |
           set -euo pipefail
 
-          for name in RCLONE_CONFIG_PLATFORM_ACCESS_KEY_ID RCLONE_CONFIG_PLATFORM_SECRET_ACCESS_KEY CBBS_STORAGE_BACKUP_CRYPT_PASSWORD CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2; do
+          for name in RCLONE_CONFIG_PLATFORM_ACCESS_KEY_ID RCLONE_CONFIG_PLATFORM_SECRET_ACCESS_KEY CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1 CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2_V1; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Storage objects exist but required source S3 or client-side encryption credentials are missing."
               exit 1
@@ -171,9 +171,9 @@ jobs:
           # Rclone expects obscured config values. Obscure the GitHub secrets
           # only in this process and never print them to logs.
           export RCLONE_CONFIG_CRYPT_REMOTE="r2:$CBBS_R2_BUCKET/storage/$BACKUP_ID"
-          export RCLONE_CONFIG_CRYPT_PASSWORD="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD")"
-          export RCLONE_CONFIG_CRYPT_PASSWORD2="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2")"
-          unset CBBS_STORAGE_BACKUP_CRYPT_PASSWORD CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2
+          export RCLONE_CONFIG_CRYPT_PASSWORD="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1")"
+          export RCLONE_CONFIG_CRYPT_PASSWORD2="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2_V1")"
+          unset CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1 CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2_V1
 
           aws s3api head-bucket --bucket "$CBBS_R2_BUCKET" \
             --endpoint-url "$CBBS_R2_ENDPOINT"
@@ -222,7 +222,7 @@ jobs:
             total_bytes=$((total_bytes + source_bytes))
             jq -cn --arg bucket "$bucket" --arg prefix "storage/$BACKUP_ID/[rclone-crypt]" \
               --argjson objects "$source_count" --argjson bytes "$source_bytes" \
-              '{bucket:$bucket, prefix:$prefix, objects:$objects, bytes:$bytes, encryption:"rclone-crypt"}' \
+              '{bucket:$bucket, prefix:$prefix, objects:$objects, bytes:$bytes, encryption:"rclone-crypt-v1"}' \
               >> "$RUNNER_TEMP/storage-manifest-items.jsonl"
           done < "$database_buckets"
 
@@ -310,7 +310,8 @@ jobs:
             echo "storage_objects=$storage_objects"
             echo "storage_object_bytes_included=$([[ "$storage_objects" == "0" ]] && echo not-required || echo yes)"
             echo "storage_backup_prefix=storage/$BACKUP_ID/"
-            echo "storage_client_side_encryption=rclone-crypt"
+            echo "storage_client_side_encryption=rclone-crypt-v1"
+            echo "storage_crypt_key_version=v1"
             echo "vault_secret_count=$vault_secret_count"
             echo "vault_root_key_included=no"
             echo "migration_history_rows=$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from supabase_migrations.schema_migrations')"
