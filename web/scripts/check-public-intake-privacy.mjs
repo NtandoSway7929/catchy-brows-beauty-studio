@@ -85,6 +85,12 @@ requireText(
   "an explicit note that responsible-party contact details remain unconfirmed",
   "web/src/app/information/[slug]/page.tsx"
 );
+requireText(
+  privacySource,
+  "CBBS does not send the message until you choose to send it",
+  "a clear explanation of user-controlled WhatsApp/email handoff",
+  "web/src/app/information/[slug]/page.tsx"
+);
 
 if (failures.length) {
   console.error("Public intake privacy disclosure check failed:");
