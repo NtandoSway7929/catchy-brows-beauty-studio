@@ -17,7 +17,8 @@ jobs:
   backup:
     # Keep this disabled until the dedicated CBBS R2 destination and secrets
     # have been configured. Never run an untrusted PR branch with DB credentials.
-    if: github.ref == 'refs/heads/main' && vars.CBBS_BACKUP_ENABLED == 'true'
+    # Second gate: do not expose plaintext database/Storage content to a GitHub-hosted runner until GitHub's processing role, applicable agreement and POPIA transfer ground have been approved.
+    if: github.ref == 'refs/heads/main' && vars.CBBS_BACKUP_ENABLED == 'true' && vars.CBBS_BACKUP_GITHUB_RUNNER_APPROVED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
