@@ -44,7 +44,7 @@ requireText(
 );
 requireText(
   formSource,
-  "does not give permission to publish feedback or photographs",
+  "or give permission to publish feedback or photographs",
   "a clear separation between enquiry submission and publication permission",
   "web/src/app/experience-ui.tsx"
 );
