@@ -133,8 +133,8 @@ jobs:
           mkdir -p "$test_dir/source" "$test_dir/restored"
           trap 'rm -rf "$test_dir"' EXIT
 
-          printf 'CBBS_DATABASE_ARCHIVE_ENCRYPTION_SELF_TEST\\n' > "$test_dir/source/manifest.txt"
-          printf 'CREATE TABLE backup_fixture (id integer primary key);\\n' > "$test_dir/source/schema.sql"
+          printf 'CBBS_DATABASE_ARCHIVE_ENCRYPTION_SELF_TEST\n' > "$test_dir/source/manifest.txt"
+          printf 'CREATE TABLE backup_fixture (id integer primary key);\n' > "$test_dir/source/schema.sql"
           tar -czf "$test_dir/source.tar.gz" -C "$test_dir/source" .
 
           age-keygen -o "$test_dir/identity.txt"
