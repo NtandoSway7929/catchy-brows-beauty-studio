@@ -29,6 +29,7 @@ function validBody() {
 
 function harness(options: {
   origin?: string;
+  region?: string;
   ip?: string | null;
   rateAllowed?: boolean;
   challengeSuccess?: boolean;
@@ -41,6 +42,7 @@ function harness(options: {
   const rpcArgs: Array<{ name: RpcName; args: Record<string, unknown> }> = [];
   const dependencies: EventEnquiryDependencies = {
     env: (name) => ({
+      SB_REGION: options.region ?? "eu-west-1",
       CBBS_ALLOWED_ORIGIN: allowedOrigin,
       CBBS_TURNSTILE_EXPECTED_HOSTNAME: expectedHostname,
       TURNSTILE_SECRET_KEY: "test-secret",
@@ -80,6 +82,13 @@ function harness(options: {
   };
   return { handler, request, events, rpcArgs };
 }
+
+Deno.test("rejects business processing outside the configured EU region", async () => {
+  const test = harness({ region: "us-east-1" });
+  const response = await test.handler(test.request());
+  assert(response.status === 503, "Non-EU Function execution was not rejected");
+  assert(test.events.length === 0, "A non-EU invocation reached Turnstile or the database");
+});
 
 Deno.test("allows only the configured website origin", async () => {
   const test = harness({ origin: "https://attacker.example" });
