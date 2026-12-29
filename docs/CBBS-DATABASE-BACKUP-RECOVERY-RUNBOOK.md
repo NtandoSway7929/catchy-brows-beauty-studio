@@ -279,6 +279,7 @@ The current project has zero Auth users, Storage buckets and Storage objects. Th
 | Application schema/data export | Not performed |
 | 56-row migration history export | Workflow code added; not executed |
 | Workflow secrets/variables | Not configured or confirmed |
+| GitHub-hosted runner transfer approval | Not established; source requires `CBBS_BACKUP_GITHUB_RUNNER_APPROVED=true`; no runner job has processed live CBBS data |
 | Dedicated CBBS Cloudflare R2 destination | Created and API-verified: `cbbs-production-backups`, EU jurisdiction, Standard class, private, `r2.dev` disabled; scoped S3 API token still pending |
 | Encrypted off-site copy | Not created |
 | Storage object bytes | None currently; conditional rclone copy/check code committed but not tested with live S3 credentials |
