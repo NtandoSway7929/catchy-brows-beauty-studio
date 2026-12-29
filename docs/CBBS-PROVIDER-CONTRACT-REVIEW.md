@@ -20,7 +20,7 @@ This register distinguishes public vendor contract terms from evidence that the 
 
 Read-only checks against the dedicated CBBS connections confirmed the following current metadata:
 
-- **Supabase:** the connected organisation is “Catchy Brows Beauty Studio”, on the Free plan. Its project “Catchy Brows Beauty Studio Web” (\`bvqelwkeoqfzdacaoerp\`) is \`ACTIVE_HEALTHY\` in \`eu-west-1\`. The connector does not expose a legal registration name, billing customer identity, acceptance timestamp, or the version of the Terms/DPA governing that organisation.
+- **Supabase:** the connected organisation is “Catchy Brows Beauty Studio”, on the Free plan. Its project “Catchy Brows Beauty Studio Web” (`bvqelwkeoqfzdacaoerp`) is `ACTIVE_HEALTHY` in `eu-west-1`. The connector does not expose a legal registration name, billing customer identity, acceptance timestamp, or the version of the Terms/DPA governing that organisation.
 - **Cloudflare:** the dedicated CBBS connection is authenticated. The available identity check confirms only the connector profile identity; it does not establish the Cloudflare account’s contractual customer, billing entity, plan, accepted Main Agreement, or DPA acceptance record.
 
 The public contract-formation wording needs to be distinguished from the missing account evidence:
