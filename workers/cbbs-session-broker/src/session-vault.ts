@@ -53,6 +53,7 @@ export class SessionVault extends DurableObject<BrokerEnv> {
 
   async createSession(session: ProviderSession, now: number): Promise<void> {
     const encrypted = await this.encrypt(session);
+    const expiresAt = now + ABSOLUTE_TIMEOUT_MS;
     this.ctx.storage.sql.exec(
       "INSERT OR REPLACE INTO cbbs_sessions " +
         "(singleton, nonce, ciphertext, created_at, last_seen_at, expires_at, refresh_lock_until) " +
@@ -61,8 +62,19 @@ export class SessionVault extends DurableObject<BrokerEnv> {
       encrypted.ciphertext,
       now,
       now,
-      now + ABSOLUTE_TIMEOUT_MS
+      expiresAt
     );
+    try {
+      await this.ctx.storage.setAlarm(Math.min(now + IDLE_TIMEOUT_MS, expiresAt));
+    } catch (error) {
+      this.ctx.storage.sql.exec("DELETE FROM cbbs_sessions WHERE singleton = 1");
+      try {
+        await this.ctx.storage.deleteAlarm();
+      } catch {
+        // Preserve the original scheduling error; no session may remain without cleanup.
+      }
+      throw error;
+    }
   }
 
   async readSession(now: number): Promise<SessionLookup> {
@@ -74,7 +86,7 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     if (!row) return { status: "missing" };
 
     if (row.expires_at <= now || row.last_seen_at + IDLE_TIMEOUT_MS <= now) {
-      this.clearRow();
+      await this.clearRow();
       return { status: "missing" };
     }
 
@@ -82,20 +94,20 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     try {
       session = await this.decrypt(row.nonce, row.ciphertext);
     } catch {
-      this.clearRow();
+      await this.clearRow();
       return { status: "missing" };
     }
 
-    // Re-check after Web Crypto yields so a concurrent logout cannot be undone.
-    const stillPresent = this.ctx.storage.sql.exec<{ singleton: number }>(
-      "SELECT singleton FROM cbbs_sessions WHERE singleton = 1"
-    ).toArray().length > 0;
-    if (!stillPresent) return { status: "missing" };
-
-    this.ctx.storage.sql.exec(
-      "UPDATE cbbs_sessions SET last_seen_at = ? WHERE singleton = 1",
+    // Update only if the row still exists. The RETURNING clause closes the
+    // logout race between the post-decrypt presence check and the activity write.
+    const touched = this.ctx.storage.sql.exec<{ singleton: number }>(
+      "UPDATE cbbs_sessions SET last_seen_at = ? WHERE singleton = 1 RETURNING singleton",
       now
-    );
+    ).toArray();
+    if (touched.length !== 1) return { status: "missing" };
+
+    // Move the idle cleanup alarm forward, but never past the absolute expiry.
+    await this.ctx.storage.setAlarm(Math.min(now + IDLE_TIMEOUT_MS, row.expires_at));
 
     if (session.expiresAt > now + 60 * 1000) {
       return { status: "ready", session };
@@ -133,7 +145,7 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     const rows = this.ctx.storage.sql.exec<Pick<SessionRow, "nonce" | "ciphertext">>(
       "SELECT nonce, ciphertext FROM cbbs_sessions WHERE singleton = 1"
     ).toArray();
-    this.clearRow();
+    await this.clearRow();
 
     const row = rows[0];
     if (!row) return null;
@@ -144,8 +156,36 @@ export class SessionVault extends DurableObject<BrokerEnv> {
     }
   }
 
-  private clearRow(): void {
+  private async clearRow(): Promise<void> {
     this.ctx.storage.sql.exec("DELETE FROM cbbs_sessions WHERE singleton = 1");
+    await this.ctx.storage.deleteAlarm();
+  }
+
+  /**
+   * Remove idle/absolutely expired sessions even if the browser never returns.
+   * Alarms may be delivered more than once or after their scheduled time, so
+   * re-read the row and make the operation idempotent.
+   */
+  async alarm(): Promise<void> {
+    const row = this.ctx.storage.sql.exec<SessionRow>(
+      "SELECT nonce, ciphertext, last_seen_at, expires_at, refresh_lock_until " +
+        "FROM cbbs_sessions WHERE singleton = 1"
+    ).toArray()[0];
+
+    if (!row) {
+      await this.ctx.storage.deleteAlarm();
+      return;
+    }
+
+    const now = Date.now();
+    const nextExpiry = Math.min(row.last_seen_at + IDLE_TIMEOUT_MS, row.expires_at);
+    if (nextExpiry <= now) {
+      await this.clearRow();
+      return;
+    }
+
+    // An alarm can run after a recent session read moved the idle deadline.
+    await this.ctx.storage.setAlarm(nextExpiry);
   }
 
   private async cryptoKey(): Promise<CryptoKey> {
