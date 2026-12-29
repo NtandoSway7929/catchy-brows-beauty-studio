@@ -220,9 +220,10 @@ jobs:
 
             total_objects=$((total_objects + source_count))
             total_bytes=$((total_bytes + source_bytes))
-            jq -cn --arg bucket "$bucket" --arg prefix "storage/$BACKUP_ID/[rclone-crypt]" \
+            jq -cn --arg bucket "$bucket" --arg crypt_remote "crypt:$bucket" \
+              --arg r2_backing_prefix "storage/$BACKUP_ID/" \
               --argjson objects "$source_count" --argjson bytes "$source_bytes" \
-              '{bucket:$bucket, prefix:$prefix, objects:$objects, bytes:$bytes, encryption:"rclone-crypt-v1"}' \
+              '{bucket:$bucket, crypt_remote:$crypt_remote, r2_backing_prefix:$r2_backing_prefix, objects:$objects, bytes:$bytes, encryption:"rclone-crypt-v1"}' \
               >> "$RUNNER_TEMP/storage-manifest-items.jsonl"
           done < "$database_buckets"
 
