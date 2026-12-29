@@ -109,6 +109,18 @@ requireText(
   "the distinction between Turnstile signals and submitted form content",
   "web/src/app/information/[slug]/page.tsx"
 );
+requireText(
+  privacySource,
+  "a separate controller when improving its Turnstile bot-detection capability",
+  "the distinction between Cloudflare processor and controller purposes",
+  "web/src/app/information/[slug]/page.tsx"
+);
+requireText(
+  privacySource,
+  "https://www.cloudflare.com/turnstile-privacy-policy/",
+  "a link to the provider Turnstile Privacy Addendum",
+  "web/src/app/information/[slug]/page.tsx"
+);
 
 if (failures.length) {
   console.error("Public intake privacy disclosure check failed:");
