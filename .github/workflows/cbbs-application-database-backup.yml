@@ -51,7 +51,6 @@ jobs:
           done
           expected_endpoint="https://$CBBS_CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
           if [[ "$CBBS_R2_ENDPOINT" != "$expected_endpoint" ]]; then
-            *)
             echo "::error::CBBS_R2_ENDPOINT must exactly match the declared dedicated CBBS Cloudflare account ID."
             exit 1
           fi
