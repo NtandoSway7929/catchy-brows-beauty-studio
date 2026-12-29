@@ -121,11 +121,11 @@ jobs:
             https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.zip \
             --output "$archive"
           echo "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31  $archive" | sha256sum --check
-          mkdir -p "$RUNNER_TEMP/rclone"
+          mkdir -p "$RUNNER_TEMP/rclone" "$RUNNER_TEMP/bin"
           unzip -q "$archive" -d "$RUNNER_TEMP/rclone"
-          install "$RUNNER_TEMP/rclone/rclone-v1.76.1-linux-amd64/rclone" "$RUNNER_TEMP/rclone-bin"
-          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/rclone-bin" version
+          install "$RUNNER_TEMP/rclone/rclone-v1.76.1-linux-amd64/rclone" "$RUNNER_TEMP/bin/rclone"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/rclone" version
 
       - name: Copy and verify Storage objects to this backup's R2 prefix
         if: steps.inventory.outputs.storage_objects != '0'
@@ -337,8 +337,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -rf "$RUNNER_TEMP/cbbs-db-dump" "$RUNNER_TEMP/rclone"
-          rm -f "$RUNNER_TEMP/rclone-v1.76.1-linux-amd64.zip" "$RUNNER_TEMP/rclone-bin"
+          rm -rf "$RUNNER_TEMP/cbbs-db-dump" "$RUNNER_TEMP/rclone" "$RUNNER_TEMP/bin"
+          rm -f "$RUNNER_TEMP/rclone-v1.76.1-linux-amd64.zip"
           rm -f "$RUNNER_TEMP"/cbbs-db-state-*.tar.gz "$RUNNER_TEMP"/cbbs-db-state-*.tar.gz.age
           rm -f "$RUNNER_TEMP"/database-buckets.txt "$RUNNER_TEMP"/source-buckets.txt "$RUNNER_TEMP"/storage-manifest-items.jsonl
           rm -f "$RUNNER_TEMP/roundtrip.age"
