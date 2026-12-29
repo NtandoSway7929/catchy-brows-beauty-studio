@@ -162,6 +162,11 @@ export function createHandler(dependencies: EventEnquiryDependencies) {
       });
     }
 
+    // Supabase injects SB_REGION from the hosted runtime; never use a client header here.
+    if (dependencies.env("SB_REGION") !== "eu-west-1") {
+      return jsonResponse(origin, { message: "Event enquiry submission is unavailable in this execution region." }, 503);
+    }
+
     const headers = responseHeaders(origin);
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers });
