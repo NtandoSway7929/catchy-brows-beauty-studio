@@ -111,7 +111,7 @@ export function EventQuoteClient() {
 
       void (async () => {
         try {
-          const response = await fetch(supabaseUrl + "/functions/v1/cbbs-public-event-quote", {
+          const response = await fetch(supabaseUrl + "/functions/v1/cbbs-public-event-quote?forceFunctionRegion=eu-west-1", {
             method: "POST",
             headers: { apikey: anonKey, "Content-Type": "application/json" },
             body: JSON.stringify({
