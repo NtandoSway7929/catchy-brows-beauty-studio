@@ -287,6 +287,19 @@ describe("CBBS first-party session broker", () => {
     expect(initialAlarm).toBeGreaterThan(Date.now());
     expect(initialAlarm).toBeLessThanOrEqual(Date.now() + 30 * 60 * 1000 + 1_000);
 
+    const refreshedAlarm = await runInDurableObject(
+      idleStub as never,
+      async (instance: SessionVault, state) => {
+        state.storage.sql.exec(
+          "UPDATE cbbs_sessions SET last_seen_at = ? WHERE singleton = 1",
+          Date.now()
+        );
+        await instance.alarm();
+        return state.storage.getAlarm();
+      }
+    );
+    expect(refreshedAlarm).toBeGreaterThan(initialAlarm!);
+
     const idleCleanup = await runInDurableObject(
       idleStub as never,
       async (instance: SessionVault, state) => {
