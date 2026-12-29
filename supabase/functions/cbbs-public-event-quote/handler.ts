@@ -131,6 +131,11 @@ export function createHandler(dependencies: EventQuoteDependencies) {
       });
     }
 
+    // Supabase injects SB_REGION from the hosted runtime; never use a client header here.
+    if (dependencies.env("SB_REGION") !== "eu-west-1") {
+      return jsonResponse(origin, { message: "The quote service is unavailable in this execution region." }, 503);
+    }
+
     if (request.method === "OPTIONS") {
       return new Response(null, { status: 204, headers: responseHeaders(origin) });
     }
