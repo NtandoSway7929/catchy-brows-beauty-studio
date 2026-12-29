@@ -89,7 +89,6 @@ The raw event-quote bearer token is generated client-side and only its hash is s
 
 
 
-A preliminary technical/legal issue register has been added in [docs/CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md](CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md). It distinguishes Supabase's EU project region and out-of-region support/telemetry, Cloudflare's EU-restricted R2/ Durable Object state from global Worker ingress, and GitHub Pages' sensitive-transaction warning. It is not legal sign-off; contracting-entity verification, written operator terms and a section 72 legal determination remain P0 release gates.
 ## Cross-border and privacy controls
 
 A preliminary technical/legal issue register is documented in [CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md](CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md). It distinguishes Supabase's EU project region and out-of-region support/telemetry, Cloudflare's EU-restricted R2/Durable Object state from global Worker ingress, and GitHub Pages' sensitive-transaction warning. It is not legal sign-off; contracting-entity verification, written operator terms and a section 72 legal determination remain P0 release gates.
