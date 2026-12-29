@@ -29,7 +29,7 @@ const forbiddenPatterns = [
   ["direct Supabase REST/Auth endpoint", /\/(?:rest|auth)\/v1\//i],
   ["hard-coded Supabase project host", /https?:\/\/[a-z0-9-]+\.supabase\.co/i],
   ["public Supabase URL or anon key outside the public API boundary", /\bNEXT_PUBLIC_SUPABASE_(?:URL|ANON_KEY)\b/i],
-  ["direct Supabase Edge Function outside the public API boundary", /\/functions\/v1\/cbbs-/i],
+  ["direct Supabase Edge Function outside the public API boundary", /\/functions\/v1\//i],
   ["browser-held bearer token header", /(?:authorization|Authorization)\s*:\s*[\x22'\x60][^\n]{0,80}Bearer\s/i],
   ["browser-persisted Supabase token", /(?:localStorage|sessionStorage)\s*\.\s*setItem\s*\([^\n]*(?:access_token|refresh_token|supabase\.auth\.token)/i]
 ];
@@ -65,6 +65,13 @@ async function collectSourceFiles(directory) {
 function extractPublicFunctionNames(source) {
   return new Set(
     [...source.matchAll(/\bcbbs-public-[a-z0-9-]+\b/g)].map((match) => match[0])
+  );
+}
+
+function extractEdgeFunctionEndpoints(source) {
+  return new Set(
+    [...source.matchAll(/\/functions\/v1\/([a-z0-9_-]+)/g)]
+      .map((match) => match[1])
   );
 }
 
@@ -131,6 +138,16 @@ for (const absolutePath of sourceFiles) {
   }
   for (const name of unexpected) {
     errors.push(`web/src/${relativePath}: unreviewed public function reference: ${name}`);
+  }
+
+  const actualEndpoints = extractEdgeFunctionEndpoints(source);
+  const missingEndpoints = [...expectedFunctions].filter((name) => !actualEndpoints.has(name));
+  const unexpectedEndpoints = [...actualEndpoints].filter((name) => !expectedFunctions.has(name));
+  for (const name of missingEndpoints) {
+    errors.push(`web/src/${relativePath}: expected Edge Function endpoint is missing: ${name}`);
+  }
+  for (const name of unexpectedEndpoints) {
+    errors.push(`web/src/${relativePath}: unreviewed Edge Function endpoint: ${name}`);
   }
 
   if (!source.includes("NEXT_PUBLIC_SUPABASE_URL") ||
