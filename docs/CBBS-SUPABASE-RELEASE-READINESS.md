@@ -92,6 +92,9 @@ The raw event-quote bearer token is generated client-side and only its hash is s
 A preliminary technical/legal issue register has been added in [docs/CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md](CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md). It distinguishes Supabase's EU project region and out-of-region support/telemetry, Cloudflare's EU-restricted R2/ Durable Object state from global Worker ingress, and GitHub Pages' sensitive-transaction warning. It is not legal sign-off; contracting-entity verification, written operator terms and a section 72 legal determination remain P0 release gates.
 ## Cross-border and privacy controls
 
+A preliminary technical/legal issue register is documented in [CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md](CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md). It distinguishes Supabase's EU project region and out-of-region support/telemetry, Cloudflare's EU-restricted R2/Durable Object state from global Worker ingress, and GitHub Pages' sensitive-transaction warning. It is not legal sign-off; contracting-entity verification, written operator terms and a section 72 legal determination remain P0 release gates.
+
+
 The Supabase project is in `eu-west-1`; the proposed Cloudflare Durable Object namespaces for session and authentication rate-limit storage are restricted to the EU jurisdiction in Worker source configuration. This is cross-border processing for a South African business and requires a CBBS-specific POPIA section 72 assessment and contractual safeguards. The Worker is source-only and has not been deployed.
 
 Before production, review data location, provider DPAs/subprocessors, retention/deletion, data-subject request handling, breach response, minimum data disclosed to each provider, and the GitHub Pages sensitive-transaction guidance. No legal-compliance conclusion is made by this technical review.
