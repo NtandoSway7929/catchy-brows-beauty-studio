@@ -1,4 +1,4 @@
-name: CBBS application database backup
+name: CBBS database-state backup
 
 on:
   workflow_dispatch:
@@ -41,8 +41,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in SUPABASE_DB_URL CBBS_R2_ENDPOINT CBBS_R2_BUCKET \
-                      CBBS_R2_ACCESS_KEY_ID CBBS_R2_SECRET_ACCESS_KEY \
+          for name in SUPABASE_DB_URL CBBS_R2_ENDPOINT CBBS_R2_BUCKET \\
+                      CBBS_R2_ACCESS_KEY_ID CBBS_R2_SECRET_ACCESS_KEY \\
                       CBBS_BACKUP_AGE_RECIPIENT CBBS_CLOUDFLARE_ACCOUNT_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required backup setting $name is empty."
@@ -66,60 +66,82 @@ jobs:
           aws --version
           psql --version
           age --version
+          docker --version
+          docker info >/dev/null
 
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: 3.0.0
+          version: 3.6.0
 
-      - name: Fail closed if Auth or Storage data exists
+      - name: Fail closed if Storage objects exist
         shell: bash
         run: |
           set -euo pipefail
-          counts="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc \
+          counts="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc \\
             "select (select count(*) from auth.users), (select count(*) from storage.buckets), (select count(*) from storage.objects);")"
           IFS='|' read -r auth_users storage_buckets storage_objects <<< "$counts"
-          printf 'Auth users: %s; Storage buckets: %s; Storage objects: %s\n' \
+          printf 'Auth users: %s; Storage buckets: %s; Storage objects: %s\\n' \\
             "$auth_users" "$storage_buckets" "$storage_objects"
-          if [[ "$auth_users" != "0" || "$storage_buckets" != "0" || "$storage_objects" != "0" ]]; then
-            echo "::error::This workflow backs up only public and app_private. Auth or Storage data now exists, so a complete recovery workflow must be implemented and restore-tested before backing up or accepting more production data."
+          if [[ "$storage_objects" != "0" ]]; then
+            echo "::error::Storage object bytes are not yet copied to off-site storage. The workflow will not create a misleading partial recovery point."
             exit 1
           fi
 
-      - name: Dump application schema, data and custom roles
+      - name: Dump database schema, data, customizations and roles
         shell: bash
         run: |
           set -euo pipefail
           dump_dir="$RUNNER_TEMP/cbbs-db-dump"
           mkdir -p "$dump_dir"
 
-          supabase db dump --remote="$SUPABASE_DB_URL" \
-            --schema public,app_private \
+          # Default schema dump captures application-owned schemas while the
+          # CLI filters platform-managed schema definitions.
+          supabase db dump --remote="$SUPABASE_DB_URL" \\
             --file "$dump_dir/schema.sql"
 
-          supabase db dump --remote="$SUPABASE_DB_URL" \
-            --schema public,app_private \
-            --data-only --use-copy \
+          # Preserve user-created policies/triggers on managed Auth/Storage
+          # tables. This file is an inspection source; do not restore it whole.
+          supabase db dump --remote="$SUPABASE_DB_URL" \\
+            --schema auth,storage \\
+            --file "$dump_dir/auth-storage-customizations.sql"
+
+          # Supabase's current recovery guide uses a full data-only dump.
+          # It includes Auth password hashes, MFA factor secrets, refresh
+          # tokens, and Storage metadata. Storage object bytes are separate.
+          supabase db dump --remote="$SUPABASE_DB_URL" \\
+            --data-only --use-copy \\
+            -x storage.buckets_vectors \\
+            -x storage.vector_indexes \\
+            -x storage.buckets_analytics \\
             --file "$dump_dir/data.sql"
 
-          supabase db dump --remote="$SUPABASE_DB_URL" \
-            --role-only \
+          supabase db dump --remote="$SUPABASE_DB_URL" \\
+            --role-only \\
             --file "$dump_dir/roles.sql"
 
           test -s "$dump_dir/schema.sql"
           test -s "$dump_dir/data.sql"
-          test -f "$dump_dir/roles.sql"
+          test -s "$dump_dir/roles.sql"
+          test -f "$dump_dir/auth-storage-customizations.sql"
+
+          auth_users="$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from auth.users')"
+          storage_buckets="$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from storage.buckets')"
+          storage_objects="$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from storage.objects')"
 
           {
-            echo "backup_scope=public,app_private"
-            echo "auth_users=0"
-            echo "storage_buckets=0"
-            echo "storage_objects=0"
+            echo "backup_scope=application_schema_and_full_database_data"
+            echo "auth_users=$auth_users"
+            echo "storage_buckets=$storage_buckets"
+            echo "storage_objects=$storage_objects"
+            echo "storage_object_bytes_included=no"
             echo "supabase_project_ref=bvqelwkeoqfzdacaoerp"
+            echo "supabase_cli_version=$(supabase --version)"
             echo "git_commit=$GITHUB_SHA"
             echo "created_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "database_version=$(psql "$SUPABASE_DB_URL" -Atqc 'show server_version')"
-            echo "scope_note=Application schemas only; Supabase-managed auth and storage schemas and Storage objects are excluded."
+            echo "sensitivity=contains Auth password hashes, MFA factor secrets and active refresh tokens when present"
+            echo "restore_note=Supabase documents this dump sequence for platform-to-self-hosted restoration; managed-to-managed recovery is not established by this workflow."
           } > "$dump_dir/MANIFEST.txt"
 
       - name: Encrypt backup locally
@@ -128,11 +150,11 @@ jobs:
         run: |
           set -euo pipefail
           backup_id="$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::12}"
-          archive="$RUNNER_TEMP/cbbs-app-db-$backup_id.tar.gz"
+          archive="$RUNNER_TEMP/cbbs-db-state-$backup_id.tar.gz"
           encrypted="$archive.age"
 
           tar -czf "$archive" -C "$RUNNER_TEMP/cbbs-db-dump" .
-          age --encrypt --recipient "$CBBS_BACKUP_AGE_RECIPIENT" \
+          age --encrypt --recipient "$CBBS_BACKUP_AGE_RECIPIENT" \\
             --output "$encrypted" "$archive"
           test -s "$encrypted"
 
@@ -149,13 +171,13 @@ jobs:
           ENCRYPTED_PATH: ${{ steps.encrypt.outputs.encrypted_path }}
         run: |
           set -euo pipefail
-          object_key="database/application-only/$BACKUP_ID.tar.gz.age"
-          aws s3 cp "$ENCRYPTED_PATH" "s3://$CBBS_R2_BUCKET/$object_key" \
+          object_key="database/state/$BACKUP_ID.tar.gz.age"
+          aws s3 cp "$ENCRYPTED_PATH" "s3://$CBBS_R2_BUCKET/$object_key" \\
             --endpoint-url "$CBBS_R2_ENDPOINT" --only-show-errors
 
-          remote_size="$(aws s3api head-object \
-            --bucket "$CBBS_R2_BUCKET" --key "$object_key" \
-            --endpoint-url "$CBBS_R2_ENDPOINT" \
+          remote_size="$(aws s3api head-object \\
+            --bucket "$CBBS_R2_BUCKET" --key "$object_key" \\
+            --endpoint-url "$CBBS_R2_ENDPOINT" \\
             --query ContentLength --output text)"
           local_size="$(wc -c < "$ENCRYPTED_PATH" | tr -d ' ')"
           if [[ "$remote_size" != "$local_size" ]]; then
@@ -163,15 +185,15 @@ jobs:
             exit 1
           fi
 
-          aws s3 cp "s3://$CBBS_R2_BUCKET/$object_key" "$RUNNER_TEMP/roundtrip.age" \
+          aws s3 cp "s3://$CBBS_R2_BUCKET/$object_key" "$RUNNER_TEMP/roundtrip.age" \\
             --endpoint-url "$CBBS_R2_ENDPOINT" --only-show-errors
           echo "${{ steps.encrypt.outputs.sha256 }}  $RUNNER_TEMP/roundtrip.age" | sha256sum --check
-          echo "Encrypted backup uploaded and download-verified: $object_key"
+          echo "Encrypted database-state backup uploaded and download-verified: $object_key"
 
       - name: Remove temporary backup material
         if: always()
         shell: bash
         run: |
           rm -rf "$RUNNER_TEMP/cbbs-db-dump"
-          rm -f "$RUNNER_TEMP"/cbbs-app-db-*.tar.gz "$RUNNER_TEMP"/cbbs-app-db-*.tar.gz.age
+          rm -f "$RUNNER_TEMP"/cbbs-db-state-*.tar.gz "$RUNNER_TEMP"/cbbs-db-state-*.tar.gz.age
           rm -f "$RUNNER_TEMP/roundtrip.age"
