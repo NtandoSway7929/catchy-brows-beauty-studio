@@ -326,6 +326,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
   return <div className="form-panel">
     <p className="form-note">{kind === "event" ? "This is an event enquiry, not a booking. The studio will review the details and prepare a quote; no date or services are reserved by submitting this form." : "Requests are reviewed by the studio. A preferred date does not confirm availability."}</p>
     <form onSubmit={submit} onChange={() => { setReview(false); resetSubmission(); }} className="request-form">
+      <p className="form-note">We use the details you provide to respond to this enquiry and, where relevant, manage the resulting booking or service. Read the <Link href="/information/privacy">draft Privacy Policy</Link> for information about how details are handled. Please do not include passwords, payment-card details or sensitive personal information. Sending this form does not enrol you in marketing or give permission to publish feedback or photographs.</p>
       {field("Name", "Your name")}{field("Contact", "Your contact number or email")}
       {kind === "appointment" && <>
         <fieldset><legend>Choose one or more services</legend><div className="check-grid">{appointmentChoices.map(choice =>
