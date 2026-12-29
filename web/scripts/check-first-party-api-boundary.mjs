@@ -69,11 +69,14 @@ function extractPublicFunctionNames(source) {
 }
 
 function getFunctionConfig(config, functionName) {
-  const escapedName = functionName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const section = config.match(
-    new RegExp(`^\\[functions\\.${escapedName}\\]\\s*$([\\s\\S]*?)(?=^\\[|\\s*$)`, "m")
-  );
-  return section?.[1] ?? null;
+  const header = `[functions.${functionName}]`;
+  const start = config.indexOf(header);
+  if (start < 0) return null;
+
+  const contentStart = start + header.length;
+  const remainder = config.slice(contentStart);
+  const nextSection = remainder.search(/^\\s*\\[/m);
+  return nextSection < 0 ? remainder : remainder.slice(0, nextSection);
 }
 
 const errors = [];
