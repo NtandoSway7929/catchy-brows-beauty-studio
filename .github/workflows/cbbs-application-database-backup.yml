@@ -22,6 +22,7 @@ jobs:
     timeout-minutes: 30
     env:
       SUPABASE_DB_URL: ${{ secrets.CBBS_SUPABASE_DB_URL }}
+      CBBS_CLOUDFLARE_ACCOUNT_ID: ${{ vars.CBBS_CLOUDFLARE_ACCOUNT_ID }}
       CBBS_R2_ENDPOINT: ${{ secrets.CBBS_R2_ENDPOINT }}
       CBBS_R2_BUCKET: ${{ vars.CBBS_R2_BUCKET }}
       CBBS_R2_ACCESS_KEY_ID: ${{ secrets.CBBS_R2_ACCESS_KEY_ID }}
@@ -42,19 +43,18 @@ jobs:
           set -euo pipefail
           for name in SUPABASE_DB_URL CBBS_R2_ENDPOINT CBBS_R2_BUCKET \
                       CBBS_R2_ACCESS_KEY_ID CBBS_R2_SECRET_ACCESS_KEY \
-                      CBBS_BACKUP_AGE_RECIPIENT; do
+                      CBBS_BACKUP_AGE_RECIPIENT CBBS_CLOUDFLARE_ACCOUNT_ID; do
             if [[ -z "${!name:-}" ]]; then
               echo "::error::Required backup setting $name is empty."
               exit 1
             fi
           done
-          case "$CBBS_R2_ENDPOINT" in
-            https://*.r2.cloudflarestorage.com) ;;
+          expected_endpoint="https://$CBBS_CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com"
+          if [[ "$CBBS_R2_ENDPOINT" != "$expected_endpoint" ]]; then
             *)
-              echo "::error::CBBS_R2_ENDPOINT must be the S3 endpoint for the dedicated CBBS Cloudflare account."
-              exit 1
-              ;;
-          esac
+            echo "::error::CBBS_R2_ENDPOINT must exactly match the declared dedicated CBBS Cloudflare account ID."
+            exit 1
+          fi
           command -v aws >/dev/null
           echo "Backup destination and required settings are present."
 
@@ -71,7 +71,7 @@ jobs:
       - name: Install Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.0.0
 
       - name: Fail closed if Auth or Storage data exists
         shell: bash
