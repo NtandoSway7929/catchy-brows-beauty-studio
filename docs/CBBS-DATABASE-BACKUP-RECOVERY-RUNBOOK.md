@@ -1,0 +1,80 @@
+# CBBS database backup and recovery runbook
+
+**Review date:** 29 December 2026  
+**Project:** Catchy Brows Beauty Studio Web  
+**Supabase project:** `bvqelwkeoqfzdacaoerp`  
+**Organization plan:** Free  
+**Status:** **NOT OPERATIONAL — no backup export or restore rehearsal has been verified.**
+
+## 1. Current verified position
+
+The live Supabase organization is on the Free plan. Supabase's current backup guidance says automatic daily database backups are provided for Pro, Team and Enterprise projects. For Free projects, Supabase recommends regular logical exports using `supabase db dump` and keeping off-site backups.
+
+Point-in-Time Recovery (PITR) is a paid add-on for Pro, Team and Enterprise plans; it is not available on the current Free plan.
+
+The connected Supabase tools expose project, database and migration operations but do not expose a backup inventory or restore-point listing. Consequently, this review cannot confirm whether any manual exports already exist, their dates, their completeness, or whether any restore point is usable.
+
+No CBBS Auth owner or customer users have been provisioned yet. That is useful because identity data has not yet been introduced, but it does not replace a backup plan.
+
+## 2. Important limitations of the Supabase CLI dump
+
+The current `supabase db dump` command runs `pg_dump` in a container and excludes Supabase-managed schemas, including `auth`, `storage`, and extension-managed schemas.
+
+It also has two important modes:
+
+- The default dump is schema-only; it does not include table rows or custom roles.
+- `--data-only` exports table data for the included schemas. `--role-only` is a separate option for custom database roles.
+
+Therefore, a pair of `public`/`app_private` schema and data dumps is **not a complete Supabase project backup**. It does not preserve Auth users, Auth factors/sessions, Storage objects, or all platform configuration. Storage files need a separate object export. Auth recovery needs a separately designed and tested process, or a managed backup feature that covers the relevant database state.
+
+Do not treat a successful CLI dump as proof that a full project restore is possible.
+
+## 3. Minimum manual database export
+
+Once a secure destination and execution environment have been prepared, use the current CLI flags (confirm the installed version with `supabase --version` and review `supabase db dump --help`):
+
+```powershell
+supabase db dump --remote=bvqelwkeoqfzdacaoerp --schema public,app_private --file "<SECURE_BACKUP_PATH>\cbbs-schema.sql"
+
+supabase db dump --remote=bvqelwkeoqfzdacaoerp --schema public,app_private --data-only --file "<SECURE_BACKUP_PATH>\cbbs-data.sql"
+```
+
+The CLI requires a Docker-compatible container runtime to run its bundled `pg_dump`. If the local Windows machine does not have one, use a trusted isolated runner rather than installing a heavy local stack solely for backup. Authenticate using the approved Supabase CLI workflow and supply the database password through its supported secure prompt/credential flow. Never put the database password in this repository, in a committed script, in terminal history, or in workflow logs.
+
+Export files contain business and potentially personal data. Encrypt them before upload, keep the destination private, restrict access to the minimum necessary, and keep a separate decryption key outside the storage account. Do not commit dumps to this public GitHub repository or publish them as unencrypted workflow artifacts.
+
+## 4. Recovery requirements before production
+
+Before creating the first owner Auth identity or accepting customer data:
+
+1. Choose an off-site backup destination and retention policy.
+2. Execute both schema and data exports and verify non-zero file sizes.
+3. Create checksums, encrypt the files client-side, upload them to private storage, and verify the uploaded copies.
+4. Document the Auth identity/factor recovery process separately. The CLI dump excludes the `auth` schema.
+5. Document and test a separate export/restore path for Storage objects if the application uses Supabase Storage.
+6. Rehearse restoring the schema from the committed migrations and the data into an isolated replacement database/project. Do not rehearse on the live CBBS project.
+7. Record the recovery point, restore duration, missing items, and successful verification of RLS, grants, functions, triggers and representative business records.
+
+A restore to the existing project replaces its current database state and creates downtime. A restore rehearsal should use an isolated destination. When restoring schema dumps to another Supabase project, review default privileges carefully because the target project's defaults can grant more access than the source.
+
+## 5. Open release gates
+
+| Gate | Current result |
+|---|---|
+| Automatic daily backups | Not included on current Free plan |
+| PITR | Not available on current Free plan |
+| Existing manual backup inventory | Not confirmed |
+| Schema export | Not performed |
+| Application data export | Not performed |
+| Auth identity/factor recovery | Not designed or tested |
+| Storage object backup | Not confirmed |
+| Encrypted off-site storage | Not configured |
+| Restore rehearsal | Not performed |
+
+**Production backup readiness remains blocked.** Do not provision the first owner identity or accept customer data until a complete recovery approach has been selected and tested.
+
+## References
+
+- Supabase Database Backups: https://supabase.com/docs/guides/platform/backups
+- Supabase CLI `db dump`: https://supabase.com/docs/reference/cli/supabase-db-dump
+- Supabase Restore to a New Project: https://supabase.com/docs/guides/platform/clone-project

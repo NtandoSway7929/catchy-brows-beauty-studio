@@ -114,6 +114,15 @@ No item above is considered complete solely because the repository workflow pass
 Migration `20261229094535_cbbs_harden_private_notification_tables` has been applied and committed. Both `app_private.notification_channel_release_gates` and `app_private.notification_channel_backlog_decisions` now have RLS enabled. No direct API-role grants or RLS policies were added, and FORCE ROW LEVEL SECURITY was not enabled, preserving the intended postgres-owned internal function access path. Live checks confirmed the flags and grants.
 
 
+### Backup and recovery status — 29 December 2026
+
+The connected Supabase organization is confirmed to be on the Free plan. Supabase's current documentation limits automatic daily backups to Pro, Team and Enterprise plans; PITR is a paid add-on for those plans. The current Free project therefore needs manual exports and off-site copies.
+
+The CLI `db dump` command excludes Supabase-managed `auth` and `storage` schemas and does not include row data by default. A manual SQL dump alone is not a complete project backup. Auth identity/factor recovery and Storage object backups require separate procedures. No manual export, encrypted off-site copy, backup inventory, or restore rehearsal has been verified. See [CBBS-DATABASE-BACKUP-RECOVERY-RUNBOOK.md](CBBS-DATABASE-BACKUP-RECOVERY-RUNBOOK.md).
+
+Do not provision the first owner Auth identity or accept customer data until the full database, Auth, and Storage recovery approach has been selected and rehearsed.
+
+
 ### Unrouted owner-function grants — 29 December 2026
 
 The applied migration `20261229095500_cbbs_restrict_unrouted_owner_rpcs` removed `PUBLIC`, `anon` and `authenticated` EXECUTE on four owner SECURITY DEFINER functions that are not exposed by the Worker allowlist. Existing `service_role` grants and the postgres-owned internal helper call path remain intact. Live permission checks confirm the four functions deny direct browser-role execution; the supported verified-email wrapper remains callable by authenticated owners. The Security Advisor's authenticated-executable SECURITY DEFINER count is now 46, down from 50.
