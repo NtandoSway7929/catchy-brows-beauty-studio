@@ -14,6 +14,9 @@ begin
     (v_non_owner,'calendar-block-non-owner@example.invalid');
   insert into public.user_roles(user_id,role) values(v_owner,'owner');
 
+  -- Temporarily grant the unrouted delete RPC only inside this disposable test
+  -- transaction so its owner-guarded business logic remains covered by CI.
+  execute 'grant execute on function public.cbbs_owner_delete_calendar_block(uuid) to authenticated';
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',v_non_owner::text,true);
   begin
@@ -57,6 +60,10 @@ begin
 
   -- The write trigger must still reject an active block overlapping a reservation.
   reset role;
+  execute 'revoke execute on function public.cbbs_owner_delete_calendar_block(uuid) from authenticated';
+  if has_function_privilege('authenticated','public.cbbs_owner_delete_calendar_block(uuid)','EXECUTE') then
+    raise exception 'Calendar-block deletion test did not restore its restricted direct-execution boundary';
+  end if;
   -- The overlap rule itself is exercised by the dedicated two-session calendar-block concurrency test.
 end;
 $$;

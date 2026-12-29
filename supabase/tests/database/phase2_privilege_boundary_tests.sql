@@ -15,6 +15,7 @@ declare
     'app_private.cbbs_final_payment_deadline(date)',
     'app_private.cbbs_direct_marketing_delivery_allowed(uuid,text,text,text)',
     'app_private.lock_calendar_interval(timestamp with time zone,timestamp with time zone)',
+    'public.cbbs_owner_link_verified_customer_account(uuid,uuid)',
     'public.rls_auto_enable()'
   ];
   v_owner_rpcs text[] := array[
@@ -26,13 +27,10 @@ declare
     'public.cbbs_owner_complete_booking(text,uuid)',
     'public.cbbs_owner_create_calendar_block(text,text,timestamp with time zone,timestamp with time zone)',
     'public.cbbs_owner_update_calendar_block(uuid,text,text,timestamp with time zone,timestamp with time zone,boolean)',
-    'public.cbbs_owner_delete_calendar_block(uuid)',
     'public.cbbs_owner_create_training_programme(text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)',
     'public.cbbs_owner_update_training_programme(uuid,text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)',
     'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
     'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)',
-    'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)',
-    'public.cbbs_owner_resolve_late_checkout(uuid)',
     'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)',
     'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
     'public.cbbs_owner_list_appointment_reschedule_requests()',
@@ -62,6 +60,12 @@ declare
     'public.cbbs_owner_decide_notification_channel_backlog(text,uuid[],text,text)',
     'public.cbbs_owner_approve_notification_channel(text,text)',
     'public.cbbs_owner_mfa_status()'
+  ];
+  v_restricted_owner_functions text[] := array[
+    'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)',
+    'public.cbbs_owner_delete_calendar_block(uuid)',
+    'public.cbbs_owner_link_verified_customer_account(uuid,uuid)',
+    'public.cbbs_owner_resolve_late_checkout(uuid)'
   ];
 begin
   -- Verify default function ACLs for the migration owner, not just the
@@ -227,6 +231,17 @@ begin
     end if;
   end loop;
 
+  foreach v_function in array v_restricted_owner_functions loop
+    if has_function_privilege('anon', v_function, 'EXECUTE')
+       or has_function_privilege('authenticated', v_function, 'EXECUTE') then
+      raise exception 'Unrouted owner function must not be directly executable by browser roles: %', v_function;
+    end if;
+    if has_function_privilege('postgres', v_function, 'EXECUTE') is not true
+       or has_function_privilege('service_role', v_function, 'EXECUTE') is not true then
+      raise exception 'Database-owner and service-role execution must remain available for restricted owner function %', v_function;
+    end if;
+  end loop;
+
   foreach v_function in array v_owner_rpcs loop
     if has_function_privilege('anon', v_function, 'EXECUTE') then
       raise exception 'anon unexpectedly has EXECUTE on owner RPC %', v_function;
@@ -258,17 +273,13 @@ begin
          'public.cbbs_owner_complete_booking(text,uuid)'::regprocedure,
          'public.cbbs_owner_create_calendar_block(text,text,timestamp with time zone,timestamp with time zone)'::regprocedure,
          'public.cbbs_owner_update_calendar_block(uuid,text,text,timestamp with time zone,timestamp with time zone,boolean)'::regprocedure,
-         'public.cbbs_owner_delete_calendar_block(uuid)'::regprocedure,
          'public.cbbs_owner_create_training_programme(text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)'::regprocedure,
          'public.cbbs_owner_update_training_programme(uuid,text,text,text,text,text,boolean,boolean,numeric,boolean,boolean)'::regprocedure,
          'public.cbbs_owner_create_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
          'public.cbbs_owner_update_training_session(uuid,text,date,timestamp with time zone,timestamp with time zone,integer,numeric,text)'::regprocedure,
-         'public.cbbs_owner_allocate_verified_checkout(uuid,numeric)'::regprocedure,
-         'public.cbbs_owner_resolve_late_checkout(uuid)'::regprocedure,
          'public.cbbs_customer_request_appointment_reschedule(uuid,timestamp with time zone,timestamp with time zone,text)'::regprocedure,
          'public.cbbs_owner_review_appointment_reschedule(uuid,text,text)',
     'public.cbbs_owner_list_appointment_reschedule_requests()'::regprocedure,
-         'public.cbbs_owner_link_verified_customer_account(uuid,uuid)'::regprocedure,
          'public.cbbs_owner_list_customers_pending_account_link()'::regprocedure,
          'public.cbbs_owner_link_customer_account_by_verified_email(uuid)'::regprocedure,
          'public.cbbs_owner_search_customers(text,integer)'::regprocedure,

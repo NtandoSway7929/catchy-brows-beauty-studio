@@ -77,6 +77,11 @@ begin
   values(v_training_obligation,v_late_payment,'payfast','CI-OWNER-PF-LATE-ATTEMPT',250,'ZAR','verification_required',v_deadline-interval '1 hour',clock_timestamp())
   returning id into v_late_attempt;
 
+  -- Temporarily grant these currently unrouted owner RPCs only inside this
+  -- disposable test transaction. The privilege-boundary test separately
+  -- confirms production API roles do not retain these direct grants.
+  execute 'grant execute on function public.cbbs_owner_allocate_verified_checkout(uuid,numeric) to authenticated';
+  execute 'grant execute on function public.cbbs_owner_resolve_late_checkout(uuid) to authenticated';
   set local role authenticated;
   perform set_config('request.jwt.claim.sub',v_non_owner::text,true);
   begin
@@ -102,6 +107,12 @@ begin
   end;
   perform public.cbbs_owner_resolve_late_checkout(v_late_attempt);
   reset role;
+  execute 'revoke execute on function public.cbbs_owner_allocate_verified_checkout(uuid,numeric) from authenticated';
+  execute 'revoke execute on function public.cbbs_owner_resolve_late_checkout(uuid) from authenticated';
+  if has_function_privilege('authenticated','public.cbbs_owner_allocate_verified_checkout(uuid,numeric)','EXECUTE')
+     or has_function_privilege('authenticated','public.cbbs_owner_resolve_late_checkout(uuid)','EXECUTE') then
+    raise exception 'Checkout workflow tests did not restore restricted direct-execution boundaries';
+  end if;
 
   -- Verify persisted outcomes as the migration/test administrator. Browser
   -- roles intentionally have no direct access to checkout-attempt records.
