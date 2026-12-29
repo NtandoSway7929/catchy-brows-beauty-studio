@@ -91,6 +91,24 @@ requireText(
   "a clear explanation of user-controlled WhatsApp/email handoff",
   "web/src/app/information/[slug]/page.tsx"
 );
+requireText(
+  privacySource,
+  "Cloudflare Turnstile to help distinguish visitors from automated requests",
+  "a conditional Turnstile security disclosure",
+  "web/src/app/information/[slug]/page.tsx"
+);
+requireText(
+  privacySource,
+  "visitor IP address, TLS fingerprint, browser User-Agent, site key and website origin",
+  "the categories of Turnstile anti-bot signals",
+  "web/src/app/information/[slug]/page.tsx"
+);
+requireText(
+  privacySource,
+  "does not access, store or transmit the form entries or other page inputs",
+  "the distinction between Turnstile signals and submitted form content",
+  "web/src/app/information/[slug]/page.tsx"
+);
 
 if (failures.length) {
   console.error("Public intake privacy disclosure check failed:");
