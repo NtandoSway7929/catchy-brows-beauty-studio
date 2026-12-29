@@ -88,9 +88,16 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          counts="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc \
-            "select (select count(*) from auth.users), (select count(*) from storage.buckets), (select count(*) from storage.objects), (select count(*) from vault.secrets);")"
-          IFS='|' read -r auth_users storage_buckets storage_objects vault_secret_count <<< "$counts"
+          counts="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -AtF '|' -c \
+            "select
+              (select count(*) from auth.users),
+              (select count(*) from storage.buckets),
+              (select count(*) from storage.objects),
+              (select count(*) from vault.secrets),
+              md5(coalesce((select string_agg((to_jsonb(o) - 'last_accessed_at')::text, E'\n' order by o.id) from storage.objects o), '')),
+              md5(coalesce((select string_agg(to_jsonb(b)::text, E'\n' order by b.id) from storage.buckets b), ''));")"
+          IFS='|' read -r auth_users storage_buckets storage_objects vault_secret_count object_fingerprint bucket_fingerprint <<< "$counts"
+          storage_snapshot_fingerprint="$object_fingerprint:$bucket_fingerprint"
           printf 'Auth users: %s; Storage buckets: %s; Storage objects: %s; Vault secrets: %s\n' \
             "$auth_users" "$storage_buckets" "$storage_objects" "$vault_secret_count"
 
@@ -107,6 +114,7 @@ jobs:
           echo "storage_buckets=$storage_buckets" >> "$GITHUB_OUTPUT"
           echo "storage_objects=$storage_objects" >> "$GITHUB_OUTPUT"
           echo "vault_secret_count=$vault_secret_count" >> "$GITHUB_OUTPUT"
+          echo "storage_snapshot_fingerprint=$storage_snapshot_fingerprint" >> "$GITHUB_OUTPUT"
 
           mkdir -p "$RUNNER_TEMP/cbbs-db-dump"
           printf '[]\n' > "$RUNNER_TEMP/cbbs-db-dump/storage-manifest.json"
@@ -216,6 +224,7 @@ jobs:
         env:
           BACKUP_ID: ${{ steps.backup_context.outputs.backup_id }}
           VAULT_SECRET_COUNT: ${{ steps.inventory.outputs.vault_secret_count }}
+          EXPECTED_STORAGE_FINGERPRINT: ${{ steps.inventory.outputs.storage_snapshot_fingerprint }}
         run: |
           set -euo pipefail
           dump_dir="$RUNNER_TEMP/cbbs-db-dump"
@@ -262,6 +271,18 @@ jobs:
           test -s "$dump_dir/migration-history-schema.sql"
           test -s "$dump_dir/migration-history-data.sql"
           test -f "$dump_dir/auth-storage-customizations.sql"
+
+          current_fingerprint_components="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -AtF '|' -c \
+            "select
+              md5(coalesce((select string_agg((to_jsonb(o) - 'last_accessed_at')::text, E'\n' order by o.id) from storage.objects o), '')),
+              md5(coalesce((select string_agg(to_jsonb(b)::text, E'\n' order by b.id) from storage.buckets b), ''));")"
+          IFS='|' read -r current_object_fingerprint current_bucket_fingerprint <<< "$current_fingerprint_components"
+          current_storage_fingerprint="$current_object_fingerprint:$current_bucket_fingerprint"
+
+          if [[ "$current_storage_fingerprint" != "$EXPECTED_STORAGE_FINGERPRINT" ]]; then
+            echo "::error::Storage bucket/object metadata changed during the backup. Refusing to publish a potentially inconsistent database/files snapshot; retry in a stable window."
+            exit 1
+          fi
 
           auth_users="$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from auth.users')"
           storage_buckets="$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from storage.buckets')"
