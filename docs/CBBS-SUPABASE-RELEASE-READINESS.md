@@ -91,6 +91,11 @@ The raw event-quote bearer token is generated client-side and only its hash is s
 
 ## Cross-border and privacy controls
 
+The dated [provider contractual and transfer review](CBBS-PROVIDER-CONTRACT-REVIEW.md) records the current public Supabase, Cloudflare and GitHub terms and separates them from account-specific evidence. The public terms review is complete; no account-level Customer/Main Agreement or DPA acceptance record has been verified for the exact CBBS contracting entity. This remains a P0 gate.
+
+Specific findings: Supabase's DPA uses a 48-hour notification target where feasible after it becomes aware of a defined/confirmed Security Incident, and permits up to 365 days for specified system-log retention after a Deletion Event. Cloudflare DPA v6.4 is effective 3 April 2026 if accepted under the applicable Main Agreement; its subprocessor objection period is ten days after notice. GitHub's repository is public and under a User account; GitHub DPA applicability to a CBBS legal entity is unverified. Do not treat these public templates as executed CBBS agreements or as section 72 legal approval.
+
+
 The unsigned [CBBS–Swayphics Operator and Personal Information Processing Agreement draft](CBBS-SWAYPHICS-OPERATOR-AGREEMENT-DRAFT.md) is now available for legal and party review. It is not executed and does not authorise production processing. Exact legal identities, authority to sign, fees/liability terms, provider agreements, retention schedule and section 72 assessments remain open.
 
 A separate [CBBS data retention and deletion decision register](CBBS-DATA-RETENTION-REGISTER.md) now maps the personal-data tables, current expiry behaviour and linked/append-only records. It deliberately assigns no fixed periods pending approval by the responsible party and review of tax/accounting/contract duties. There is no general customer deletion workflow, backup lifecycle rule or full notification-payload purge in production. No data was deleted and no retention automation was enabled.
