@@ -307,6 +307,65 @@ describe("CBBS first-party session broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("serialises concurrent refreshes so only one request rotates the provider token pair", async () => {
+    const { response: login } = await signIn({ expiresIn: 0 });
+    const sid = cookieValue(login);
+
+    let signalRefreshStarted: (() => void) | undefined;
+    let finishRefreshRequest: ((response: Response) => void) | undefined;
+    const refreshStarted = new Promise<void>((resolve) => {
+      signalRefreshStarted = resolve;
+    });
+    const upstreamResponse = new Promise<Response>((resolve) => {
+      finishRefreshRequest = resolve;
+    });
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      expect(String(input)).toContain("grant_type=refresh_token");
+      signalRefreshStarted?.();
+      return upstreamResponse;
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const firstRequest = worker.fetch(
+      makeRequest("/api/session", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    await refreshStarted;
+
+    const secondResponse = await worker.fetch(
+      makeRequest("/api/session", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(secondResponse.status).toBe(503);
+    expect(await secondResponse.json()).toEqual({ error: "session_refreshing" });
+    expect(secondResponse.headers.get("Retry-After")).toBe("1");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    finishRefreshRequest?.(Response.json({
+      access_token: "synthetic-concurrent-rotated-access-token",
+      refresh_token: "synthetic-concurrent-rotated-refresh-token",
+      expires_in: 3600
+    }));
+
+    const firstResponse = await firstRequest;
+    expect(firstResponse.status).toBe(200);
+    const body = await firstResponse.text();
+    expect(body).toContain("synthetic-user-id");
+    expect(body).not.toContain("synthetic-concurrent-rotated-access-token");
+    expect(body).not.toContain("synthetic-concurrent-rotated-refresh-token");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("deletes the local session and clears the cookie on sign-out", async () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
