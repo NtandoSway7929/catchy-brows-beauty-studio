@@ -153,13 +153,27 @@ jobs:
           RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.CBBS_R2_SECRET_ACCESS_KEY }}
           RCLONE_CONFIG_R2_REGION: auto
           RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.CBBS_R2_ENDPOINT }}
+          CBBS_STORAGE_BACKUP_CRYPT_PASSWORD: ${{ secrets.CBBS_STORAGE_BACKUP_CRYPT_PASSWORD }}
+          CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2: ${{ secrets.CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2 }}
+          RCLONE_CONFIG_CRYPT_TYPE: crypt
+          RCLONE_CONFIG_CRYPT_FILENAME_ENCRYPTION: standard
+          RCLONE_CONFIG_CRYPT_DIRECTORY_NAME_ENCRYPTION: "true"
         run: |
           set -euo pipefail
 
-          if [[ -z "$RCLONE_CONFIG_PLATFORM_ACCESS_KEY_ID" || -z "$RCLONE_CONFIG_PLATFORM_SECRET_ACCESS_KEY" ]]; then
-            echo "::error::Storage objects exist but the Supabase S3 access key pair is not configured."
-            exit 1
-          fi
+          for name in RCLONE_CONFIG_PLATFORM_ACCESS_KEY_ID RCLONE_CONFIG_PLATFORM_SECRET_ACCESS_KEY CBBS_STORAGE_BACKUP_CRYPT_PASSWORD CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Storage objects exist but required source S3 or client-side encryption credentials are missing."
+              exit 1
+            fi
+          done
+
+          # Rclone expects obscured config values. Obscure the GitHub secrets
+          # only in this process and never print them to logs.
+          export RCLONE_CONFIG_CRYPT_REMOTE="r2:$CBBS_R2_BUCKET/storage/$BACKUP_ID"
+          export RCLONE_CONFIG_CRYPT_PASSWORD="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD")"
+          export RCLONE_CONFIG_CRYPT_PASSWORD2="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2")"
+          unset CBBS_STORAGE_BACKUP_CRYPT_PASSWORD CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2
 
           aws s3api head-bucket --bucket "$CBBS_R2_BUCKET" \
             --endpoint-url "$CBBS_R2_ENDPOINT"
@@ -179,15 +193,16 @@ jobs:
           while IFS= read -r bucket; do
             [[ -z "$bucket" ]] && continue
             source="platform:$bucket"
-            destination="r2:$CBBS_R2_BUCKET/storage/$BACKUP_ID/$bucket"
+            destination="crypt:$bucket"
 
+            # Crypt encrypts the contents and bucket/object names before the
+            # bytes reach R2. Metadata needed by the application is retained.
             rclone copy "$source" "$destination" \
               --metadata --transfers 4 --checkers 8 \
               --retries 3 --low-level-retries 5 --stats 30s
 
-            # Download both sides and compare file contents. This is more
-            # bandwidth-intensive than relying on provider-specific ETags,
-            # but avoids treating matching object sizes as proof of integrity.
+            # Decrypt the R2 copy through the crypt remote while comparing
+            # file contents with the original Supabase objects.
             rclone check "$source" "$destination" --download \
               --retries 1 --low-level-retries 1
 
@@ -205,9 +220,9 @@ jobs:
 
             total_objects=$((total_objects + source_count))
             total_bytes=$((total_bytes + source_bytes))
-            jq -cn --arg bucket "$bucket" --arg prefix "storage/$BACKUP_ID/$bucket" \
+            jq -cn --arg bucket "$bucket" --arg prefix "storage/$BACKUP_ID/[rclone-crypt]" \
               --argjson objects "$source_count" --argjson bytes "$source_bytes" \
-              '{bucket:$bucket, prefix:$prefix, objects:$objects, bytes:$bytes}' \
+              '{bucket:$bucket, prefix:$prefix, objects:$objects, bytes:$bytes, encryption:"rclone-crypt"}' \
               >> "$RUNNER_TEMP/storage-manifest-items.jsonl"
           done < "$database_buckets"
 
@@ -295,6 +310,7 @@ jobs:
             echo "storage_objects=$storage_objects"
             echo "storage_object_bytes_included=$([[ "$storage_objects" == "0" ]] && echo not-required || echo yes)"
             echo "storage_backup_prefix=storage/$BACKUP_ID/"
+            echo "storage_client_side_encryption=rclone-crypt"
             echo "vault_secret_count=$vault_secret_count"
             echo "vault_root_key_included=no"
             echo "migration_history_rows=$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from supabase_migrations.schema_migrations')"
