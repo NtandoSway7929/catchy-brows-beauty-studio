@@ -40,7 +40,7 @@ supabase --version
 supabase db dump --help
 ```
 
-Then, after securely setting `SUPABASE_DB_URL` in the trusted execution environment, export schema, data and custom roles separately:
+Then, after securely setting `SUPABASE_DB_URL` in the trusted execution environment, ensure any reserved characters in the database username/password are percent-encoded in the connection URL, and export schema, data and custom roles separately:
 
 ```powershell
 supabase db dump --remote="$env:SUPABASE_DB_URL" --schema public,app_private --file "<SECURE_BACKUP_PATH>\cbbs-schema.sql"
@@ -111,6 +111,7 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Type | Name | Value |
 |---|---|---|
 | Variable | `CBBS_BACKUP_ENABLED` | Leave unset or `false` until all configuration and recovery prerequisites are approved; set to `true` only when ready |
+| Variable | `CBBS_CLOUDFLARE_ACCOUNT_ID` | Account ID of the separately verified CBBS Cloudflare account |
 | Variable | `CBBS_R2_BUCKET` | Name of the private bucket created in the dedicated CBBS Cloudflare account |
 | Variable | `CBBS_BACKUP_AGE_RECIPIENT` | Public `age1...` recipient generated from the offline recovery key |
 | Secret | `CBBS_SUPABASE_DB_URL` | Supabase Session Pooler connection string for PostgreSQL |
@@ -119,6 +120,10 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Secret | `CBBS_R2_SECRET_ACCESS_KEY` | Matching R2 secret access key |
 
 Keep the matching age **private** key offline, separate from GitHub and Cloudflare. Without it, the encrypted backup cannot be decrypted. Restrict the R2 token to this bucket and do not enable public bucket access or attach an R2 public hostname.
+
+The workflow pins Supabase CLI 3.0.0 for reproducible `--remote=<database-url>` behavior. It requires the R2 endpoint hostname to exactly match the separately declared CBBS Cloudflare account ID; this is a configuration consistency check, not independent proof of account ownership. Verify the account ID in the dedicated CBBS Cloudflare dashboard before entering it.
+
+Generate the encryption key pair on a trusted offline machine with `age-keygen -o cbbs-backup.agekey`, then derive the public recipient using `age-keygen -y cbbs-backup.agekey`. Put only the public `age1...` recipient in the GitHub variable. Keep `cbbs-backup.agekey` offline in a separate secure location; never upload it to GitHub or Cloudflare.
 
 The workflow is intentionally an **application-schema/data snapshot only**. It excludes Supabase-managed Auth and Storage schemas and stops once an Auth user, Storage bucket or Storage object exists. It is not the complete recovery design required for production. A separate Auth/factor and Storage-object recovery method, backup retention policy, decryption check and isolated restore rehearsal remain mandatory.
 
