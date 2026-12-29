@@ -12,7 +12,7 @@ This register distinguishes public vendor contract terms from evidence that the 
 |---|---|---|---|
 | Supabase | Current Data Processing Addendum (DPA), Data Residency and Transfers FAQ, published subprocessor list dated 12 October 2026 | CBBS-linked connector confirms organisation “Catchy Brows Beauty Studio” on Free plan and project “Catchy Brows Beauty Studio Web” in eu-west-1; legal contracting entity and account-level acceptance of Terms/DPA remain unverified. | **Not approved for live CBBS customer information until customer identity, applicable terms, subprocessor scope and POPIA section 72 assessment are verified.** |
 | Cloudflare | DPA version 6.4 effective 3 April 2026, R2/Workers data-localisation documents, Cloudflare service subprocessor list dated 1 October 2025 | CBBS-linked connector authenticates through the dedicated CBBS connection; account details, legal billing profile, subscription/plan, Main Agreement version and DPA acceptance are not verified. | **Not approved for live CBBS customer information until the actual Main Agreement/DPA, legal customer and applicable product/plan terms are verified.** |
-| GitHub | GitHub Data Protection Agreement (DPA), General Privacy Statement effective 27 April 2026, Subprocessor list and GitHub Pages HTTPS guidance | The repository is under a personal GitHub User account and is public. No signed or otherwise applicable GitHub Customer Agreement for the CBBS legal entity, or DPA applicability record for this repository, has been verified. GitHub's published subprocessor list is described as applying to Enterprise customer services governed by its DPA. | **Continue source control/static publication only; do not store customer Personal Information or secrets in the repository. Keep customer password authentication and payment-card transactions off GitHub Pages.** |
+| GitHub | GitHub Data Protection Agreement (DPA), General Privacy Statement effective 27 April 2026, Subprocessor list, GitHub Pages HTTPS guidance and GitHub Actions hosted-runner documentation | The repository is under a personal GitHub User account and is public. No signed or otherwise applicable GitHub Customer Agreement for the CBBS legal entity, or DPA applicability record for this repository/Actions use, has been verified. If enabled, the planned backup job uses a GitHub-hosted VM to process plaintext database exports and Storage object bytes before client-side encryption. The runner's exact geographic region is not pinned by ubuntu-latest. | **Continue public source control/static publication only. Do not store customer Personal Information or secrets in the repository. Do not run the backup job until GitHub runner processing, contract applicability and the POPIA transfer ground are approved. Keep customer password authentication and payment-card transactions off GitHub Pages.** |
 
 **No vendor has been granted blanket authorisation by this review.** Supabase, Cloudflare and GitHub services are in the architecture, but their exact legal counterparties, contractual status and processing roles must be established against the account-specific agreements.
 
@@ -225,7 +225,17 @@ The Terms state that:
 
 Keep all customer Personal Information, enquiry exports, production database dumps, access tokens, passwords, API keys, backup recovery keys, private certificates and support screenshots containing customer information out of the repository, issues, pull requests and CI logs. Do not rely on making a repository private or opting out of AI Feature input/output use as permission to commit customer data or secrets. A move to an organisation or a negotiated Customer Agreement would require a separate account-contract decision and would not retrospectively make public repository content private or withdraw rights already granted.
 
-### 5.3 GitHub Pages sensitive-transaction boundary
+### 5.3 GitHub Actions hosted runners — proposed backup processing
+
+**Documents reviewed:** [Using GitHub-hosted runners](https://docs.github.com/en/actions/how-tos/manage-runners/github-hosted-runners/use-github-hosted-runners) and [GitHub Actions secure-use guidance](https://docs.github.com/en/actions/reference/security/secure-use).
+
+The proposed backup workflow uses the ubuntu-latest runner label. The workflow connects to the Supabase database and writes logical SQL exports to the GitHub-hosted VM's temporary filesystem. It archives and encrypts the database export with age on that VM before uploading the encrypted archive to the private EU-jurisdiction R2 bucket. If Storage objects exist, the runner reads the object bytes from Supabase and encrypts them locally through rclone crypt before upload.
+
+GitHub confirms that it provisions a new VM for each hosted job and decommissions it when the job ends. This reduces persistent runner-state exposure but does not remove GitHub from the processing chain: while the job runs, its VM can access plaintext CBBS database exports and, if present, Storage bytes. The workflow's runner label does not specify a fixed geographic region. No backup has run and no live CBBS customer information has been processed by this workflow.
+
+**Contract and POPIA consequence:** the GitHub agreement/DPA that applies to a public repository under an individual User account, GitHub Actions usage, the runner's actual processing location and the onward-processing terms must be established before a backup job handles live personal information. Do not treat age/rclone encryption of the R2 upload as proof that GitHub never receives plaintext. The workflow now contains a separate CBBS_BACKUP_GITHUB_RUNNER_APPROVED=true gate in addition to CBBS_BACKUP_ENABLED=true; this only prevents accidental execution and is not itself legal approval.
+
+### 5.4 GitHub Pages sensitive-transaction boundary
 
 GitHub states that GitHub Pages sites should not be used for sensitive transactions such as sending passwords or credit-card numbers. HTTPS is supported, but HTTPS alone does not override that warning.
 
@@ -233,7 +243,7 @@ The current guest appointment and event forms submit data from the browser direc
 
 The authenticated customer/owner session-broker path is a different issue: the Worker is not deployed or routed, and the website cannot be treated as having a live first-party authenticated API merely because the Worker source exists. **Do not enable password sign-in, customer sessions or payment-card collection on the current GitHub Pages origin.** Resolve the final secure custom-domain/backend route and test where credentials are transmitted before enabling authentication.
 
-### 5.4 Account evidence required
+### 5.5 Account evidence required
 
 Before treating GitHub as a contracted processor for CBBS, retain:
 - confirmation whether the GitHub account is used personally or under a CBBS/Swayphics legal entity;
