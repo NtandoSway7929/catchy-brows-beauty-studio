@@ -98,7 +98,7 @@ The workflow:
 - Runs only on `refs/heads/main`, never on pull-request branches.
 - Uses Supabase CLI **3.6.0**, follows the current restore guide, and verifies Docker is available because the CLI runs `pg_dump` in a container.
 - Checks that the R2 endpoint matches the separately supplied CBBS Cloudflare account ID.
-- Fails closed while any Storage object exists, because object bytes are not yet backed up.
+- Fails closed while any Storage object exists, because object bytes are not yet backed up; it also stops if `vault.secrets` is non-empty because the project encryption root key is not yet included in the workflow.
 - Exports the application-owned schema, full database data (including Auth state and Storage metadata), custom database roles and both `supabase_migrations` schema/data history files.
 - Exports a separate Auth/Storage customisation SQL file for inspection; it is not a file to restore wholesale.
 - Adds a manifest including the live migration-history row count.
@@ -188,7 +188,7 @@ The current project has zero Auth users, Storage buckets and Storage objects. Th
 | Encrypted off-site copy | Not created |
 | Storage object bytes | None currently; separate transfer not yet implemented |
 | Auth provider/API-key reconfiguration | Not prepared for a replacement target |
-| Vault root key | Extension present, zero Vault secrets; no export made |
+| Vault root key | Extension present, zero Vault secrets; workflow fails closed if secrets appear; no export made |
 | R2 retention/lifecycle | Not configured |
 | Isolated managed-project restore rehearsal | Not performed |
 
