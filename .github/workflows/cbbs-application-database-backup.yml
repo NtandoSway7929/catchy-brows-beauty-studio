@@ -288,6 +288,69 @@ jobs:
           test -s "$dump_dir/migration-history-data.sql"
           test -f "$dump_dir/auth-storage-customizations.sql"
 
+          # Fail closed if the CLI data-only export omitted any non-empty
+          # application, Auth or Storage table. Supabase's restore guide
+          # confirms Auth/Storage rows are included in data.sql; their managed
+          # schema definitions remain platform-owned and are not restored.
+          managed_data_row_counts="$(psql "$SUPABASE_DB_URL" -X -q -v ON_ERROR_STOP=1 -AtF '|' <<'SQL'
+          CREATE TEMP TABLE cbbs_backup_relation_counts (
+            relation text PRIMARY KEY,
+            row_count bigint NOT NULL
+          );
+          DO $cbbs$
+          DECLARE
+            target record;
+          BEGIN
+            FOR target IN
+              SELECT n.nspname, c.relname
+              FROM pg_class c
+              JOIN pg_namespace n ON n.oid = c.relnamespace
+              WHERE c.relkind = 'r'
+                AND n.nspname IN ('public', 'app_private', 'auth', 'storage')
+                AND NOT (n.nspname = 'storage' AND c.relname IN ('buckets_vectors', 'vector_indexes'))
+                AND NOT EXISTS (
+                  SELECT 1
+                  FROM pg_depend d
+                  WHERE d.classid = 'pg_class'::regclass
+                    AND d.objid = c.oid
+                    AND d.deptype = 'e'
+                )
+              ORDER BY n.nspname, c.relname
+            LOOP
+              EXECUTE format(
+                'INSERT INTO pg_temp.cbbs_backup_relation_counts (relation, row_count) SELECT %L, count(*) FROM %I.%I',
+                target.nspname || '.' || target.relname,
+                target.nspname,
+                target.relname
+              );
+            END LOOP;
+          END
+          $cbbs$;
+          SELECT relation, row_count
+          FROM pg_temp.cbbs_backup_relation_counts
+          ORDER BY relation;
+          SQL
+          )"
+
+          while IFS='|' read -r relation row_count; do
+            [[ -z "$relation" ]] && continue
+            if [[ ! "$row_count" =~ ^[0-9]+$ ]]; then
+              echo "::error::Could not verify the row count for $relation."
+              exit 1
+            fi
+            if (( row_count > 0 )) && ! grep -Fq "COPY $relation (" "$dump_dir/data.sql"; then
+              echo "::error::Database table $relation contains $row_count rows but is absent from data.sql. Refusing an incomplete backup."
+              exit 1
+            fi
+          done <<< "$managed_data_row_counts"
+
+          migration_history_rows="$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from supabase_migrations.schema_migrations')"
+          if (( migration_history_rows > 0 )) && ! grep -Fq 'COPY supabase_migrations.schema_migrations (' "$dump_dir/migration-history-data.sql"; then
+            echo "::error::Migration history contains rows but is absent from the separate migration-history data dump."
+            exit 1
+          fi
+          echo "Verified every non-empty application/Auth/Storage table and migration history is present in the data exports."
+
           current_fingerprint_components="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -AtF '|' -c \
             "select
               md5(coalesce((select string_agg((to_jsonb(o) - 'last_accessed_at')::text, E'\n' order by o.id) from storage.objects o), '')),
