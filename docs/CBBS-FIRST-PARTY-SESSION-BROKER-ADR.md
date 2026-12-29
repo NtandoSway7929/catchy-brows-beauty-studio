@@ -78,7 +78,7 @@ Use one SQLite-backed Durable Object instance per session:
 4. Encrypt the stored token payload with AES-256-GCM using a dedicated Worker secret. Use a fresh random nonce for every encryption operation.
 5. Serialize refresh-token rotation for the session so simultaneous browser requests cannot race and overwrite a newer refresh token with an older one.
 6. Revoke the Supabase session on explicit sign-out when possible, then delete the stored session and expire the cookie. Expired, malformed or undecryptable session data must fail closed.
-7. Enforce both idle and absolute session expiry. Proposed starting values for review are a 30-minute idle timeout and a 12-hour absolute lifetime; these values are not yet approved.
+7. Enforce both idle and absolute session expiry. The current source defaults are a 30-minute idle timeout and a 12-hour absolute lifetime; these values are not approved for production until the owner signs off. Each session schedules a Durable Object alarm at the earlier deadline. The idempotent alarm handler re-reads the timestamps, reschedules if activity moved the idle deadline, and deletes the encrypted row and alarm after expiry. The alarm is not rewritten on every request.
 
 The Durable Object namespace should be restricted to the `eu` jurisdiction. Cloudflare currently documents EU, US and FedRAMP jurisdiction restrictions. Its Africa location hint is not a guarantee and Cloudflare's current documentation says Durable Objects do not currently spawn in Africa. The selected EU jurisdiction gives a known region, consistent with the existing Supabase project in `eu-west-1`, but it is still cross-border processing and must be included in the POPIA section 72 assessment.
 
@@ -193,7 +193,8 @@ Suggested release sequence:
 - Cookie flags, host-only scope and `Path=/api` are correct. No cookie is forwarded to normal static document or asset paths.
 - No access or refresh token is exposed through any browser response, storage API, HTML, source map, URL or log.
 - Session payloads are encrypted at rest; invalid ciphertext and invalid session IDs fail closed.
-- Idle and absolute expiry work; sign-out and revocation work; refresh rotation survives parallel requests and Worker restart.
+- Idle and absolute expiry are enforced on reads and by scheduled Durable Object alarms; expired rows are removed even when the browser never returns.
+- Synthetic tests cover idle expiry, absolute expiry, alarm scheduling/rescheduling/cleanup, corrupted ciphertext rejection, and concurrent refresh-token rotation. These tests run in the local Workers runtime and do not replace deployed browser-level testing.
 - AAL1 cannot access any owner/customer data operation. AAL2 owner and verified customer flows work only within their existing database boundaries.
 - An authenticated non-owner cannot become an owner through sign-in, TOTP enrolment or a browser-controlled request.
 - Exact-origin, CSRF, content-type, request-size, rate-limit and allowlist controls reject invalid requests.
@@ -211,4 +212,6 @@ No code or production infrastructure was changed by this architecture review:
 - No Supabase schema, Auth setting, token, session or data was changed.
 - No GitHub Pages deployment was performed.
 
-PR #25 remains draft and unmerged. The next implementation milestone should be the Worker session broker with synthetic test coverage, prepared independently of the unresolved domain registration/delegation step.
+PR #25 remains draft and unmerged. Subsequent source-only implementation work added the session-vault alarm cleanup and synthetic tests. A live read-only catalog check also confirmed all 43 owner RPCs and 2 customer RPCs in the Worker allowlists exist exactly once, are authenticated-executable but not anon-executable, are SECURITY DEFINER, contain a detected identity/owner guard, and pin `search_path` to `pg_catalog`.
+
+**Current next milestone:** close the production gates before activating the broker: verify the separately controlled CBBS Cloudflare account and domain, complete POPIA section 72/data-transfer review, approve session lifetime defaults, configure secrets through an approved secure process, deploy the Worker and `/api/*` route, and complete real HTTPS browser E2E and rollback tests. Until then, authenticated screens remain intentionally unavailable and no owner identity should be provisioned.
