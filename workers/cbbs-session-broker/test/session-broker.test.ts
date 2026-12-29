@@ -163,6 +163,117 @@ describe("CBBS first-party session broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("expires an idle session and removes its stored token ciphertext", async () => {
+    const { response: login, ctx } = await signIn();
+    const sid = cookieValue(login);
+    const stub = ctx.exports.SessionVault.getByName(await hashSid(sid));
+    const now = Date.now();
+
+    await runInDurableObject(
+      stub as never,
+      async (_instance: SessionVault, state) => {
+        state.storage.sql.exec(
+          "UPDATE cbbs_sessions SET last_seen_at = ?, expires_at = ? WHERE singleton = 1",
+          now - (30 * 60 * 1000 + 1),
+          now + 60 * 60 * 1000
+        );
+      }
+    );
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await worker.fetch(
+      makeRequest("/api/session", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const remaining = await runInDurableObject(
+      stub as never,
+      async (_instance: SessionVault, state) =>
+        state.storage.sql.exec("SELECT singleton FROM cbbs_sessions").toArray()
+    );
+    expect(remaining).toHaveLength(0);
+  });
+
+  it("enforces the absolute session expiry even when the session was recently active", async () => {
+    const { response: login, ctx } = await signIn();
+    const sid = cookieValue(login);
+    const stub = ctx.exports.SessionVault.getByName(await hashSid(sid));
+    const now = Date.now();
+
+    await runInDurableObject(
+      stub as never,
+      async (_instance: SessionVault, state) => {
+        state.storage.sql.exec(
+          "UPDATE cbbs_sessions SET last_seen_at = ?, expires_at = ? WHERE singleton = 1",
+          now,
+          now - 1
+        );
+      }
+    );
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await worker.fetch(
+      makeRequest("/api/session", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("fails closed and deletes a session row when its encrypted payload is corrupted", async () => {
+    const { response: login, ctx } = await signIn();
+    const sid = cookieValue(login);
+    const stub = ctx.exports.SessionVault.getByName(await hashSid(sid));
+
+    await runInDurableObject(
+      stub as never,
+      async (_instance: SessionVault, state) => {
+        state.storage.sql.exec(
+          "UPDATE cbbs_sessions SET ciphertext = ? WHERE singleton = 1",
+          "AAAA"
+        );
+      }
+    );
+
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const response = await worker.fetch(
+      makeRequest("/api/session", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get("Set-Cookie")).toContain("Max-Age=0");
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    const remaining = await runInDurableObject(
+      stub as never,
+      async (_instance: SessionVault, state) =>
+        state.storage.sql.exec("SELECT singleton FROM cbbs_sessions").toArray()
+    );
+    expect(remaining).toHaveLength(0);
+  });
+
   it("rotates an expired access/refresh token pair without returning either token", async () => {
     const { response: login } = await signIn({ expiresIn: 0 });
     const sid = cookieValue(login);
