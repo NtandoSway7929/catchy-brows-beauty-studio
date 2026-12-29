@@ -19,7 +19,7 @@ jobs:
     # have been configured. Never run an untrusted PR branch with DB credentials.
     if: github.ref == 'refs/heads/main' && vars.CBBS_BACKUP_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 120
     env:
       SUPABASE_DB_URL: ${{ secrets.CBBS_SUPABASE_DB_URL }}
       CBBS_CLOUDFLARE_ACCOUNT_ID: ${{ vars.CBBS_CLOUDFLARE_ACCOUNT_ID }}
@@ -27,6 +27,8 @@ jobs:
       CBBS_R2_BUCKET: ${{ vars.CBBS_R2_BUCKET }}
       CBBS_R2_ACCESS_KEY_ID: ${{ secrets.CBBS_R2_ACCESS_KEY_ID }}
       CBBS_R2_SECRET_ACCESS_KEY: ${{ secrets.CBBS_R2_SECRET_ACCESS_KEY }}
+      CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID: ${{ secrets.CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID }}
+      CBBS_SUPABASE_STORAGE_SECRET_ACCESS_KEY: ${{ secrets.CBBS_SUPABASE_STORAGE_SECRET_ACCESS_KEY }}
       CBBS_BACKUP_AGE_RECIPIENT: ${{ vars.CBBS_BACKUP_AGE_RECIPIENT }}
       AWS_ACCESS_KEY_ID: ${{ secrets.CBBS_R2_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.CBBS_R2_SECRET_ACCESS_KEY }}
@@ -74,33 +76,150 @@ jobs:
         with:
           version: 3.6.0
 
-      - name: Fail closed if Storage objects exist
+      - name: Prepare backup identifier
+        id: backup_context
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "backup_id=$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short=12 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Inspect Storage inventory and Vault prerequisites
+        id: inventory
         shell: bash
         run: |
           set -euo pipefail
           counts="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc \
-            "select (select count(*) from auth.users), (select count(*) from storage.buckets), (select count(*) from storage.objects);")"
-          IFS='|' read -r auth_users storage_buckets storage_objects <<< "$counts"
-          printf 'Auth users: %s; Storage buckets: %s; Storage objects: %s\n' \
-            "$auth_users" "$storage_buckets" "$storage_objects"
-          if [[ "$storage_objects" != "0" ]]; then
-            echo "::error::Storage object bytes are not yet copied to off-site storage. The workflow will not create a misleading partial recovery point."
+            "select (select count(*) from auth.users), (select count(*) from storage.buckets), (select count(*) from storage.objects), (select count(*) from vault.secrets);")"
+          IFS='|' read -r auth_users storage_buckets storage_objects vault_secret_count <<< "$counts"
+          printf 'Auth users: %s; Storage buckets: %s; Storage objects: %s; Vault secrets: %s\n' \
+            "$auth_users" "$storage_buckets" "$storage_objects" "$vault_secret_count"
+
+          if [[ "$storage_buckets" == "0" && "$storage_objects" != "0" ]]; then
+            echo "::error::Storage objects exist but no Storage buckets are recorded. Refusing an incomplete backup."
             exit 1
           fi
-
-          vault_secret_count="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc 'select count(*) from vault.secrets;')"
-          printf 'Vault secrets: %s\\n' "$vault_secret_count"
           if [[ "$vault_secret_count" != "0" ]]; then
             echo "::error::Vault secrets exist, but the project encryption root key is not included in this workflow. Arrange and test separate root-key recovery before continuing."
             exit 1
           fi
 
+          echo "auth_users=$auth_users" >> "$GITHUB_OUTPUT"
+          echo "storage_buckets=$storage_buckets" >> "$GITHUB_OUTPUT"
+          echo "storage_objects=$storage_objects" >> "$GITHUB_OUTPUT"
+          echo "vault_secret_count=$vault_secret_count" >> "$GITHUB_OUTPUT"
+
+          mkdir -p "$RUNNER_TEMP/cbbs-db-dump"
+          printf '[]\n' > "$RUNNER_TEMP/cbbs-db-dump/storage-manifest.json"
+
+      - name: Install pinned rclone
+        if: steps.inventory.outputs.storage_objects != '0'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/rclone-v1.76.1-linux-amd64.zip"
+          curl --fail --silent --show-error --location \
+            https://downloads.rclone.org/v1.76.1/rclone-v1.76.1-linux-amd64.zip \
+            --output "$archive"
+          echo "76e009a1d5d9325eeec3f9e0f6140c48f7b06a8cc66cec4d8ce8f1024ffa6c31  $archive" | sha256sum --check
+          mkdir -p "$RUNNER_TEMP/rclone"
+          unzip -q "$archive" -d "$RUNNER_TEMP/rclone"
+          install "$RUNNER_TEMP/rclone/rclone-v1.76.1-linux-amd64/rclone" "$RUNNER_TEMP/rclone-bin"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/rclone-bin" version
+
+      - name: Copy and verify Storage objects to this backup's R2 prefix
+        if: steps.inventory.outputs.storage_objects != '0'
+        shell: bash
+        env:
+          BACKUP_ID: ${{ steps.backup_context.outputs.backup_id }}
+          STORAGE_OBJECTS: ${{ steps.inventory.outputs.storage_objects }}
+          RCLONE_CONFIG_PLATFORM_TYPE: s3
+          RCLONE_CONFIG_PLATFORM_PROVIDER: Other
+          RCLONE_CONFIG_PLATFORM_ACCESS_KEY_ID: ${{ secrets.CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_PLATFORM_SECRET_ACCESS_KEY: ${{ secrets.CBBS_SUPABASE_STORAGE_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_PLATFORM_ENDPOINT: https://bvqelwkeoqfzdacaoerp.storage.supabase.co/storage/v1/s3
+          RCLONE_CONFIG_PLATFORM_REGION: eu-west-1
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.CBBS_R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.CBBS_R2_SECRET_ACCESS_KEY }}
+          RCLONE_CONFIG_R2_REGION: auto
+          RCLONE_CONFIG_R2_ENDPOINT: ${{ secrets.CBBS_R2_ENDPOINT }}
+        run: |
+          set -euo pipefail
+
+          if [[ -z "$RCLONE_CONFIG_PLATFORM_ACCESS_KEY_ID" || -z "$RCLONE_CONFIG_PLATFORM_SECRET_ACCESS_KEY" ]]; then
+            echo "::error::Storage objects exist but the Supabase S3 access key pair is not configured."
+            exit 1
+          fi
+
+          aws s3api head-bucket --bucket "$CBBS_R2_BUCKET" \
+            --endpoint-url "$CBBS_R2_ENDPOINT"
+
+          database_buckets="$RUNNER_TEMP/database-buckets.txt"
+          source_buckets="$RUNNER_TEMP/source-buckets.txt"
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc \
+            'select name from storage.buckets order by name' > "$database_buckets"
+          rclone lsf platform: --dirs-only | sed 's#/$##' | sed '/^$/d' | sort > "$source_buckets"
+          diff -u "$database_buckets" "$source_buckets"
+
+          manifest="$RUNNER_TEMP/cbbs-db-dump/storage-manifest.json"
+          : > "$RUNNER_TEMP/storage-manifest-items.jsonl"
+          total_objects=0
+          total_bytes=0
+
+          while IFS= read -r bucket; do
+            [[ -z "$bucket" ]] && continue
+            source="platform:$bucket"
+            destination="r2:$CBBS_R2_BUCKET/storage/$BACKUP_ID/$bucket"
+
+            rclone copy "$source" "$destination" \
+              --metadata --transfers 4 --checkers 8 \
+              --retries 3 --low-level-retries 5 --stats 30s
+
+            # Check checksums where the S3 implementations expose a common
+            # hash; the restore rehearsal also performs a full --download check.
+            rclone check "$source" "$destination" --retries 1 --low-level-retries 1
+
+            source_stats="$(rclone size "$source" --json)"
+            target_stats="$(rclone size "$destination" --json)"
+            source_count="$(jq -r '.count' <<< "$source_stats")"
+            target_count="$(jq -r '.count' <<< "$target_stats")"
+            source_bytes="$(jq -r '.bytes' <<< "$source_stats")"
+            target_bytes="$(jq -r '.bytes' <<< "$target_stats")"
+
+            if [[ "$source_count" != "$target_count" || "$source_bytes" != "$target_bytes" ]]; then
+              echo "::error::Storage bucket $bucket count/size differs after the R2 copy."
+              exit 1
+            fi
+
+            total_objects=$((total_objects + source_count))
+            total_bytes=$((total_bytes + source_bytes))
+            jq -cn --arg bucket "$bucket" --arg prefix "storage/$BACKUP_ID/$bucket" \
+              --argjson objects "$source_count" --argjson bytes "$source_bytes" \
+              '{bucket:$bucket, prefix:$prefix, objects:$objects, bytes:$bytes}' \
+              >> "$RUNNER_TEMP/storage-manifest-items.jsonl"
+          done < "$database_buckets"
+
+          if [[ "$total_objects" != "$STORAGE_OBJECTS" ]]; then
+            echo "::error::Copied object count ($total_objects) differs from database Storage row count ($STORAGE_OBJECTS)."
+            exit 1
+          fi
+
+          jq -s '.' "$RUNNER_TEMP/storage-manifest-items.jsonl" > "$manifest"
+          echo "Copied and checked $total_objects Storage objects ($total_bytes bytes) into storage/$BACKUP_ID/."
+
       - name: Dump database schema, data, customizations and roles
         shell: bash
+        env:
+          BACKUP_ID: ${{ steps.backup_context.outputs.backup_id }}
+          VAULT_SECRET_COUNT: ${{ steps.inventory.outputs.vault_secret_count }}
         run: |
           set -euo pipefail
           dump_dir="$RUNNER_TEMP/cbbs-db-dump"
           mkdir -p "$dump_dir"
+          test -s "$dump_dir/storage-manifest.json"
+          vault_secret_count="$VAULT_SECRET_COUNT"
 
           # Default schema dump captures application-owned schemas while the
           # CLI filters platform-managed schema definitions.
@@ -151,7 +270,8 @@ jobs:
             echo "auth_users=$auth_users"
             echo "storage_buckets=$storage_buckets"
             echo "storage_objects=$storage_objects"
-            echo "storage_object_bytes_included=no"
+            echo "storage_object_bytes_included=$([[ "$storage_objects" == "0" ]] && echo not-required || echo yes)"
+            echo "storage_backup_prefix=storage/$BACKUP_ID/"
             echo "vault_secret_count=$vault_secret_count"
             echo "vault_root_key_included=no"
             echo "migration_history_rows=$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from supabase_migrations.schema_migrations')"
@@ -162,15 +282,17 @@ jobs:
             echo "created_at_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
             echo "database_version=$(psql "$SUPABASE_DB_URL" -Atqc 'show server_version')"
             echo "sensitivity=contains Auth password hashes, MFA factor secrets and active refresh tokens when present"
-            echo "restore_note=Supabase documents this dump sequence for platform-to-self-hosted restoration; managed-to-managed recovery is not established by this workflow."
+            echo "restore_note=Supabase documents managed-to-managed CLI logical restore; Storage object bytes are copied to the matching storage/$BACKUP_ID/ prefix."
           } > "$dump_dir/MANIFEST.txt"
 
       - name: Encrypt backup locally
         id: encrypt
         shell: bash
+        env:
+          BACKUP_ID: ${{ steps.backup_context.outputs.backup_id }}
         run: |
           set -euo pipefail
-          backup_id="$(date -u +%Y%m%dT%H%M%SZ)-${GITHUB_SHA::12}"
+          backup_id="$BACKUP_ID"
           archive="$RUNNER_TEMP/cbbs-db-state-$backup_id.tar.gz"
           encrypted="$archive.age"
 
@@ -215,6 +337,8 @@ jobs:
         if: always()
         shell: bash
         run: |
-          rm -rf "$RUNNER_TEMP/cbbs-db-dump"
+          rm -rf "$RUNNER_TEMP/cbbs-db-dump" "$RUNNER_TEMP/rclone"
+          rm -f "$RUNNER_TEMP/rclone-v1.76.1-linux-amd64.zip" "$RUNNER_TEMP/rclone-bin"
           rm -f "$RUNNER_TEMP"/cbbs-db-state-*.tar.gz "$RUNNER_TEMP"/cbbs-db-state-*.tar.gz.age
+          rm -f "$RUNNER_TEMP"/database-buckets.txt "$RUNNER_TEMP"/source-buckets.txt "$RUNNER_TEMP"/storage-manifest-items.jsonl
           rm -f "$RUNNER_TEMP/roundtrip.age"
