@@ -91,6 +91,8 @@ The raw event-quote bearer token is generated client-side and only its hash is s
 
 ## Cross-border and privacy controls
 
+The unsigned [CBBS–Swayphics Operator and Personal Information Processing Agreement draft](CBBS-SWAYPHICS-OPERATOR-AGREEMENT-DRAFT.md) is now available for legal and party review. It is not executed and does not authorise production processing. Exact legal identities, authority to sign, fees/liability terms, provider agreements, retention schedule and section 72 assessments remain open.
+
 A separate [CBBS data retention and deletion decision register](CBBS-DATA-RETENTION-REGISTER.md) now maps the personal-data tables, current expiry behaviour and linked/append-only records. It deliberately assigns no fixed periods pending approval by the responsible party and review of tax/accounting/contract duties. There is no general customer deletion workflow, backup lifecycle rule or full notification-payload purge in production. No data was deleted and no retention automation was enabled.
 
 A preliminary technical/legal issue register is documented in [CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md](CBBS-POPIA-CROSS-BORDER-ASSESSMENT.md). It distinguishes Supabase's EU project region and out-of-region support/telemetry, Cloudflare's EU-restricted R2/Durable Object state from global Worker ingress, and GitHub Pages' sensitive-transaction warning. It is not legal sign-off; contracting-entity verification, written operator terms and a section 72 legal determination remain P0 release gates.
