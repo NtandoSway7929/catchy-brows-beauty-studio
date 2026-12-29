@@ -98,13 +98,36 @@ The manifest records each logical source bucket, encrypted destination prefix, o
 During a managed-project restore, restore the database first (so the Storage object metadata rows and ownership references exist), then copy each stored bucket snapshot back into its original bucket. Use `--metadata --ignore-times` because metadata rows already exist in the restored database and the target object store may not yet contain the object bytes:
 
 ```sh
-# Configure the rclone "crypt" remote over the R2 prefix for this backup.
-# Supply the same password pair stored in the CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1
-# and CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2_V1 secrets, and obscure them with rclone.
+# Use rclone 1.76.1 or a later compatible release.
+# Configure the new managed Supabase project's Storage S3 access key pair.
+export RCLONE_CONFIG_PLATFORM_TYPE=s3
+export RCLONE_CONFIG_PLATFORM_PROVIDER=Other
+export RCLONE_CONFIG_PLATFORM_ACCESS_KEY_ID="<TARGET_SUPABASE_S3_ACCESS_KEY>"
+export RCLONE_CONFIG_PLATFORM_SECRET_ACCESS_KEY="<TARGET_SUPABASE_S3_SECRET_KEY>"
+export RCLONE_CONFIG_PLATFORM_ENDPOINT="https://<NEW_PROJECT_REF>.storage.supabase.co/storage/v1/s3"
+export RCLONE_CONFIG_PLATFORM_REGION="<NEW_PROJECT_REGION>"
 
+# Configure the dedicated CBBS R2 backup bucket.
+export RCLONE_CONFIG_R2_TYPE=s3
+export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
+export RCLONE_CONFIG_R2_ACCESS_KEY_ID="<CBBS_R2_ACCESS_KEY>"
+export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="<CBBS_R2_SECRET_KEY>"
+export RCLONE_CONFIG_R2_REGION=auto
+export RCLONE_CONFIG_R2_ENDPOINT="https://<CBBS_CLOUDFLARE_ACCOUNT_ID>.r2.cloudflarestorage.com"
+
+# Recreate the exact crypt v1 remote used by the backup job.
+export RCLONE_CONFIG_CRYPT_TYPE=crypt
+export RCLONE_CONFIG_CRYPT_REMOTE="r2:<CBBS_R2_BUCKET>/storage/<BACKUP_ID>"
+export RCLONE_CONFIG_CRYPT_FILENAME_ENCRYPTION=standard
+export RCLONE_CONFIG_CRYPT_DIRECTORY_NAME_ENCRYPTION=true
+export RCLONE_CONFIG_CRYPT_PASSWORD="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD_V1")"
+export RCLONE_CONFIG_CRYPT_PASSWORD2="$(rclone obscure "$CBBS_STORAGE_BACKUP_CRYPT_PASSWORD2_V1")"
+
+# Restore the bucket bytes after the database has been restored.
 rclone copy "crypt:<BUCKET_NAME>" "platform:<BUCKET_NAME>" \
   --metadata --ignore-times
 
+# Compare the decrypted backup against the restored plaintext bucket.
 rclone check "crypt:<BUCKET_NAME>" "platform:<BUCKET_NAME>" --download
 ```
 
