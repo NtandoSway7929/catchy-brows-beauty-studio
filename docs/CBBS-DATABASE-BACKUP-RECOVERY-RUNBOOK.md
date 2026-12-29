@@ -28,6 +28,8 @@ The export consists of three SQL files:
 
 The unscoped data export includes database rows from managed schemas, including Auth users/identities/factors/sessions and Storage metadata. The separate Auth/Storage schema dump is for inspecting application-defined policies/triggers on managed tables; do not restore the entire managed schema definition. Supabase's platform-to-self-hosted guide explicitly confirms that the data export contains password hashes, MFA factor secrets and active refresh tokens; the managed-project guide uses the same data-export pattern. Treat the archive as highly sensitive.
 
+Before encryption, the workflow also enumerates ordinary tables in `public`, `app_private`, `auth` and `storage` and checks that every non-empty relation has a corresponding `COPY` entry in `data.sql`. It excludes only the two vector-specific Storage tables that the documented managed-project restore command explicitly excludes. The `supabase_migrations` history is checked separately. This is a fail-closed completeness guard: if a non-empty source table is absent from its export, the backup job stops rather than uploading an incomplete archive. The inventory query was tested read-only against the live project; the full credentialed dump and content check have not yet run.
+
 To restore to a new managed Supabase project, Supabase documents this command sequence after preparing the target project and connection string:
 
 ```sh
@@ -54,6 +56,8 @@ A managed-project restore is a database restore, not a complete project clone. S
 - Auth settings and API keys, including provider setup and redirect configuration.
 - Realtime settings/publications, database settings and extensions, integrations and other project settings.
 - User-defined custom policies/triggers on `auth` and `storage` must be captured and recreated separately if they are not already managed by the CBBS migrations. Supabase recommends checking `supabase db diff --remote` for these customizations.
+
+**CBBS managed-schema customization baseline — 29 December 2026:** A live catalogue review found no RLS policies in either `auth` or `storage`, and no non-internal triggers on Auth tables. The 11 non-internal triggers found on Storage tables all call functions in the `storage` schema owned by `supabase_storage_admin`; these are Supabase-managed Storage service triggers, not CBBS application triggers. No CBBS-specific Auth/Storage policy or trigger currently needs to be recreated. The workflow still retains the managed-schema dump for inspection, and this review must be repeated before any future restore because later application changes could add customizations.
 
 A logical restore into a manually created target also has an encryption-key requirement when the source uses Supabase Vault or pgsodium: the target starts with a different root encryption key. Retrieve the source project's root key while the source is active and copy it to the target using the Supabase Management API before relying on restored Vault/column-encrypted data. Never place that key in the ordinary database archive. The alternative Supabase "Restore to a new project" and Branching flows copy the encryption root key automatically.
 
