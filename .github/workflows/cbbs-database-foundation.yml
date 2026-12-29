@@ -45,11 +45,43 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
-      - name: Validate notification and summary scheduler workflow YAML
+      - name: Validate notification, summary and backup workflow YAML
         run: |
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/cbbs-notification-dispatch.yml")'
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/cbbs-owner-summaries.yml")'
           ruby -e 'require "yaml"; YAML.parse_file(".github/workflows/cbbs-application-database-backup.yml")'
+      - name: Bash syntax-check embedded backup workflow scripts
+        shell: bash
+        run: |
+          ruby <<'RUBY'
+          require "yaml"
+          require "tmpdir"
+
+          path = ".github/workflows/cbbs-application-database-backup.yml"
+          workflow = YAML.load_file(path)
+          steps = workflow.fetch("jobs").fetch("backup").fetch("steps")
+
+          Dir.mktmpdir("cbbs-backup-shell") do |directory|
+            checked = 0
+            steps.each_with_index do |step, index|
+              script = step["run"]
+              next unless script.is_a?(String)
+              next unless step.fetch("shell", "bash") == "bash"
+
+              # GitHub evaluates these expressions before passing the script
+              # to Bash; substitute a harmless token for local syntax checks.
+              script = script.gsub(/\$\{\{.*?\}\}/, "placeholder")
+              file = File.join(directory, "step-#{index}.sh")
+              File.write(file, script)
+
+              unless system("bash", "-n", file)
+                abort "Bash syntax validation failed for workflow step: #{step["name"]}"
+              end
+              checked += 1
+            end
+            puts "Bash syntax validation passed for #{checked} embedded workflow steps."
+          end
+          RUBY
       - name: Set up Deno
         uses: denoland/setup-deno@v2
         with:
