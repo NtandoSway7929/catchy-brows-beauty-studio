@@ -118,9 +118,11 @@ Migration `20261229094535_cbbs_harden_private_notification_tables` has been appl
 
 The connected Supabase organization is confirmed to be on the Free plan. Supabase's current documentation limits automatic daily backups to Pro, Team and Enterprise plans; PITR is a paid add-on for those plans. The current Free project therefore needs manual exports and off-site copies.
 
-The CLI `db dump` command excludes Supabase-managed `auth` and `storage` schemas and does not include row data by default. A manual SQL dump alone is not a complete project backup. Auth identity/factor recovery and Storage object backups require separate procedures. No manual export, encrypted off-site copy, backup inventory, or restore rehearsal has been verified. See [CBBS-DATABASE-BACKUP-RECOVERY-RUNBOOK.md](CBBS-DATABASE-BACKUP-RECOVERY-RUNBOOK.md).
+The current Supabase platform-to-self-hosted recovery guide (16 December 2026) uses Supabase CLI 3.6.0 or later and separates schema, data and role exports. Its unscoped `--data-only --use-copy` export includes Auth database state (including password hashes, MFA factor secrets and active refresh tokens) and Storage metadata; the schema-only dump does not recreate the managed `auth` and `storage` service definitions. A separate `--schema auth,storage` export is used to inspect application-defined policies/triggers on those managed tables; the entire file must not be restored as-is. Storage object bytes still require a separate S3-compatible transfer and verification.
 
-Do not provision the first owner Auth identity or accept customer data until the full database, Auth, and Storage recovery approach has been selected and rehearsed.
+That documented full database restore path targets a self-hosted Supabase instance. It is not proof of managed-to-managed Auth/database recovery. The current preparatory GitHub workflow is now aligned with the documented database export sequence and CLI 3.6.0, but it still stops while any Storage object exists. No manual export, encrypted off-site copy, dedicated CBBS R2 destination, retention policy, Storage-object copy, or restore rehearsal has been verified. See [CBBS-DATABASE-BACKUP-RECOVERY-RUNBOOK.md](CBBS-DATABASE-BACKUP-RECOVERY-RUNBOOK.md).
+
+Do not provision the first owner Auth identity or accept customer data until the intended managed recovery strategy, Auth recovery plan, Storage-object backup, retention policy and isolated restore rehearsal have been completed.
 
 
 ### Unrouted owner-function grants — 29 December 2026
