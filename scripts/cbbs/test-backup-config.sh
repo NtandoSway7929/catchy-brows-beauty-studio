@@ -12,13 +12,13 @@ AWS
 chmod +x "$test_bin/aws"
 
 run_case() {
-  local account_id="\${1:-2c1e767e1eb333b1125d2e8bad334db9}"
-  local bucket="\${2:-cbbs-production-backups}"
-  local endpoint="\${3:-https://2c1e767e1eb333b1125d2e8bad334db9.eu.r2.cloudflarestorage.com}"
-  local db_url="\${4:-postgresql://backup-test.invalid/cbbs}"
-  local age_recipient="\${5:-age1testrecipient}"
-  local access_key="\${6:-test-access-key}"
-  local secret_key="\${7:-test-secret-key}"
+  local account_id="${1-2c1e767e1eb333b1125d2e8bad334db9}"
+  local bucket="${2-cbbs-production-backups}"
+  local endpoint="${3-https://2c1e767e1eb333b1125d2e8bad334db9.eu.r2.cloudflarestorage.com}"
+  local db_url="${4-postgresql://backup-test.invalid/cbbs}"
+  local age_recipient="${5-age1testrecipient}"
+  local access_key="${6-test-access-key}"
+  local secret_key="${7-test-secret-key}"
 
   env -i \
     PATH="$test_bin:/usr/bin:/bin" \
