@@ -38,11 +38,11 @@ begin
   -- Only an owner can link an account, and only after its email is verified and matches.
   perform set_config('request.jwt.claim.sub',owner_id::text,true);
   set local role authenticated;
-  perform public.cbbs_owner_link_verified_customer_account(customer_id,customer_auth_id);
-  perform public.cbbs_owner_link_verified_customer_account(other_customer_id,other_auth_id);
+  perform public.cbbs_owner_link_customer_account_by_verified_email(customer_id);
+  perform public.cbbs_owner_link_customer_account_by_verified_email(other_customer_id);
 
   begin
-    perform public.cbbs_owner_link_verified_customer_account(unverified_customer_id,unverified_auth_id);
+    perform public.cbbs_owner_link_customer_account_by_verified_email(unverified_customer_id);
     raise exception 'Unverified account was unexpectedly linked';
   exception when insufficient_privilege then null;
   end;
