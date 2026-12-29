@@ -1,6 +1,6 @@
 # CBBS post-deployment database security review
 
-**Review date:** 28 December 2026  
+**Review date:** 29 December 2026  
 **Project:** Catchy Brows Beauty Studio Web  
 **Supabase project:** bvqelwkeoqfzdacaoerp  
 **Region:** eu-west-1  
@@ -9,7 +9,7 @@
 
 ## 1. Deployment state verified
 
-All **55** SQL migrations in the PR #25 branch were applied successfully to the dedicated managed Supabase project. The migration history contains all 54 entries.
+All **56** SQL migrations in the PR #25 branch were applied successfully to the dedicated managed Supabase project. The live migration history contains all 56 entries.
 
 Catalogue checks then confirmed:
 
@@ -61,43 +61,46 @@ The live catalogue returned these counts for public-schema SECURITY DEFINER func
 |---|---:|
 | Total public SECURITY DEFINER functions | 65 |
 | Executable by anon | 0 |
-| Executable by authenticated | 50 |
-| Authenticated-executable functions with search_path=pg_catalog | 50 |
+| Executable by authenticated | 46 |
+| Authenticated-executable functions with search_path=pg_catalog | 46 |
 | Owner functions containing the app_private.is_owner() guard | 47 |
 | User-scoped functions containing an auth.uid() check | 31 |
 
-The 50 authenticated-executable functions comprise:
+The 46 authenticated-executable functions comprise:
 
-- 47 owner functions guarded by app_private.is_owner(), which requires the owner role and AAL2 (verified MFA).
+- 43 owner-facing functions guarded by app_private.is_owner(), which requires the owner role and AAL2 (verified MFA).
 - Two customer self-service functions that require a signed-in identity and scope the operation to that identity.
 - cbbs_owner_mfa_status(), which checks the caller's own identity and reports only that caller's owner/MFA status.
 
 No public-schema SECURITY DEFINER function in this set is executable by anon. The locked search path and in-function authorization checks are important protections; the Supabase advisor's warnings still warrant individual source review and ongoing tests.
 
-### Four authenticated grants not represented in the Worker allowlist
+### Four unrouted owner-function grants removed
 
-The Worker has 43 owner RPC names and two customer RPC names in its fixed allowlists, plus a separate handler for cbbs_owner_mfa_status(). Four additional functions are executable by authenticated but are not exposed through those allowlists:
+The Worker exposes 43 owner RPC names and two customer RPC names through fixed allowlists, plus a dedicated handler for cbbs_owner_mfa_status(). Four additional database functions had authenticated execution grants but no direct Worker route:
 
-| Function | Observed database callers | Current assessment |
+| Function | Observed database callers | Result |
 |---|---|---|
-| cbbs_owner_allocate_verified_checkout | None found in other database function bodies | Owner-only payment allocation operation; not routed by the Worker |
-| cbbs_owner_delete_calendar_block | None found in other database function bodies | Owner-only calendar deletion operation; not routed by the Worker |
-| cbbs_owner_link_verified_customer_account | cbbs_owner_link_customer_account_by_verified_email | Internal helper called by the verified-email linking wrapper |
-| cbbs_owner_resolve_late_checkout | None found in other database function bodies | Owner-only late-payment resolution operation; not routed by the Worker |
+| cbbs_owner_allocate_verified_checkout | None found in other database function bodies | Direct anon/authenticated execution revoked |
+| cbbs_owner_delete_calendar_block | None found in other database function bodies | Direct anon/authenticated execution revoked |
+| cbbs_owner_link_verified_customer_account | cbbs_owner_link_customer_account_by_verified_email | Direct anon/authenticated execution revoked; remains callable by its postgres-owned SECURITY DEFINER wrapper |
+| cbbs_owner_resolve_late_checkout | None found in other database function bodies | Direct anon/authenticated execution revoked |
 
-These four still contain the owner guard. Their grants are not an identified anonymous-access vulnerability. However, three have no database-function callers and none is available through the browser's allowlisted first-party API. Decide whether to revoke direct authenticated EXECUTE for the unexposed operations. The verified-customer helper must retain the ability to be called internally by its SECURITY DEFINER wrapper; PostgreSQL ownership grants remain intact.
+Migration `20261229095500_cbbs_restrict_unrouted_owner_rpcs` removes EXECUTE for `PUBLIC`, `anon` and `authenticated` on all four functions. It leaves existing `service_role` grants unchanged, and the `postgres` function owner retains execution. Each function continues to enforce `app_private.is_owner()` (owner role plus AAL2).
 
-No grants were changed as part of this audit.
+The supported customer-linking path remains `cbbs_owner_link_customer_account_by_verified_email(uuid)`. Its owner-only SECURITY DEFINER wrapper calls the helper as `postgres`, so the helper's direct browser grant is unnecessary. The customer self-service and owner-linking regression tests now exercise the supported wrapper path.
+
+Live verification confirms all four functions deny EXECUTE to `anon` and `authenticated`, while `service_role` and `postgres` retain EXECUTE. The wrapper remains executable by `authenticated`.
 
 ## 4. What has and has not been tested
 
 Verified against the managed project:
-- Migration history: 55 entries.
+- Migration history: 56 entries.
 - Public table RLS: 30/30 enabled.
 - Both private notification tables have RLS enabled, no FORCE RLS, and no direct table grants for `anon`, `authenticated` or `service_role`.
 - Event-trigger presence.
 - Public function execution grants, search-path settings and authorization-source markers.
-- The current Supabase issue scan returned no findings at the critical severity threshold. The security scan still reports warnings for authenticated-executable SECURITY DEFINER functions. The two private-table RLS finding is addressed by the applied migration; advisor output should be refreshed independently if the old inventory advisory remains cached.
+- The four restricted owner functions deny direct `anon` and `authenticated` EXECUTE while preserving `service_role` and owner execution; the verified-email wrapper remains executable by authenticated owners.
+- The current Security Advisor scan reports 46 authenticated-executable SECURITY DEFINER functions, down from 50 before this migration. It still reports warnings for the 46 functions intentionally used for owner/customer/MFA operations. The two private-table RLS findings no longer appear.
 
 Not verified:
 - Live browser-to-Worker authentication.
@@ -110,11 +113,12 @@ The repository CI tests use disposable PostgreSQL 17 and local/mocked Worker ser
 
 ## 5. Recommended next actions
 
-1. Decide whether the three uncalled, non-allowlisted authenticated function grants should be revoked. Keep the internal verified-customer helper's function-owner execution path intact.
-2. Add regression tests for private-table API-role denials and internal notification function behaviour.
-3. Complete the domain registration and Cloudflare Worker deployment; the domain lookup established that the hostname is available, not that it is owned or verified.
-4. Deploy the six Supabase Edge Functions with independently provisioned secrets.
-5. Provision the verified owner and TOTP, then complete browser end-to-end and isolation tests.
+1. Verify backup/PITR entitlement and complete a restore rehearsal before owner identity provisioning or production traffic.
+2. Register and verify the CBBS domain, create its Cloudflare zone, deploy the session broker and configure its production secrets and `/api/*` route.
+3. Deploy the six Supabase Edge Functions and configure only their individually required secrets; keep providers and scheduled jobs disabled until their release gates are approved.
+4. Provision the verified owner identity and TOTP through a controlled runbook.
+5. Test actual first-party HTTPS sign-in, session rotation/expiry, AAL2, CSRF/origin protections, owner workflows, customer isolation and notification delivery.
+6. Complete the POPIA section 72 cross-border assessment, sensitive-transaction review, monitoring, incident response and recovery sign-off.
 
 **Production activation remains blocked.** The migration application is complete, but the authenticated website is not connected to a deployed first-party Worker.
 
@@ -122,3 +126,17 @@ The repository CI tests use disposable PostgreSQL 17 and local/mocked Worker ser
 ## 6. Private-table RLS hardening change
 
 Migration `supabase/migrations/20261229094535_cbbs_harden_private_notification_tables.sql` was applied to the managed Supabase project and committed to PR #25. It enables RLS on both internal notification tables, adds no browser-role policies, and does not force RLS. Live verification confirms both flags are enabled and the `anon`, `authenticated` and `service_role` roles still have no direct table privileges. The six reviewed PostgreSQL-owned SECURITY DEFINER routines referencing these tables remain the approved internal access path.
+
+
+## 7. Unrouted owner RPC grant restriction — 29 December 2026
+
+Migration `supabase/migrations/20261229095500_cbbs_restrict_unrouted_owner_rpcs.sql` was applied to the managed project and committed to PR #25. It revokes direct `PUBLIC`, `anon` and `authenticated` execution on the four unrouted owner functions listed above. It does not remove `service_role` privileges or the postgres owner execution path.
+
+Verification after application:
+- All four functions report `anon_exec=false` and `authenticated_exec=false`.
+- All four retain `service_role_exec=true` and `postgres_exec=true`.
+- `cbbs_owner_link_customer_account_by_verified_email(uuid)` remains executable by `authenticated`.
+- Supabase Security Advisor count for authenticated-executable SECURITY DEFINER functions fell from 50 to 46.
+- The full PostgreSQL 17 database workflow passed, including privilege boundaries, wrapper-based customer linking, owner checkout allocation, calendar-block RPCs and the concurrency suites.
+
+This is database privilege hardening, not production deployment. No CBBS Worker, domain, Edge Function or owner identity has been provisioned.

@@ -1,13 +1,13 @@
 # CBBS Supabase release-readiness review
 
-**Review date:** 28 December 2026  
+**Review date:** 29 December 2026  
 **Target:** Catchy Brows Beauty Studio Web  
 **Supabase project:** `bvqelwkeoqfzdacaoerp`  
 **Region:** `eu-west-1`  
 **PostgreSQL:** `17.12.0.010` (PostgreSQL 17)  
 **Review mode:** Historical baseline below; see current-state notice for the post-migration update.
 
-> **Current-state notice — 28 December 2026:** The historical baseline and advisor sections below describe the project before its first CBBS migration deployment. The live project now has all 54 repository migrations applied, 30 public application tables with RLS enabled, and the app_private schema. No Edge Functions, Cloudflare Worker, production secret, custom domain or Worker route has been deployed. See CBBS-POST-DEPLOYMENT-SECURITY-REVIEW.md for the verified live state and remaining gates.
+> **Current-state notice — 29 December 2026:** The historical baseline and advisor sections below describe the project before its first CBBS migration deployment. The live project now has all 56 repository migrations applied, 30 public application tables and all six internal `app_private` application tables with RLS enabled. The four unrouted owner SECURITY DEFINER functions no longer grant direct execution to `anon` or `authenticated`; 46 authenticated-executable SECURITY DEFINER functions remain for the approved owner/customer/MFA API surface. No Edge Functions, Cloudflare Worker, production secret, custom domain or Worker route has been deployed. See CBBS-POST-DEPLOYMENT-SECURITY-REVIEW.md for the verified live state and remaining gates.
 
 ## Historical baseline before the 28 December 2026 migration deployment
 
@@ -72,11 +72,10 @@ The seven-day payment-deadline worker is a separate operational process. It requ
 
 ## Latest source verification
 
-The latest pull-request head before the documentation-only close-out was `cab622059ed058d8cbaa6415535d71e12ad7ec8a`. All three pull-request workflows completed successfully:
+The latest source head for this privilege-hardening milestone is `049b0e6a7750a045b0fef9520c2d697cb757e25a`. The complete required pull-request workflow completed successfully:
 
-- [PostgreSQL 17 database migrations, Edge Function checks/tests and regressions](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211346)
-- [Cloudflare Worker build, TypeScript and synthetic tests](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211441)
-- [Website lint and GitHub Pages static export](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52371211315)
+- [PostgreSQL 17 database migrations, Edge Function checks/tests and regressions](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52495343190)
+- [All required pull-request checks, including Worker and GitHub Pages](https://github.com/NtandoSway7929/catchy-brows-beauty-studio/actions/runs/52495351901)
 
 The database workflow uses disposable PostgreSQL 17 and mocked/local Edge Function tests. The Worker test uses the local Workers runtime with mocked Supabase calls. The website workflow tests lint and a static export. These are repository-source checks, not evidence that any managed migration, function, Worker, website, provider, DNS record or schedule has been deployed.
 
@@ -94,19 +93,18 @@ The Supabase project is in `eu-west-1`; the proposed Cloudflare Durable Object n
 
 Before production, review data location, provider DPAs/subprocessors, retention/deletion, data-subject request handling, breach response, minimum data disclosed to each provider, and the GitHub Pages sensitive-transaction guidance. No legal-compliance conclusion is made by this technical review.
 
-## Updated production release gates — 28 December 2026
+## Updated production release gates — 29 December 2026
 
-The first 55 migrations have now been applied to the managed CBBS project. The remaining order is:
+All 56 repository migrations have now been applied to the managed CBBS project. The two private notification tables have RLS enabled, and the four owner functions without Worker routes have had direct browser-role EXECUTE privileges revoked. The remaining order is:
 
-1. Review whether to revoke the three uncalled authenticated-execution grants that are not represented in the Worker allowlist. The two private notification tables now have RLS enabled without browser-role policies.
-2. Complete backup/PITR and restore-readiness verification before any further production data or identity provisioning.
-3. Complete review and merge of PR #25; the branch is still draft and the website source migration is not on main.
-4. Register and verify the CBBS first-party domain, then create its Cloudflare zone and DNS records. The requested catchybrowsbeautystudio.co.za domain was confirmed available, not registered, by the ZARC WHOIS lookup on 28 December 2026.
-5. Deploy cbbs-session-broker, configure its origin, Supabase URL, publishable/anon API key and 32-byte encryption secret using secure secret provisioning, then attach the same-host /api/* route.
-6. Deploy the six Edge Functions and configure only their individual required secrets. Keep scheduled jobs and external notifications disabled until their separate gates pass.
-7. Provision the verified owner identity and TOTP factor only after the owner has been verified out-of-band.
-8. Run end-to-end tests through the actual first-party HTTPS hostname for cookie issuance/expiry, sign-in, token refresh, TOTP, sign-out, CSRF/origin rejection, owner AAL2 and customer isolation.
-9. Complete POPIA section 72 cross-border assessment, GitHub Pages sensitive-transaction review, production monitoring, restore rehearsal and incident-response approval.
+1. Complete backup/PITR and restore-readiness verification before any further production data or identity provisioning.
+2. Complete review and merge of PR #25; the branch is still draft and the website source migration is not on main.
+3. Register and verify the CBBS first-party domain, then create its Cloudflare zone and DNS records. The requested catchybrowsbeautystudio.co.za domain was confirmed available, not registered, by the ZARC WHOIS lookup on 29 December 2026.
+4. Deploy cbbs-session-broker, configure its origin, Supabase URL, publishable/anon API key and 32-byte encryption secret using secure secret provisioning, then attach the same-host /api/* route.
+5. Deploy the six Edge Functions and configure only their individual required secrets. Keep scheduled jobs and external notifications disabled until their separate gates pass.
+6. Provision the verified owner identity and TOTP factor only after the owner has been verified out-of-band.
+7. Run end-to-end tests through the actual first-party HTTPS hostname for cookie issuance/expiry, sign-in, token refresh, TOTP, sign-out, CSRF/origin rejection, owner AAL2 and customer isolation.
+8. Complete POPIA section 72 cross-border assessment, GitHub Pages sensitive-transaction review, production monitoring, restore rehearsal and incident-response approval.
 
 No item above is considered complete solely because the repository workflow passed; live deployment verification is required.
 
@@ -114,3 +112,10 @@ No item above is considered complete solely because the repository workflow pass
 ### Private notification table RLS — 29 December 2026
 
 Migration `20261229094535_cbbs_harden_private_notification_tables` has been applied and committed. Both `app_private.notification_channel_release_gates` and `app_private.notification_channel_backlog_decisions` now have RLS enabled. No direct API-role grants or RLS policies were added, and FORCE ROW LEVEL SECURITY was not enabled, preserving the intended postgres-owned internal function access path. Live checks confirmed the flags and grants.
+
+
+### Unrouted owner-function grants — 29 December 2026
+
+The applied migration `20261229095500_cbbs_restrict_unrouted_owner_rpcs` removed `PUBLIC`, `anon` and `authenticated` EXECUTE on four owner SECURITY DEFINER functions that are not exposed by the Worker allowlist. Existing `service_role` grants and the postgres-owned internal helper call path remain intact. Live permission checks confirm the four functions deny direct browser-role execution; the supported verified-email wrapper remains callable by authenticated owners. The Security Advisor's authenticated-executable SECURITY DEFINER count is now 46, down from 50.
+
+This is not a production-ready website deployment: the domain is unregistered, no Worker or Edge Functions are deployed, and the owner identity is not provisioned.
