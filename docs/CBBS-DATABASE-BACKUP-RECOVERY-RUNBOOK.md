@@ -79,11 +79,27 @@ A database export preserves Storage bucket/object metadata; it does not copy the
 1. the database metadata export; and
 2. a verified off-site copy of the actual object bytes.
 
-Supabase Storage exposes an S3-compatible API. Its generated S3 access keys are server-side credentials that provide access across all buckets and bypass Storage RLS. Keep them in trusted server-side secrets only; never expose them to a browser, commit them to Git, or reuse them as ordinary customer credentials.
+Supabase Storage exposes an S3-compatible API. Its generated S3 access keys are server-side credentials that provide access across all buckets and bypass Storage RLS. Keep them in trusted server-side secrets only; never expose them to a browser, commit them to Git, or reuse them as ordinary customer credentials. The workflow reads them from `CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID` and `CBBS_SUPABASE_STORAGE_SECRET_ACCESS_KEY` only when the Storage object count is non-zero.
 
-A future object-copy job can use an S3-compatible transfer tool such as rclone, with Supabase as the source and the dedicated CBBS R2 bucket as the destination. The copy must preserve bucket/object keys and must be tested for the object metadata the application relies on (for example, content type and cache-control). A restore rehearsal must copy the files back through the Storage S3 interface, then compare object inventory, sizes and checksums and verify that the restored metadata/ownership policies behave as expected.
+The backup workflow now includes a conditional object-copy path for non-empty Storage projects. When `storage.objects` contains rows, it uses a dedicated Supabase Storage S3 access-key pair and a pinned rclone 1.76.1 binary to copy each source bucket into a unique prefix in the dedicated CBBS R2 bucket:
 
-The current workflow deliberately stops when `storage.objects` contains any rows. This avoids creating a backup that appears complete while omitting file contents. Empty buckets and their database metadata can be captured by the database data export; actual object bytes cannot.
+```text
+storage/<backup-id>/<bucket-name>/
+```
+
+The workflow uses `rclone copy --metadata` to preserve object metadata such as Cache-Control, compares the source bucket inventory to the database bucket list, and checks the copied object count and total bytes against Storage metadata. It then runs `rclone check --download`, which downloads both copies and compares file contents rather than relying on matching object sizes or provider-specific ETags. This is more bandwidth-intensive, but gives a stronger integrity check. The manifest records each source bucket, destination prefix, object count and byte total. Each scheduled run gets its own prefix, so it does not overwrite the prior backup. Old prefixes are retained until an explicit R2 lifecycle/retention policy is approved.
+
+During a managed-project restore, restore the database first (so the Storage object metadata rows and ownership references exist), then copy each stored bucket snapshot back into its original bucket. Use `--metadata --ignore-times` because metadata rows already exist in the restored database and the target object store may not yet contain the object bytes:
+
+```sh
+rclone copy "r2:<CBBS_R2_BUCKET>/storage/<BACKUP_ID>/<BUCKET_NAME>" \
+  "platform:<BUCKET_NAME>" --metadata --ignore-times
+
+rclone check "r2:<CBBS_R2_BUCKET>/storage/<BACKUP_ID>/<BUCKET_NAME>" \
+  "platform:<BUCKET_NAME>" --download
+```
+
+Run the restore in an isolated target, not the live project. Confirm the restored Storage bucket list, object count, file sizes, downloaded checksums, Cache-Control/content-type metadata and owner/authorization behavior. The backup workflow's CI test validates source structure only; no real S3 transfer or file-restore rehearsal has been completed yet.
 
 Supabase documentation:
 - Storage S3 authentication and server-only key warning: https://supabase.com/docs/guides/storage/s3/authentication
@@ -98,8 +114,8 @@ The workflow:
 - Runs only on `refs/heads/main`, never on pull-request branches.
 - Uses Supabase CLI **3.6.0**, follows the current restore guide, and verifies Docker is available because the CLI runs `pg_dump` in a container.
 - Checks that the R2 endpoint matches the separately supplied CBBS Cloudflare account ID.
-- Fails closed while any Storage object exists, because object bytes are not yet backed up; it also stops if `vault.secrets` is non-empty because the project encryption root key is not yet included in the workflow.
-- Exports the application-owned schema, full database data (including Auth state and Storage metadata), custom database roles and both `supabase_migrations` schema/data history files.
+- Copies Storage object bytes to a unique backup-specific R2 prefix when objects exist, verifies object count/bytes and runs `rclone check --download`; it also stops if `vault.secrets` is non-empty because the project encryption root key is not included in the workflow.
+- Exports the application-owned schema, full database data (including Auth state and Storage metadata), custom database roles and both `supabase_migrations` schema/data history files. Storage files are stored separately under `storage/<backup-id>/<bucket>/` in R2.
 - Exports a separate Auth/Storage customisation SQL file for inspection; it is not a file to restore wholesale.
 - Adds a manifest including the live migration-history row count.
 - Archives and encrypts all SQL files locally with `age` before upload.
@@ -108,7 +124,7 @@ The workflow:
 
 The database archive may include Auth password hashes, MFA factor secrets and active refresh tokens. The encryption private key must stay offline and outside GitHub and Cloudflare. The public `age1...` recipient is safe to store in a repository variable; the private key is required to decrypt the archive.
 
-The workflow is **not a complete production recovery solution yet**. It does not copy Storage object bytes, does not configure Auth provider settings/API keys, Edge Functions, Realtime settings, Vault root-key handling, R2 retention or lifecycle rules, and has not been run against the live project or restored in an isolated managed target. The workflow's successful CI checks are source tests only; they are not a backup or restore test.
+The workflow is **not a complete production recovery solution yet**. The conditional Storage-copy code has not been executed against real Supabase/R2 credentials, and no file restore has been rehearsed. It does not configure Auth provider settings/API keys, Edge Functions, Realtime settings, Vault root-key handling, R2 retention or lifecycle rules, and has not been run against the live project or restored in an isolated managed target. The workflow's successful CI checks are source tests only; they are not a backup or restore test.
 
 ## 5. Workflow configuration prerequisites
 
