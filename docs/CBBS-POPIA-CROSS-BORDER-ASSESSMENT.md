@@ -70,6 +70,16 @@ Section 19 requires appropriate, reasonable technical and organisational measure
 
 **Section 72 conclusion:** When encrypted archives are uploaded, the underlying information remains personal information if it can be decrypted or linked back to identifiable people. Encryption is a strong security safeguard; it does not remove the cross-border transfer from the assessment. Verify that the applicable Cloudflare agreement/DPA binds the correct CBBS customer and that its provisions and onward-transfer controls satisfy section 72 or another documented ground.
 
+### 4.2.1 Cloudflare Turnstile — optional anti-bot signal processing
+
+**Purpose and data:** The CBBS website source includes an optional Turnstile challenge for guest appointment/event intake. It is rendered only when the public Turnstile site key and the other online-intake configuration values are present. Production site-key configuration and actual activation have not been verified.
+
+Cloudflare's [Turnstile documentation](https://developers.cloudflare.com/turnstile/) describes the service as an anti-bot check and says it does not access, store or transmit form entries or other page inputs. Its [Turnstile Privacy Addendum](https://www.cloudflare.com/turnstile-privacy-policy/) identifies signals including client IP address, TLS fingerprint, User-Agent, site key and associated origin, used to detect and block bot traffic. The Turnstile service is available on a Free plan and can be used independently of Cloudflare's CDN.
+
+**Data-flow distinction:** When enabled, the browser sends anti-bot verification signals to Cloudflare. The appointment/event form payload is separately submitted to the configured Supabase public Edge Function; Turnstile is not the recipient of the form message according to Cloudflare's stated technical boundary. This does not mean that no personal information is processed by Cloudflare: IP/device/network signals can still be relevant to POPIA and the cross-border assessment.
+
+**Section 72 conclusion:** The Turnstile service's exact processing locations, applicable account/contract terms and any onward processing of these signals must be checked before production approval. The general Cloudflare subprocessor list is not proof of which parties receive Turnstile signals. The production privacy notice should identify Turnstile and its signal categories whenever the challenge is enabled. Do not assume that using Turnstile alone routes the CBBS website through Cloudflare CDN or that it makes the entire website EU-resident.
+
 ### 4.3 Cloudflare Workers and Durable Objects — proposed, not deployed
 
 **Purpose and data:** The session broker is designed to receive sign-in, registration, MFA and authenticated API requests. It processes credentials and request metadata in memory, stores encrypted Supabase session tokens in SQLite-backed Durable Objects, and stores pseudonymous HMAC rate-limit keys and counters in a second Durable Object namespace.
