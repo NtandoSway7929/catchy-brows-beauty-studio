@@ -117,7 +117,7 @@ export RCLONE_CONFIG_R2_PROVIDER=Cloudflare
 export RCLONE_CONFIG_R2_ACCESS_KEY_ID="<CBBS_R2_ACCESS_KEY>"
 export RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="<CBBS_R2_SECRET_KEY>"
 export RCLONE_CONFIG_R2_REGION=auto
-export RCLONE_CONFIG_R2_ENDPOINT="https://<CBBS_CLOUDFLARE_ACCOUNT_ID>.r2.cloudflarestorage.com"
+export RCLONE_CONFIG_R2_ENDPOINT="https://<CBBS_CLOUDFLARE_ACCOUNT_ID>.eu.r2.cloudflarestorage.com"
 
 # Recreate the exact crypt v1 remote used by the backup job.
 export RCLONE_CONFIG_CRYPT_TYPE=crypt
@@ -164,6 +164,31 @@ The workflow is **not a complete production recovery solution yet**. The conditi
 
 ## 5. Workflow configuration prerequisites
 
+## CBBS R2 destination — created 29 December 2026
+
+The dedicated **CBBS** Cloudflare connection was used to create and verify this backup destination:
+
+| Setting | Verified value |
+|---|---|
+| Cloudflare account nickname | `CBBS` |
+| R2 bucket | `cbbs-production-backups` |
+| Jurisdiction | `eu` (European Union) |
+| Returned bucket location | `EEUR` |
+| Location hint supplied at creation | `weur` (a best-effort placement hint, not a data-residency guarantee) |
+| Default storage class | `Standard` |
+| Managed `r2.dev` public domain | Disabled |
+| Public access | Private by default; no public domain was enabled |
+
+The EU jurisdiction is the data-residency control; Cloudflare states that jurisdictional restrictions guarantee data remains stored and processed in the selected jurisdiction. Location hints are best-effort performance hints only. Because the bucket has an EU jurisdiction, the S3 endpoint must include `.eu`:
+
+```text
+https://<CBBS_CLOUDFLARE_ACCOUNT_ID>.eu.r2.cloudflarestorage.com
+```
+
+Do not use the non-jurisdictional endpoint. The workflow now validates the `.eu` endpoint suffix together with the configured account ID.
+
+A bucket-scoped R2 API token still needs to be created in the CBBS Cloudflare dashboard. Choose **Object Read & Write**, apply it to **this bucket only**, and save its Access Key ID and Secret Access Key directly into GitHub Actions secrets. These S3 credentials are for the GitHub backup runner, not the browser or application. Cloudflare documents bucket-scoped object tokens for S3-compatible object access; they are not account-wide REST API credentials.
+
 GitHub repository **Settings → Secrets and variables → Actions**:
 
 | Type | Name | Value |
@@ -173,7 +198,7 @@ GitHub repository **Settings → Secrets and variables → Actions**:
 | Variable | `CBBS_R2_BUCKET` | Name of the private bucket in the dedicated CBBS Cloudflare account |
 | Variable | `CBBS_BACKUP_AGE_RECIPIENT` | Public `age1...` recipient derived from the offline recovery key |
 | Secret | `CBBS_SUPABASE_DB_URL` | Supabase Session Pooler PostgreSQL connection string |
-| Secret | `CBBS_R2_ENDPOINT` | `https://<account-id>.r2.cloudflarestorage.com` for the dedicated CBBS Cloudflare account |
+| Secret | `CBBS_R2_ENDPOINT` | `https://<account-id>.eu.r2.cloudflarestorage.com` for the CBBS account EU jurisdiction |
 | Secret | `CBBS_R2_ACCESS_KEY_ID` | Bucket-scoped R2 Object Read & Write access key |
 | Secret | `CBBS_R2_SECRET_ACCESS_KEY` | Matching R2 secret access key |
 | Secret | `CBBS_SUPABASE_STORAGE_ACCESS_KEY_ID` | Supabase Storage S3 access key ID, required only when Storage objects exist |
