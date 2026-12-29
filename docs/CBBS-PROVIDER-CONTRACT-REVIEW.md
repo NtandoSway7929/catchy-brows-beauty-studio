@@ -1,0 +1,250 @@
+# CBBS provider contractual and transfer review
+
+**Public-evidence review date:** 29 December 2026  
+**Scope:** Supabase, Cloudflare and GitHub for the CBBS website and planned application  
+**Status:** **PUBLIC CONTRACTS REVIEWED — ACCOUNT-SPECIFIC ACCEPTANCE AND POPIA SECTION 72 APPROVAL NOT VERIFIED**
+
+This register distinguishes public vendor contract terms from evidence that the relevant contract has actually been accepted by the correct CBBS legal entity. It is a technical and contractual diligence record, not a legal opinion and not a conclusion that any cross-border transfer is lawful under POPIA.
+
+## 1. Executive decision
+
+| Provider | Public contract evidence reviewed | Account-specific agreement / DPA status | Current decision |
+|---|---|---|---|
+| Supabase | Current Data Processing Addendum (DPA), Data Residency and Transfers FAQ, published subprocessor list dated 12 October 2026 | The DPA says it supplements the applicable Terms of Service/other customer agreement and takes effect from that agreement's effective date. The CBBS contracting customer, legal entity and account-level acceptance evidence have not been verified. | **Not approved for live CBBS customer information until customer identity, applicable terms, subprocessor scope and POPIA section 72 assessment are verified.** |
+| Cloudflare | DPA version 6.4 effective 3 April 2026, R2/Workers data-localisation documents, Cloudflare service subprocessor list dated 1 October 2025 | DPA takes effect when the customer signs or otherwise agrees to it as part of the Main Agreement. The account nickname "CBBS" and successful account authentication do not establish the contracting legal entity or DPA acceptance record. | **Not approved for live CBBS customer information until the actual Main Agreement/DPA, legal customer and applicable product/plan terms are verified.** |
+| GitHub | GitHub Data Protection Agreement (DPA), General Privacy Statement effective 27 April 2026, Subprocessor list and GitHub Pages HTTPS guidance | The repository is under a personal GitHub User account and is public. No signed or otherwise applicable GitHub Customer Agreement for the CBBS legal entity, or DPA applicability record for this repository, has been verified. GitHub's published subprocessor list is described as applying to Enterprise customer services governed by its DPA. | **Continue source control/static publication only; do not store customer Personal Information or secrets in the repository. Keep customer password authentication and payment-card transactions off GitHub Pages.** |
+
+**No vendor has been granted blanket authorisation by this review.** Supabase, Cloudflare and GitHub services are in the architecture, but their exact legal counterparties, contractual status and processing roles must be established against the account-specific agreements.
+
+## 2. CBBS facts relevant to this review
+
+- The live Supabase project is bvqelwkeoqfzdacaoerp, configured in AWS region eu-west-1 (Ireland).
+- The live project has the CBBS database schema, but the inventory reviewed on 29 December 2026 showed no CBBS Auth users, no CBBS customer rows, no Storage buckets and no Storage objects.
+- Supabase Edge Functions and the Cloudflare session-broker Worker are not deployed as production services. The Worker has no production route or hostname.
+- The CBBS Cloudflare connection is separate from the Swayphics Primary connection. Its account nickname distinguishes the workspace, not the legal contracting customer.
+- The repository NtandoSway7929/catchy-brows-beauty-studio is a **public repository owned by a GitHub User account**, not an organisation account. The GitHub Pages website is the frontend source of truth.
+- The current guest-facing appointment and event forms submit browser requests directly to the configured Supabase public Edge Function endpoints. The form does not submit passwords or card details to a GitHub Pages server. Customer account authentication and payment gateway processing are not live.
+- The proposed session broker uses EU-jurisdiction Durable Object namespaces in source. It is not deployed. Its EU state restriction does not regionalise Worker ingress or request processing.
+- The private R2 backup bucket is recorded in the project design as EU jurisdiction. No production backup export/upload, Storage-object transfer or restore rehearsal has been verified. The backup workflow remains disabled.
+
+These facts describe the current project state reviewed for this document. Re-verify them before production approval.
+
+## 3. Supabase
+
+### 3.1 Public contractual terms
+
+**Document reviewed:** [Supabase Data Processing Addendum](https://supabase.com/legal/customer-resources/data-processing-addendum)
+
+The current DPA says it supplements and forms part of the Supabase Terms of Service or another applicable agreement between the customer and Supabase. It says the DPA takes effect on the Effective Date of that underlying agreement. It identifies Supabase as processor/service provider and Customer as controller/business for the relevant Covered Data.
+
+Material provisions identified:
+
+- **Instructions and roles:** Supabase processes Covered Data on the customer's documented instructions, including the DPA, underlying agreement and customer use/configuration of the services.
+- **Personnel and confidentiality:** access to Covered Data is limited to personnel with a business need and confidentiality obligations.
+- **Subprocessors:** the customer provides general authorisation to the subprocessor list. Supabase requires written flow-down obligations and remains liable for authorised subprocessors' compliance under the DPA.
+- **Subprocessor change notice:** if the customer subscribes to notices, Supabase says it will provide at least 30 days' notice of proposed subprocessor changes. The customer must raise an objection within five days after the notice is provided. An unresolved objection may allow termination of the affected service portion.
+- **Security:** Supabase commits to technical and organisational security measures. The DPA also makes the customer responsible for securing credentials, API keys, project access controls, policies and the systems/devices used to access Supabase.
+- **Incident notice:** Supabase commits to notify the customer without undue delay and, where feasible, within 48 hours after becoming aware of a defined Security Incident. The DPA defines that incident as a **confirmed breach of Supabase's security**. It also says a customer-suspected event is not a Security Incident under the DPA until Supabase determines that it meets the definition. This is not the same as POPIA section 21/22 and CBBS must not delay its own assessment because the vendor is still classifying an event.
+- **Deletion and return:** the customer is responsible for exporting data it wants before account/project deletion. After a project/account Deletion Event, Supabase says it will delete Covered Data, including backup copies and authorised-subprocessor copies, within 30 days. Data in system logs may remain under the standard schedule for up to 365 days from the Deletion Event; longer statutory retention exceptions may apply. These clauses are triggered by project/account deletion, not by every ordinary customer-record deletion in CBBS's application.
+- **Transfers:** the DPA incorporates EU Standard Contractual Clauses in the circumstances described in section 12. Their presence is contractual evidence for the relevant transfer framework; it is not a legal determination that POPIA section 72(1)(a) is satisfied for CBBS.
+
+### 3.2 Processing locations
+
+**Document reviewed:** [Supabase Data Residency and Transfers FAQ, Version 1 — 6 October 2026](https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq)
+
+Supabase states that the selected AWS region hosts the primary PostgreSQL database, Auth service, Storage objects and project database backups. For CBBS the project region is eu-west-1 (Ireland).
+
+Supabase also states that data may be processed outside the selected region for:
+1. customer account setup, configuration and billing information (Supabase acts as controller for this category);
+2. global support requests, where support personnel may access customer data when needed to resolve support issues or security events (processor);
+3. telemetry, logs and service metadata used to operate and secure the platform, with the FAQ saying these logs are ingested/stored at EU-based data centres; and
+4. Storage content delivered or cached through a global CDN depending on configuration and end-user location.
+
+Therefore, **the Ireland project-region setting is not a guarantee that all account, support, telemetry or other provider processing occurs in Ireland or the EU**.
+
+### 3.3 Published subprocessor evidence
+
+**Document reviewed:** [Supabase Subprocessor List page](https://supabase.com/legal/customer-resources/subprocessor-list), including the linked list **dated 12 October 2026**.
+
+The published service-wide list names, among others:
+- Supabase, Inc. (United States) for support services;
+- Supabase Pte. Ltd. (Singapore) for support in marketplace-related activities;
+- Amazon Web Services, Inc. (United States) for hosting;
+- Cloudflare, Inc. (United States) for hosting services and CDN;
+- GitHub, Inc. (United States) for authorised-user account authentication;
+- Google LLC (United States) for hosting;
+- OpenAI, LLC (United States) for natural-language processing and generation; and
+- Vercel, Inc. (United States) for hosting.
+
+This is a **service-wide published list**, not proof that every listed entity receives CBBS project data. The service description matters: for example, the OpenAI entry is described as a natural-language processing/generation service, not as a default recipient of every Postgres row. CBBS must request or obtain confirmation of the subprocessors applicable to the specific Supabase database, Auth, Storage, support and other products enabled for project bvqelwkeoqfzdacaoerp. Do not represent a service-wide list as the account's actual data-flow list.
+
+### 3.4 Account evidence required
+
+Before production approval, retain:
+- the exact legal entity named as Customer in the Supabase account's Terms/Agreement and billing profile;
+- the account/project acceptance date or record establishing which DPA version applies;
+- a dated copy of the DPA and the applicable subprocessor list;
+- confirmation of which subprocessors and locations apply to the actual Supabase products CBBS uses;
+- evidence that subprocessor change notifications are subscribed to and routed to a monitored CBBS contact;
+- the current security reports/certifications available under the CBBS subscription plan; and
+- the account's configured support/security contacts for incident notification.
+
+**Supabase conclusion:** the public DPA and region disclosures provide substantial contractual and technical information, but account-specific applicability and the POPIA section 72 ground remain unverified. A legal review must specifically consider the DPA's conditional SCC mechanism, onward transfers, global support and service-wide subprocessor scope.
+
+## 4. Cloudflare
+
+### 4.1 Public contractual terms
+
+**Document reviewed:** [Cloudflare Data Processing Addendum, Version 6.4, effective 3 April 2026](https://www.cloudflare.com/cloudflare-customer-dpa/)
+
+The DPA says it forms part of a Cloudflare Enterprise Subscription Agreement, Self-Serve Subscription Agreement or another written/electronic Main Agreement. It takes effect on the date the customer signs or otherwise agrees to it. A person accepting it for a customer warrants that they have full legal authority to bind that customer.
+
+Material provisions identified:
+
+- **Roles and instructions:** the customer is controller (or processor in a chain) and Cloudflare is processor/sub-processor as applicable. Cloudflare processes Personal Data for the limited purpose of providing its services and according to written customer instructions.
+- **Security and confidentiality:** Cloudflare commits to appropriate technical and organisational safeguards, authorised access and confidentiality obligations.
+- **Incident response:** Cloudflare must notify the customer without undue delay after becoming aware of a Personal Data Breach and provide reasonable cooperation and assistance. No fixed number of hours is stated in the DPA clause reviewed.
+- **Data-subject requests:** Cloudflare forwards qualifying requests to the customer and provides reasonable assistance where it can. The customer verifies the requestor; Cloudflare may charge for assistance.
+- **Deletion/return:** other than where law requires otherwise, after termination/expiry of the Main Agreement or completion of the service, Cloudflare will, at the customer's choice, delete or return Personal Data processed under the DPA. The clause reviewed does not specify a universal number of days.
+- **Subprocessor changes:** Cloudflare's DPA provides at least 30 days' advance notice of new/replacement subprocessors. The customer has ten days from notification to object on reasonable data-protection grounds. If no timely objection is made, the DPA deems the customer to have consented and waived the objection right. CBBS must therefore route notices to a monitored contact and calendar the objection deadline.
+- **Transfers:** the DPA includes transfer terms and EU SCC/other mechanisms for the data-protection regimes it addresses. Those terms must be reviewed for the actual transfer and are not a completed POPIA section 72 determination.
+
+### 4.2 Published subprocessor evidence
+
+**Document reviewed:** [Cloudflare Sub-Processors — for Cloudflare services](https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/), page last updated **1 October 2025**.
+
+The published list identifies third-party functions/locations including:
+- Slack Technologies, Inc. (United States), customer-support communications;
+- Zendesk, Inc. (global AWS hosting locations stated as United States, EEA, Japan and Australia), customer support/account management;
+- Salesforce, Inc. (United States), customer support/account management;
+- Google LLC (EEA, United States, Australia and India), Developer Platform, Zero Trust and AI Gateway;
+- Oracle America, Inc. (United States, EEA, UK, Japan, Australia, Canada and Singapore), Developer Platform and Cache Reserve;
+- AWS (United States and EEA), Cloudflare Email Security; and
+- a number of Cloudflare Group affiliates, including entities in the United Kingdom, Singapore, Australia, Germany, Portugal, France, Japan, Canada, Netherlands, UAE, India, South Korea, Mexico, Malaysia, Sweden and Switzerland.
+
+This list covers Cloudflare services generally. It does not establish that every named subprocessor receives R2 object data or CBBS Worker request content. CBBS should confirm the relevant subprocessor categories for R2, Workers, Durable Objects, account support and security services, and should subscribe to the Cloudflare subprocessor RSS/contract notices.
+
+### 4.3 Location controls and their limits
+
+- **R2:** Cloudflare's R2 documentation says a jurisdictional restriction guarantees objects in a bucket are stored and processed within the specified jurisdiction. eu means the European Union. Once an R2 bucket is created, its jurisdiction cannot be changed. This is a restriction for R2 bucket objects; it is not a guarantee that all Cloudflare account, billing, support, control-plane or other service data stays in the EU.
+- **Durable Objects:** Cloudflare says an EU jurisdiction namespace restricts where the Durable Object itself runs and persists data. Workers may access it from anywhere in the world, and a Durable Object ID may be logged outside the selected jurisdiction for billing/debugging. The source code's jurisdiction("eu") setting therefore does not establish EU-only Worker request ingress.
+- **Regional Services:** Cloudflare's Data Localization Suite documentation says Regional Services can regionalise TLS termination and Worker execution for a configured hostname. The documentation states that Regional Services is an Enterprise add-on and applies to configured Regional Hostnames/custom domains; it does not automatically apply to every Worker Route. The CBBS Worker is not deployed and its current source/ADR path-based Route is not evidence that Regional Services is available or configured. Do not promise EU-only Worker ingress on the current architecture.
+- **Private bucket:** a private bucket and client-side archive/file encryption are valuable security controls, but they do not by themselves settle the legal basis for cross-border processing.
+
+### 4.4 Account evidence required
+
+Before production approval, retain:
+- the exact legal entity named in the CBBS Cloudflare Main Agreement and billing profile;
+- the account's applicable Self-Serve or Enterprise agreement and DPA acceptance/effective date;
+- the product/plan entitlement for R2 jurisdiction, Workers, Durable Objects, and any Data Localization/Regional Services features;
+- a dated copy of the relevant subprocessor list, proof that notices are monitored and the contact responsible for the ten-day objection window;
+- the actual R2 bucket jurisdiction evidence and the exact service/region settings used by deployed resources; and
+- the real Worker hostname, routing, TLS/Regional Services configuration and test evidence if a Worker is ever deployed.
+
+**Cloudflare conclusion:** the public DPA provides useful processor obligations and incident/deletion terms, but there is no account-specific proof here that the correct CBBS legal entity accepted it. EU R2 and Durable Object restrictions are narrower than an EU-only Cloudflare data-processing guarantee. The CBBS plan must not be assumed to include Enterprise Regional Services.
+
+## 5. GitHub and GitHub Pages
+
+### 5.1 Actual repository context
+
+The repository NtandoSway7929/catchy-brows-beauty-studio is currently:
+- **public**;
+- owned by GitHub account NtandoSway7929; and
+- owned by a GitHub **User** account, not an organisation account.
+
+This means repository content and GitHub Pages output are publicly accessible. Do not commit customer records, enquiry exports, credentials, secrets, private keys, screenshots containing customer information or production database dumps. Publishing a code repository is not a suitable method to provide CBBS with access to private customer information.
+
+### 5.2 Public contractual and privacy documents
+
+**Documents reviewed:**
+- [GitHub Data Protection Agreement](https://github.com/customer-terms/github-data-protection-agreement)
+- [GitHub General Privacy Statement](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement), effective **27 April 2026**
+- [GitHub Subprocessors](https://docs.github.com/en/site-policy/privacy-policies/github-subprocessors)
+- [GitHub Pages HTTPS and sensitive-transaction guidance](https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https)
+
+The GitHub DPA says it forms part of a GitHub Customer Agreement between GitHub, Inc. and the Customer, covering the legal entity's use of Online Services. The DPA defines Online Services as services/software provided under a written and executed agreement. It sets out roles, documented instructions, security, audit reporting, incident response, transfers and deletion. It excludes Previews unless expressly designated as covered.
+
+However, the repository is in a personal User account. No executed Customer Agreement, entity-specific organisation account or DPA acceptance evidence for the CBBS legal entity has been supplied or verified. **Do not assume the GitHub DPA is in force for CBBS merely because a public DPA page exists.**
+
+If the DPA applies, material terms include:
+- GitHub notifies the customer of a Security Incident without undue delay;
+- GitHub supports investigations and takes reasonable mitigation steps;
+- the customer remains responsible for its own legal incident notifications;
+- GitHub may transfer Customer Personal Data to the United States and other countries where GitHub or subprocessors operate, subject to the stated safeguards;
+- GitHub returns or deletes Customer Personal Data after completion of the Services in accordance with its retention/deletion policy; and
+- new subprocessors are notified at least 30 days before they receive Customer Personal Data.
+
+GitHub's Subprocessor page says its list applies to Enterprise customers and to GitHub services governed by the DPA. The current published list includes subprocessors with processing in the United States and other locations, including Cloudflare as a content-delivery provider. Confirm whether the applicable GitHub service/account contract actually makes that DPA and list binding.
+
+The General Privacy Statement separately describes GitHub's controller-side processing of account and service information. It says this can include account details, user content/files, device/IP/service-use information and website usage information. It describes product development and improvement, including AI and machine-learning technology, among its purposes for Personal Data it processes as controller. This statement does **not** establish that CBBS customer data in the Supabase database is sent to GitHub or used to train models. It does mean CBBS must keep customer information and secrets out of GitHub repositories/issues and clarify which data is GitHub customer content versus GitHub controller-side account/usage data.
+
+### 5.3 GitHub Pages sensitive-transaction boundary
+
+GitHub states that GitHub Pages sites should not be used for sensitive transactions such as sending passwords or credit-card numbers. HTTPS is supported, but HTTPS alone does not override that warning.
+
+The current guest appointment and event forms submit data from the browser directly to Supabase public Edge Function endpoints; they are not designed to send passwords or card numbers to a GitHub Pages server. The current form does collect names, contact details, appointment/event preferences and sometimes address/free-text information, so the Supabase processing and privacy disclosures still require approval.
+
+The authenticated customer/owner session-broker path is a different issue: the Worker is not deployed or routed, and the website cannot be treated as having a live first-party authenticated API merely because the Worker source exists. **Do not enable password sign-in, customer sessions or payment-card collection on the current GitHub Pages origin.** Resolve the final secure custom-domain/backend route and test where credentials are transmitted before enabling authentication.
+
+### 5.4 Account evidence required
+
+Before treating GitHub as a contracted processor for CBBS, retain:
+- confirmation whether the GitHub account is used personally or under a CBBS/Swayphics legal entity;
+- the executed/accepted Customer Agreement and DPA, if applicable;
+- the relevant plan/product terms governing GitHub Pages and repository services;
+- the actual DPA/subprocessor notice mechanism and contacts, if applicable; and
+- confirmation that the public repository and Pages site contain no Personal Information or secrets.
+
+**GitHub conclusion:** the existing public personal-user repository is a source/publication platform, not a private customer-data store. Until a CBBS legal-entity agreement/DPA is verified, treat GitHub's public privacy statement as controller-side terms for the GitHub account and GitHub's DPA as a public contractual template whose applicability to this repository is unconfirmed.
+
+## 6. POPIA section 72 implications
+
+The three providers publish different combinations of controller/processor terms, international-transfer provisions, locations and subprocessors. Those mechanisms are drafted around several privacy regimes, especially GDPR and US privacy laws. A GDPR statement, EU region, Standard Contractual Clause, Data Privacy Framework certification, encryption setting or account nickname is **not by itself** a legal finding that POPIA section 72(1)(a) has been met.
+
+Before CBBS uses any of these services to process live customer Personal Information, its responsible party/Information Officer and South African legal adviser must:
+1. identify the exact foreign recipient and its legal entity;
+2. identify the relevant data categories, processing purpose and whether each vendor is an operator, independent responsible party or sub-operator;
+3. identify support, account/billing, telemetry, CDN, subprocessor and onward-transfer locations;
+4. examine the actual binding agreement and not merely a public template;
+5. determine and document the specific section 72(1) condition relied on for each transfer; and
+6. record approval, review date, contact for notices, and the process for responding to contract/subprocessor changes.
+
+Do not use a blanket privacy-notice consent checkbox as a substitute for this assessment. The legal sufficiency of each binding DPA and its onward-transfer terms under section 72 remains for a South African legal determination.
+
+## 7. Consolidated action register
+
+| Priority | Action | Owner / evidence required | Release effect |
+|---|---|---|---|
+| P0 | Confirm CBBS legal entity, Swayphics legal entity and each provider's customer entity | CBBS/Swayphics authorised representatives; registration records and exact agreement customer names | Blocks execution of operator agreement and provider DPAs |
+| P0 | Verify Supabase Main Agreement/DPA acceptance, date and account customer | Supabase account/billing agreement copy and acceptance record | Blocks live customer data in Supabase |
+| P0 | Obtain service-specific Supabase subprocessor confirmation for the actual DB/Auth/Storage/support products | Dated Supabase response or applicable service subprocessor schedule; subscribe to 30-day notices and route five-day objection window | Blocks section 72 approval |
+| P0 | Verify Cloudflare Main Agreement/DPA acceptance, customer legal entity and plan | CBBS Cloudflare billing/terms record and DPA effective date | Blocks live customer data or backup upload to Cloudflare |
+| P0 | Confirm Cloudflare subprocessor scope and notice routing | Dated product/service-specific list; subscribe to update notices and calendar ten-day objection period | Blocks section 72 approval |
+| P0 | Resolve whether Workers Regional Services is available and needed | Cloudflare entitlement record and final Worker hostname/routing diagram | No EU-only Worker ingress claim before evidence |
+| P0 | Decide the GitHub contractual role and move to an entity account if required by CBBS's legal/contract structure | GitHub account owner/legal entity, plan and executed/accepted DPA evidence if applicable | Blocks treating GitHub as an approved processor |
+| P0 | Complete a South African section 72 legal determination for each actual foreign transfer | Written legal/Information Officer assessment citing the particular statutory ground and onward-transfer analysis | Blocks production launch with live Personal Information |
+| P0 | Keep GitHub Pages password/card processing disabled until a secure backend topology is deployed and tested | Architecture approval plus browser-level request tests | Blocks account authentication/payment activation |
+| P1 | Subscribe to vendor contract/subprocessor change notices and assign monitored contacts | Supabase, Cloudflare and GitHub notification settings/records | Operational contract monitoring |
+| P1 | Ensure all vendor incident notices reach CBBS's responsible party immediately and retain the response clock | Verified customer contact details, escalation procedure and tabletop test | Production incident readiness |
+| P1 | Reconcile vendor deletion/return commitments with CBBS retention and backup schedule | Approved data-retention register and tested deletion/restore procedure | Production deletion readiness |
+
+## 8. Contractual evidence log
+
+| Provider | Public evidence reviewed on 29 December 2026 | Important date/version stated by provider |
+|---|---|---|
+| Supabase DPA | https://supabase.com/legal/customer-resources/data-processing-addendum | DPA effective as of underlying Customer Agreement effective date; page's current version to be retained at account acceptance |
+| Supabase data-location FAQ | https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq | Version 1 — 6 October 2026 |
+| Supabase subprocessor list | https://supabase.com/legal/customer-resources/subprocessor-list | Current downloadable list reviewed: 12 October 2026 |
+| Cloudflare DPA | https://www.cloudflare.com/cloudflare-customer-dpa/ | Version 6.4 — effective 3 April 2026 |
+| Cloudflare service subprocessors | https://www.cloudflare.com/gdpr/subprocessors/cloudflare-services/ | Last updated 1 October 2025 |
+| Cloudflare R2 location | https://developers.cloudflare.com/r2/reference/data-location/ | Last updated 8 December 2026 |
+| Cloudflare Durable Objects location | https://developers.cloudflare.com/durable-objects/reference/data-location/ | Last updated 26 June 2026 |
+| Cloudflare Regional Services | https://developers.cloudflare.com/data-localization/regional-services/ | Last updated 23 July 2026 |
+| GitHub DPA | https://github.com/customer-terms/github-data-protection-agreement | Public agreement; applicability depends on the relevant Customer Agreement |
+| GitHub General Privacy Statement | https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement | Effective 27 April 2026 |
+| GitHub subprocessors | https://docs.github.com/en/site-policy/privacy-policies/github-subprocessors | Published list described as covering Enterprise services governed by the DPA |
+| GitHub Pages HTTPS/sensitive transaction guidance | https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https | Current GitHub Pages guidance |
+
+**Re-review trigger:** update this register when the provider changes its agreement, DPA, subprocessor list, account legal entity, product plan, region, service configuration or data flow.
+
+**Decision:** Public provider contract review is complete at the document level. Account-specific acceptance and service mapping remain unverified; POPIA section 72 approval remains open. No production data processing, vendor activation or deployment is authorised by this register.
