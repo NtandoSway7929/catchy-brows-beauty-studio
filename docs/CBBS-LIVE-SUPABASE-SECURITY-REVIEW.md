@@ -65,6 +65,8 @@ This is a deliberate closed-by-default design. The internal tables are accessed 
 **Classification:** Expected deny-by-default state; not an indication that the tables are publicly readable. Do not add permissive policies just to silence the linter. If a direct browser access requirement is introduced, design and test the specific policy first.
 
 ## 3. Public GitHub repository scan
+The separate [reachable Git-history secret scan](CBBS-GIT-HISTORY-SECRET-SCAN.md) extends this PR-patch review to 635 distinct commits across all ten branch heads enumerated on 29 December 2026. It found no confirmed live credential. Synthetic Brevo and session/password test fixtures are catalogued in that report. The historical scan still excludes unenumerated tags, deleted/unreachable refs and binary objects.
+
 
 ### 3.1 Scope and method
 
