@@ -88,6 +88,13 @@ jobs:
             exit 1
           fi
 
+          vault_secret_count="$(psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -Atqc 'select count(*) from vault.secrets;')"
+          printf 'Vault secrets: %s\\n' "$vault_secret_count"
+          if [[ "$vault_secret_count" != "0" ]]; then
+            echo "::error::Vault secrets exist, but the project encryption root key is not included in this workflow. Arrange and test separate root-key recovery before continuing."
+            exit 1
+          fi
+
       - name: Dump database schema, data, customizations and roles
         shell: bash
         run: |
@@ -145,6 +152,8 @@ jobs:
             echo "storage_buckets=$storage_buckets"
             echo "storage_objects=$storage_objects"
             echo "storage_object_bytes_included=no"
+            echo "vault_secret_count=$vault_secret_count"
+            echo "vault_root_key_included=no"
             echo "migration_history_rows=$(psql "$SUPABASE_DB_URL" -Atqc 'select count(*) from supabase_migrations.schema_migrations')"
             echo "migration_history_included=yes"
             echo "supabase_project_ref=bvqelwkeoqfzdacaoerp"
