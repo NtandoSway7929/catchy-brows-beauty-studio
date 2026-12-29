@@ -16,26 +16,62 @@ The connected Supabase tools expose project, database and migration operations b
 
 The live project currently has no CBBS Auth users, no Storage buckets and no Storage objects. No owner or customer identity has been provisioned. That reduces the present recovery scope but does not replace a backup plan.
 
-## 2. What the current Supabase recovery export contains
+## 2. Supported managed-to-managed database recovery
 
-Supabase's current platform-to-self-hosted recovery guide (updated 16 December 2026) documents a three-part CLI export:
+Supabase's current **Backup and Restore using the CLI** guide (updated 23 November 2026) explicitly documents a logical restore into a new managed Supabase project. This is the recovery route to rehearse for CBBS; it is not restricted to self-hosting.
 
-- **Roles:** `supabase db dump --role-only`.
-- **Schema:** the default dump of application-owned schemas and database objects. Supabase-managed schema definitions, such as the definitions in `auth` and `storage`, are not recreated from this file.
-- **Data:** an unscoped `--data-only --use-copy` dump, excluding the unsupported Storage vector/analytics tables listed in Supabase's guide.
+The export consists of three SQL files:
 
-The documented data dump includes Auth database state, including user password hashes, MFA factor secrets and active refresh tokens. It also includes database-stored Storage metadata. Treat this export as highly sensitive: it can contain credentials and active session material, even though it is SQL text.
+- **Roles:** `supabase db dump --remote="$OLD_DB_URL" --role-only --file roles.sql`
+- **Schema:** `supabase db dump --remote="$OLD_DB_URL" --file schema.sql`
+- **Data:** `supabase db dump --remote="$OLD_DB_URL" --data-only --use-copy -x storage.buckets_vectors -x storage.vector_indexes --file data.sql`
 
-Supabase also documents a separate `--schema auth,storage` export to inspect custom policies and triggers attached to platform-managed Auth and Storage tables. Do not restore that whole file: extract and review only the custom policies/triggers that belong to the application. Supabase creates and manages the underlying Auth and Storage service tables/functions.
+The unscoped data export includes database rows from managed schemas, including Auth users/identities/factors/sessions and Storage metadata. The separate Auth/Storage schema dump is for inspecting application-defined policies/triggers on managed tables; do not restore the entire managed schema definition. Supabase's platform-to-self-hosted guide explicitly confirms that the data export contains password hashes, MFA factor secrets and active refresh tokens; the managed-project guide uses the same data-export pattern. Treat the archive as highly sensitive.
 
-**Important recovery boundary:** Supabase documents this full database export sequence for restoring a platform project to a self-hosted Supabase instance. This runbook does not treat that as proof that a database dump can be imported into a replacement managed Supabase project. A managed-to-managed Auth recovery procedure has not been demonstrated or tested for CBBS. The recovery destination and identity re-provisioning strategy must be settled before the first owner account or customer account is created.
+To restore to a new managed Supabase project, Supabase documents this command sequence after preparing the target project and connection string:
 
-The live CBBS database catalog contains **28 foreign-key constraints referencing `auth.users`**, including customer account links, owner-role assignments, appointment/event/payment attribution and audit records. Preserving the original Auth user IDs is therefore important to preserve the relationships between account identities and business/audit records. A simple CSV export followed by creating replacement users with new IDs would not preserve those relationships by itself; any managed-project reconstruction would need a carefully controlled and rehearsed ID-mapping procedure. The current live project still has zero Auth users, so this dependency has not yet accumulated customer identity data.
+```sh
+psql \
+  --single-transaction \
+  --variable ON_ERROR_STOP=1 \
+  --file roles.sql \
+  --file schema.sql \
+  --command 'SET session_replication_role = replica' \
+  --file data.sql \
+  --dbname "$NEW_DB_URL"
+```
+
+This import preserves original Auth user UUIDs and the application rows that reference them when the complete source database dataset is restored together. The live CBBS schema has **28 foreign-key constraints referencing `auth.users`**, including customer account links, owner-role assignments, appointment/event/payment attribution and audit records. Restoring Auth and application data as one consistent database snapshot preserves those relationships; recreating users with new IDs would not. The project currently has zero Auth users, so no identity records need to be protected yet.
+
+The Supabase guide also recommends separately preserving `supabase_migrations` schema and data if the project uses CLI-managed migration history. The current CBBS workflow now exports both migration-history files alongside roles/schema/data. CBBS has 56 applied migrations in its live project; the restore rehearsal must verify the migration history row count and confirm that subsequent `supabase db push` operations do not reapply already-deployed migrations.
+
+### What the restore does not carry automatically
+
+A managed-project restore is a database restore, not a complete project clone. Supabase identifies the following as requiring separate configuration or transfer:
+
+- Storage object bytes (only bucket/object metadata is restored).
+- Edge Functions.
+- Auth settings and API keys, including provider setup and redirect configuration.
+- Realtime settings/publications, database settings and extensions, integrations and other project settings.
+- User-defined custom policies/triggers on `auth` and `storage` must be captured and recreated separately if they are not already managed by the CBBS migrations. Supabase recommends checking `supabase db diff --remote` for these customizations.
+
+A logical restore into a manually created target also has an encryption-key requirement when the source uses Supabase Vault or pgsodium: the target starts with a different root encryption key. Retrieve the source project's root key while the source is active and copy it to the target using the Supabase Management API before relying on restored Vault/column-encrypted data. Never place that key in the ordinary database archive. The alternative Supabase "Restore to a new project" and Branching flows copy the encryption root key automatically.
+
+### CBBS Vault status
+
+The live database has the `supabase_vault` extension at version `0.3.2`, but a current read-only query found **zero rows in `vault.secrets`**. Therefore, no Vault secret payload currently requires root-key recovery. The project must still preserve and document the root-key retrieval procedure before any Vault secrets or encrypted columns are introduced; the extension being installed is not itself proof that the key is backed up.
+
+### Auth-specific implications
+
+The documented platform restore includes Auth database records, and the self-hosted restore guide confirms that password hashes, MFA factors and refresh-token sessions are part of the data export. The managed-project restore rehearsal must verify that a restored user can authenticate and refresh a session, that the original UUID is retained, and that the MFA factor remains usable. Do not assume API keys, Auth provider settings or previously issued access tokens transfer unchanged; reconfigure project-level Auth settings and test token refresh against the replacement project.
+
+If a database restore is not possible and a user-by-user migration is required, Supabase's Auth migration knowledge base documents `auth.admin.createUser` with an explicit existing UUID and supported bcrypt/Argon2 password hashes. It also warns that OAuth identities need a separate sign-in/linking path and TOTP MFA may require re-enrolment. That is a fallback migration method, not a substitute for the documented database restore.
 
 Supabase documentation:
-- Platform-to-self-hosted database export and restore: https://supabase.com/docs/guides/self-hosting/restore-from-platform
-- CLI backup and restore between Supabase projects: https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore
-- User information export: https://supabase.com/docs/guides/auth/managing-user-data
+- Managed project backup and restore: https://supabase.com/docs/guides/platform/migrating-within-supabase/backup-restore
+- Platform-to-self-hosted restore and Auth data details: https://supabase.com/docs/guides/self-hosting/restore-from-platform
+- Auth migration, custom IDs and password hashes: https://supabase.com/kb/guides/migrate-from-auth0
+- Auth user export: https://supabase.com/docs/guides/auth/managing-user-data
 
 ## 3. Storage object files require a separate backup
 
@@ -56,21 +92,23 @@ Supabase documentation:
 
 ## 4. Gated GitHub Actions workflow
 
-The preparatory workflow is committed at `.github/workflows/cbbs-application-database-backup.yml` on the Phase 2 pull-request branch. It is not operational and does not execute until the secrets/variables exist and `CBBS_BACKUP_ENABLED=true` is set deliberately on the default branch.
+The preparatory workflow is committed at `.github/workflows/cbbs-application-database-backup.yml` on the Phase 2 pull-request branch. It is not operational and does not execute until the secrets/variables exist and `CBBS_BACKUP_ENABLED=true` is deliberately set on the default branch.
 
 The workflow:
 - Runs only on `refs/heads/main`, never on pull-request branches.
-- Uses Supabase CLI **3.6.0**, following the current platform-to-self-hosted guide's minimum version, and verifies that Docker is available because the CLI runs `pg_dump` in a container.
-- Checks the declared R2 endpoint matches the separately supplied CBBS Cloudflare account ID.
+- Uses Supabase CLI **3.6.0**, follows the current restore guide, and verifies Docker is available because the CLI runs `pg_dump` in a container.
+- Checks that the R2 endpoint matches the separately supplied CBBS Cloudflare account ID.
 - Fails closed while any Storage object exists, because object bytes are not yet backed up.
-- Exports application-owned schema, custom Auth/Storage policies/triggers for inspection, full database data (including Auth state and Storage metadata), and custom roles.
+- Exports the application-owned schema, full database data (including Auth state and Storage metadata), custom database roles and both `supabase_migrations` schema/data history files.
+- Exports a separate Auth/Storage customisation SQL file for inspection; it is not a file to restore wholesale.
+- Adds a manifest including the live migration-history row count.
 - Archives and encrypts all SQL files locally with `age` before upload.
 - Uploads only the encrypted archive to a private R2 bucket, downloads it again and compares SHA-256.
 - Removes temporary plaintext files and archives from the runner.
 
 The database archive may include Auth password hashes, MFA factor secrets and active refresh tokens. The encryption private key must stay offline and outside GitHub and Cloudflare. The public `age1...` recipient is safe to store in a repository variable; the private key is required to decrypt the archive.
 
-The workflow is **not a complete production recovery solution yet**. It does not copy Storage object bytes, does not prove a managed-to-managed Auth restore, does not configure retention, and has not been run against the live project or restored in an isolated target.
+The workflow is **not a complete production recovery solution yet**. It does not copy Storage object bytes, does not configure Auth provider settings/API keys, Edge Functions, Realtime settings, Vault root-key handling, R2 retention or lifecycle rules, and has not been run against the live project or restored in an isolated managed target. The workflow's successful CI checks are source tests only; they are not a backup or restore test.
 
 ## 5. Workflow configuration prerequisites
 
@@ -115,20 +153,25 @@ References:
 - R2 object lifecycle rules: https://developers.cloudflare.com/r2/buckets/object-lifecycles/
 - R2 bucket locks: https://developers.cloudflare.com/r2/buckets/bucket-locks/
 
-## 7. Required isolated restore rehearsal
+## 7. Required isolated managed-project restore rehearsal
 
-Before provisioning the first owner account or accepting customer data, complete and record all of the following:
+Before provisioning the first owner account or accepting customer data, complete and record all of the following using a separate temporary managed Supabase project. Do not use the live CBBS project as the test target.
 
 1. Verify the GitHub Actions workflow has the correct CBBS Supabase Session Pooler connection, dedicated CBBS Cloudflare account ID, private bucket, age recipient and R2 token.
-2. Create one encrypted backup from a trusted default-branch run. Confirm the local and downloaded encrypted object have identical SHA-256 hashes.
+2. Create one encrypted backup from a trusted default-branch run. Confirm the encrypted object downloaded from R2 has the same SHA-256 as the local encrypted archive.
 3. Decrypt the archive using the offline key in a controlled environment. Confirm the manifest and expected SQL files exist, then securely remove the plaintext copy.
-4. Restore schema, roles and data into an isolated target following the current Supabase restore guide. Do not use the live CBBS project as a test target.
-5. Verify row counts and representative business data; compare roles, grants, RLS, functions, triggers and migration history. Verify the Auth records/factors included in the export where applicable.
-6. Record clearly whether the isolated restore was self-hosted or managed Supabase. A successful self-hosted restore must not be described as a managed-to-managed recovery test.
-7. Once CBBS begins using Storage, implement the separate S3 object copy, run it, restore the objects, and verify object counts, sizes, checksums, metadata and access policies.
-8. Record the recovery point, restore duration, missing items, and any manual reconfiguration needed for Auth providers, API keys, Edge Functions, schedules, secrets and domain settings.
+4. Create a temporary managed Supabase project on a compatible Postgres version. Enable any non-default extensions and Database Webhooks required by the source project.
+5. Restore roles, schema and data using Supabase's documented single-transaction `psql` sequence. Restore the `supabase_migrations` schema and data history as documented, then confirm exactly 56 migration records are present for this current CBBS snapshot.
+6. Compare row counts for every application table, `auth.users`, `auth.identities`, `auth.mfa_factors`, `auth.sessions`, Storage bucket/object metadata and the migration history. Verify original Auth UUIDs and all 28 Auth foreign-key relationships.
+7. Verify RLS flags/policies, grants, functions, triggers, sequence ownership, default privileges and representative business workflows. Test password sign-in, email/OTP sign-in as applicable, session refresh, MFA challenge/verification and the owner AAL2 protection against the restored Auth state.
+8. Reconfigure Auth providers, email templates/SMTP, API keys, callback URLs, Edge Functions, Realtime publications, extensions, database settings and project integrations in the target. Do not copy service credentials or provider secrets into the database archive.
+9. If `vault.secrets` or encrypted columns are used at restore time, retrieve the active source encryption root key and transfer it securely to the target through the documented Management API. Currently, the source has the Vault extension installed but zero Vault secret rows.
+10. Once CBBS begins using Storage, implement a separate S3 object copy, restore the objects, and verify object counts, sizes, checksums, metadata and access/ownership policies. The SQL workflow deliberately refuses to create a recovery point while any Storage object exists until this file-copy process is included and verified.
+11. Record recovery point, restore duration, missing items, manual reconfiguration and sign-off. Destroy the temporary target securely after the rehearsal.
 
-The current project has no Auth users, Storage buckets or Storage objects. This is the right time to complete the design without exposing live customer data, but it is not evidence of a tested backup.
+A self-hosted restore test alone is insufficient: CBBS needs a successful test on a new managed Supabase project because that is the intended recovery destination.
+
+The current project has zero Auth users, Storage buckets and Storage objects. This is the right time to complete the design without exposing live customer data, but it is not evidence of a tested backup.
 
 ## 8. Current release gate
 
@@ -136,23 +179,26 @@ The current project has no Auth users, Storage buckets or Storage objects. This 
 |---|---|
 | Free-plan automatic daily backup | Not available |
 | PITR | Not available on current Free plan |
-| Existing manual backup inventory | Not confirmed |
-| Updated database-state workflow source | Committed to PR branch; CI validation pending |
+| Managed-to-managed CLI restore procedure | Documented by Supabase; not yet rehearsed for CBBS |
+| Database-state workflow source | Updated; latest required CI pending |
+| Application schema/data export | Not performed |
+| 56-row migration history export | Workflow code added; not executed |
 | Workflow secrets/variables | Not configured or confirmed |
 | Dedicated CBBS Cloudflare R2 destination | Not verified |
-| Backup export/upload | Not performed |
 | Encrypted off-site copy | Not created |
+| Storage object bytes | None currently; separate transfer not yet implemented |
+| Auth provider/API-key reconfiguration | Not prepared for a replacement target |
+| Vault root key | Extension present, zero Vault secrets; no export made |
 | R2 retention/lifecycle | Not configured |
-| Storage object bytes | None currently; future copy workflow not implemented |
-| Managed-to-managed Auth recovery | Not demonstrated |
-| Isolated restore rehearsal | Not performed |
+| Isolated managed-project restore rehearsal | Not performed |
 
-**Production backup readiness remains blocked.** Keep `CBBS_BACKUP_ENABLED` unset or `false`. Do not provision the first owner Auth identity or accept customer data until the recovery destination, Auth strategy, Storage strategy, retention and isolated restore test have all been completed.
-
+**Production backup readiness remains blocked.** Keep `CBBS_BACKUP_ENABLED` unset or `false`. Do not provision the first owner Auth identity or accept customer data until an encrypted backup has been uploaded, Storage file recovery is implemented, a managed-target restore has been rehearsed, and the remaining project-level settings/retention controls are documented.
+ 
 ## References
 
 - Supabase Database Backups: https://supabase.com/docs/guides/platform/backups
 - Supabase CLI `db dump`: https://supabase.com/docs/reference/cli/supabase-db-dump
 - Supabase platform-to-self-hosted restore: https://supabase.com/docs/guides/self-hosting/restore-from-platform
+- Supabase Auth migration, custom UUID and password hash import: https://supabase.com/kb/guides/migrate-from-auth0
 - Supabase Storage S3 authentication: https://supabase.com/docs/guides/storage/s3/authentication
 - Cloudflare R2 API tokens: https://developers.cloudflare.com/r2/api/tokens/
