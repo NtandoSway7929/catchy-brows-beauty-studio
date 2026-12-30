@@ -1,8 +1,12 @@
 // Yoco Checkout API Webhook handler.
 // Verifies official Svix-format HMAC-SHA256 signature headers:
 // webhook-id, webhook-timestamp, webhook-signature (v1,<base64>).
+// Supports payment.* events and refund.succeeded / refund.failed events with
+// strict minor-unit ZAR conversion and original-checkout vs refund-ID separation.
 
-export type RpcName = "cbbs_record_verified_payment_provider_event";
+export type RpcName =
+  | "cbbs_record_verified_payment_provider_event"
+  | "cbbs_record_payment_refund_event";
 
 export type RpcResult = {
   data: unknown;
@@ -72,6 +76,12 @@ export async function signYocoWebhookPayload(
   const signedContent = `${webhookId}.${webhookTimestamp}.${rawBody}`;
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(signedContent));
   return `v1,${encodeBase64(new Uint8Array(sig))}`;
+}
+
+function parseMinorUnitsToZar(value: unknown, allowZero: boolean): number | null {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) return null;
+  if (allowZero ? value < 0 : value <= 0) return null;
+  return Number((value / 100).toFixed(2));
 }
 
 export function createHandler(dependencies: YocoWebhookDependencies) {
@@ -147,18 +157,63 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
     const metadata = payload.metadata && typeof payload.metadata === "object" && !Array.isArray(payload.metadata)
       ? payload.metadata as Record<string, unknown>
       : null;
+    const currency = typeof payload.currency === "string" ? payload.currency.trim().toUpperCase() : "";
+    const createdDate = typeof event.createdDate === "string" ? event.createdDate : new Date(now()).toISOString();
+    const payloadSha256 = await sha256Hex(rawBody);
+
+    // Refund events: strictly separate refund ID (payload.id) from original checkout ID (metadata.checkoutId).
+    if (eventType === "refund.succeeded" || eventType === "refund.failed") {
+      const refundId = typeof payload.id === "string" ? payload.id.trim() : "";
+      const originalCheckoutId = typeof metadata?.checkoutId === "string"
+        ? metadata.checkoutId.trim()
+        : "";
+      const refundAmountZar = parseMinorUnitsToZar(payload.amount, false);
+
+      let reportedRefundableZar: number | null = null;
+      if (payload.refundableAmount !== undefined && payload.refundableAmount !== null) {
+        reportedRefundableZar = parseMinorUnitsToZar(payload.refundableAmount, true);
+        if (reportedRefundableZar === null) {
+          return jsonResponse(400, { code: "invalid_refundable_amount" });
+        }
+      }
+
+      if (!refundId || !originalCheckoutId || refundAmountZar === null || currency !== "ZAR") {
+        return jsonResponse(400, { code: "invalid_refund_fields" });
+      }
+
+      const rpcResult = await dependencies.rpc("cbbs_record_payment_refund_event", {
+        p_provider_name: "yoco",
+        p_provider_event_key: webhookId,
+        p_provider_refund_reference: refundId,
+        p_original_payment_reference: originalCheckoutId,
+        p_event_type: eventType,
+        p_refund_amount: refundAmountZar,
+        p_currency: currency,
+        p_reported_refundable_amount: reportedRefundableZar,
+        p_payload_sha256: payloadSha256,
+        p_provider_completed_at: createdDate,
+      });
+
+      if (rpcResult.error) {
+        const status = rpcResult.error.code === "23514" || rpcResult.error.code === "22023" ? 422 : 500;
+        return jsonResponse(status, {
+          code: "refund_reconciliation_failed",
+          message: rpcResult.error.message ?? "Could not record refund event.",
+        });
+      }
+
+      return jsonResponse(200, { ok: true, result: rpcResult.data });
+    }
+
+    // Standard payment events
     const checkoutId = typeof metadata?.checkoutId === "string"
       ? metadata.checkoutId.trim()
       : typeof payload.id === "string" ? payload.id.trim() : "";
-    const amountCents = typeof payload.amount === "number" ? payload.amount : Number(payload.amount);
-    const currency = typeof payload.currency === "string" ? payload.currency.trim().toUpperCase() : "";
-    const createdDate = typeof event.createdDate === "string" ? event.createdDate : new Date(now()).toISOString();
+    const amountZar = parseMinorUnitsToZar(payload.amount, false);
 
-    if (!checkoutId || !Number.isSafeInteger(amountCents) || amountCents <= 0 || currency !== "ZAR") {
+    if (!checkoutId || amountZar === null || currency !== "ZAR") {
       return jsonResponse(400, { code: "invalid_payment_fields" });
     }
-
-    const payloadSha256 = await sha256Hex(rawBody);
 
     const rpcResult = await dependencies.rpc("cbbs_record_verified_payment_provider_event", {
       p_provider_name: "yoco",
@@ -166,7 +221,7 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
       p_provider_transaction_reference: checkoutId,
       p_event_type: eventType,
       p_payload_sha256: payloadSha256,
-      p_verified_amount: Number((amountCents / 100).toFixed(2)),
+      p_verified_amount: amountZar,
       p_verified_currency: currency,
       p_verified_completed_at: createdDate,
     });

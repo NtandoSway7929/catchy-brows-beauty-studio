@@ -1,7 +1,10 @@
 import { createPayFastCheckoutSession } from "./payfast.ts";
-import { createYocoCheckoutSession } from "./yoco.ts";
+import { createYocoCheckoutSession, ProviderCheckoutError } from "./yoco.ts";
 
-export type RpcName = "cbbs_create_payment_checkout_attempt";
+export type RpcName =
+  | "cbbs_reserve_payment_checkout_attempt"
+  | "cbbs_attach_payment_checkout_session"
+  | "cbbs_fail_payment_checkout_reservation";
 
 export type RpcResult = {
   data: unknown;
@@ -15,6 +18,7 @@ export type CheckoutDependencies = {
 };
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const ATTEMPT_REF_PATTERN = /^[a-z0-9._:-]{4,200}$/i;
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -91,6 +95,7 @@ export function createHandler(dependencies: CheckoutDependencies) {
     const failureUrl = body.failureUrl ?? cancelUrl;
     const notifyUrl = body.notifyUrl;
     const customerEmail = typeof body.customerEmail === "string" ? body.customerEmail.trim() : null;
+    const suppliedRef = typeof body.attemptReference === "string" ? body.attemptReference.trim() : "";
 
     if (provider !== "payfast" && provider !== "yoco") {
       return jsonResponse(400, { code: "unsupported_provider" });
@@ -107,15 +112,38 @@ export function createHandler(dependencies: CheckoutDependencies) {
     if (provider === "payfast" && !isHttpsUrl(notifyUrl)) {
       return jsonResponse(400, { code: "invalid_notify_url" });
     }
+    if (suppliedRef && !ATTEMPT_REF_PATTERN.test(suppliedRef)) {
+      return jsonResponse(400, { code: "invalid_attempt_reference" });
+    }
 
-    const attemptReference = `cbbs-${provider}-${crypto.randomUUID()}`;
+    const attemptReference = suppliedRef || `cbbs-${provider}-${crypto.randomUUID()}`;
+    const normalizedAmount = Number(amountZar.toFixed(2));
 
+    // STEP 1: Durably reserve the checkout attempt BEFORE calling any payment provider.
+    const reserveResult = await dependencies.rpc("cbbs_reserve_payment_checkout_attempt", {
+      p_obligation_id: obligationId,
+      p_provider_name: provider,
+      p_amount: normalizedAmount,
+      p_attempt_reference: attemptReference,
+    });
+
+    if (reserveResult.error) {
+      const isConflict = reserveResult.error.code === "23514"
+        && (reserveResult.error.message ?? "").toLowerCase().includes("conflict");
+      return jsonResponse(isConflict ? 409 : 422, {
+        code: isConflict ? "attempt_reference_conflict" : "checkout_reservation_failed",
+        message: reserveResult.error.message ?? "Could not reserve checkout attempt.",
+      });
+    }
+
+    // STEP 2: Call the provider using the reserved attemptReference as idempotency key.
+    let session;
     try {
-      const session = provider === "payfast"
+      session = provider === "payfast"
         ? createPayFastCheckoutSession(dependencies.env, {
           attemptReference,
           obligationId,
-          amountZar,
+          amountZar: normalizedAmount,
           itemName,
           returnUrl,
           cancelUrl,
@@ -127,38 +155,62 @@ export function createHandler(dependencies: CheckoutDependencies) {
           {
             attemptReference,
             obligationId,
-            amountZar,
+            amountZar: normalizedAmount,
             successUrl: returnUrl,
             cancelUrl,
             failureUrl,
           },
           fetcher,
         );
+    } catch (error) {
+      const isDefinitive = error instanceof ProviderCheckoutError
+        ? error.definitive
+        : (error instanceof Error && (
+          error.message.includes("not_configured")
+          || error.message.includes("requires_")
+        ));
+      const code = error instanceof Error ? error.message : "checkout_failed";
 
-      const rpcResult = await dependencies.rpc("cbbs_create_payment_checkout_attempt", {
-        p_obligation_id: obligationId,
-        p_provider_name: provider,
-        p_amount: Number(amountZar.toFixed(2)),
-        p_attempt_reference: attemptReference,
-        p_provider_session_reference: session.providerSessionReference,
-      });
-
-      if (rpcResult.error) {
-        return jsonResponse(422, {
-          code: "checkout_persistence_failed",
-          message: rpcResult.error.message ?? "Could not record checkout attempt.",
+      if (isDefinitive) {
+        // Confirmed provider refusal before checkout creation: close reservation safely.
+        await dependencies.rpc("cbbs_fail_payment_checkout_reservation", {
+          p_attempt_reference: attemptReference,
+          p_failure_code: code,
         });
+        const status = code.includes("not_configured") || code.includes("requires_") ? 503 : 502;
+        return jsonResponse(status, { code, attemptReference, recoverable: false });
       }
 
-      return jsonResponse(201, {
-        ...session,
+      // Ambiguous timeout / network / 5xx error: preserve reservation for safe retry/reconciliation.
+      return jsonResponse(504, {
+        code,
         attemptReference,
-        ledger: rpcResult.data,
+        recoverable: true,
+        message: "Provider outcome was ambiguous; reservation preserved for safe retry with the same attempt reference.",
       });
-    } catch (error) {
-      const code = error instanceof Error ? error.message : "checkout_failed";
-      const status = code.includes("not_configured") || code.includes("requires_") ? 503 : 502;
-      return jsonResponse(status, { code });
     }
+
+    // STEP 3: Attach the provider session reference to the existing reservation.
+    const attachResult = await dependencies.rpc("cbbs_attach_payment_checkout_session", {
+      p_attempt_reference: attemptReference,
+      p_provider_session_reference: session.providerSessionReference,
+    });
+
+    if (attachResult.error) {
+      // Do NOT silently return an untracked payable checkout URL if attachment failed.
+      // Reservation remains intact for reconciliation / idempotent retry.
+      return jsonResponse(502, {
+        code: "session_attachment_failed",
+        attemptReference,
+        recoverable: true,
+        message: "Provider checkout could not be attached to the reservation; retry safely using the same attempt reference.",
+      });
+    }
+
+    return jsonResponse(201, {
+      ...session,
+      attemptReference,
+      ledger: attachResult.data,
+    });
   };
 }

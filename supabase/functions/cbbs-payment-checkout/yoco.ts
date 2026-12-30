@@ -17,6 +17,17 @@ export type YocoCheckoutSession = {
   providerSessionReference: string;
 };
 
+export class ProviderCheckoutError extends Error {
+  readonly code: string;
+  readonly definitive: boolean;
+
+  constructor(code: string, definitive: boolean) {
+    super(code);
+    this.code = code;
+    this.definitive = definitive;
+  }
+}
+
 const YOCO_CHECKOUT_ENDPOINT = "https://payments.yoco.com/api/checkouts";
 const TIMEOUT_MS = 12_000;
 
@@ -29,18 +40,18 @@ export async function createYocoCheckoutSession(
   const secretKey = env("CBBS_YOCO_SECRET_KEY").trim();
 
   if (!secretKey) {
-    throw new Error("yoco_credentials_not_configured");
+    throw new ProviderCheckoutError("yoco_credentials_not_configured", true);
   }
   if (mode === "sandbox" && !secretKey.startsWith("sk_test_")) {
-    throw new Error("yoco_sandbox_requires_test_key");
+    throw new ProviderCheckoutError("yoco_sandbox_requires_test_key", true);
   }
   if (mode === "live" && !secretKey.startsWith("sk_live_")) {
-    throw new Error("yoco_live_requires_live_key");
+    throw new ProviderCheckoutError("yoco_live_requires_live_key", true);
   }
 
   const amountInCents = Math.round(input.amountZar * 100);
   if (!Number.isSafeInteger(amountInCents) || amountInCents <= 0) {
-    throw new Error("invalid_checkout_amount");
+    throw new ProviderCheckoutError("invalid_checkout_amount", true);
   }
 
   const controller = new AbortController();
@@ -69,14 +80,26 @@ export async function createYocoCheckoutSession(
       signal: controller.signal,
     });
   } catch {
-    throw new Error("yoco_provider_timeout");
+    // Ambiguous network/timeout failure: Yoco may have received the request.
+    throw new ProviderCheckoutError("yoco_provider_timeout", false);
   } finally {
     clearTimeout(timeout);
   }
 
   const payload = await response.json().catch(() => null) as Record<string, unknown> | null;
-  if (!response.ok || !payload || typeof payload.id !== "string" || typeof payload.redirectUrl !== "string") {
-    throw new Error("yoco_checkout_creation_failed");
+  if (!response.ok) {
+    // 4xx (except 408/429) is a confirmed refusal before checkout creation.
+    const isDefinitiveRefusal = response.status >= 400 && response.status < 500
+      && response.status !== 408 && response.status !== 429;
+    throw new ProviderCheckoutError(
+      isDefinitiveRefusal ? "yoco_checkout_rejected" : "yoco_provider_unavailable",
+      isDefinitiveRefusal,
+    );
+  }
+
+  if (!payload || typeof payload.id !== "string" || typeof payload.redirectUrl !== "string") {
+    // Provider returned 2xx with an unparseable response: treat as ambiguous, never auto-fail.
+    throw new ProviderCheckoutError("yoco_checkout_malformed_response", false);
   }
 
   return {

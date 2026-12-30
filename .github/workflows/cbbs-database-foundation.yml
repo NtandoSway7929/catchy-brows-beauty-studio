@@ -193,6 +193,18 @@ jobs:
         run: deno check supabase/functions/cbbs-notification-dispatch/templates.ts
       - name: Test CBBS notification templates
         run: deno test supabase/functions/cbbs-notification-dispatch/templates_test.ts
+      - name: Test WhatsApp Cloud API adapter
+        run: deno test --config supabase/functions/cbbs-notification-dispatch/deno.json supabase/functions/cbbs-notification-dispatch/whatsapp_test.ts
+      - name: Test public training enquiry Edge Function
+        run: deno test supabase/functions/cbbs-public-training-enquiry/index_test.ts
+      - name: Test payment checkout reservation Edge Function
+        run: deno test supabase/functions/cbbs-payment-checkout/index_test.ts
+      - name: Test PayFast ITN webhook Edge Function
+        run: deno test supabase/functions/cbbs-payfast-itn/index_test.ts
+      - name: Test Yoco payment and refund webhook Edge Function
+        run: deno test supabase/functions/cbbs-yoco-webhook/index_test.ts
+      - name: Test lifecycle maintenance Edge Function
+        run: deno test supabase/functions/cbbs-lifecycle-maintenance/index_test.ts
       - name: Prepare Supabase-compatible test prerequisites
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_test_bootstrap.sql
       - name: Apply migrations to disposable PostgreSQL in order
@@ -308,3 +320,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_appointment_notification_producers_tests.sql
       - name: Test training enrolment lifecycle notification producers
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_training_notification_producers_tests.sql
+      - name: Verify checkout reservation and refund ledger accounting
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_checkout_reservation_and_refund_ledger_tests.sql

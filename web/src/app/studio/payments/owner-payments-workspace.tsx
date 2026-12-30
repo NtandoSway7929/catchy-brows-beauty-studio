@@ -8,6 +8,8 @@ type ObligationRow = {
   obligation_type: string;
   description: string;
   required_amount: number;
+  gross_paid_amount?: number;
+  refunded_amount?: number;
   paid_amount: number;
   outstanding_amount: number;
   currency: string;
@@ -21,18 +23,34 @@ type TransactionRow = {
   provider_name: string | null;
   provider_transaction_reference: string | null;
   amount: number;
+  refunded_amount?: number;
+  retained_amount?: number;
   currency: string;
   status: string;
+  created_at: string;
+};
+
+type RefundRow = {
+  id: string;
+  payment_transaction_id: string;
+  provider_name: string;
+  provider_refund_reference: string;
+  amount: number;
+  currency: string;
+  status: string;
+  provider_completed_at: string | null;
+  reconciliation_note: string | null;
   created_at: string;
 };
 
 type PaymentsResponse = {
   obligations: ObligationRow[];
   transactions: TransactionRow[];
+  refunds: RefundRow[];
 };
 
 export function OwnerPaymentsWorkspace() {
-  const [data, setData] = useState<PaymentsResponse>({ obligations: [], transactions: [] });
+  const [data, setData] = useState<PaymentsResponse>({ obligations: [], transactions: [], refunds: [] });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -51,6 +69,7 @@ export function OwnerPaymentsWorkspace() {
       setData({
         obligations: Array.isArray(result?.obligations) ? result.obligations : [],
         transactions: Array.isArray(result?.transactions) ? result.transactions : [],
+        refunds: Array.isArray(result?.refunds) ? result.refunds : [],
       });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load payment records.");
@@ -68,6 +87,7 @@ export function OwnerPaymentsWorkspace() {
           setData({
             obligations: Array.isArray(result?.obligations) ? result.obligations : [],
             transactions: Array.isArray(result?.transactions) ? result.transactions : [],
+            refunds: Array.isArray(result?.refunds) ? result.refunds : [],
           });
         }
       } catch (cause) {
@@ -109,7 +129,7 @@ export function OwnerPaymentsWorkspace() {
   return (
     <div className="studio-dashboard">
       <div className="studio-dashboard-controls">
-        <p className="account-muted">PayFast and Yoco sandbox/live transactions reconcile automatically via verified server webhooks; cash and manual EFT can be recorded below.</p>
+        <p className="account-muted">PayFast and Yoco sandbox/live transactions and refunds reconcile automatically via verified server webhooks; balances reflect net retained amounts after successful refunds.</p>
         <button className="outline-button" type="button" onClick={() => void load()} disabled={loading}>
           {loading ? "Loading…" : "Refresh payments"}
         </button>
@@ -154,8 +174,13 @@ export function OwnerPaymentsWorkspace() {
               <p className="studio-dashboard-card-label">{ob.obligation_type}</p>
               <h3>{ob.description}</h3>
               <p className="studio-dashboard-card-description">
-                Required: R{Number(ob.required_amount).toFixed(2)} · Paid: R{Number(ob.paid_amount).toFixed(2)} · Outstanding: R{Number(ob.outstanding_amount).toFixed(2)}
+                Required: R{Number(ob.required_amount).toFixed(2)} · Net retained: R{Number(ob.paid_amount).toFixed(2)} · Outstanding: R{Number(ob.outstanding_amount).toFixed(2)}
               </p>
+              {Number(ob.refunded_amount ?? 0) > 0 && (
+                <p className="account-footnote">
+                  Gross allocated: R{Number(ob.gross_paid_amount ?? ob.paid_amount).toFixed(2)} · Refunded: R{Number(ob.refunded_amount).toFixed(2)}
+                </p>
+              )}
               {ob.due_at && <p className="account-footnote">Deadline: {new Date(ob.due_at).toLocaleString("en-ZA", { timeZone: "Africa/Johannesburg" })}</p>}
               {Number(ob.outstanding_amount) > 0 && (
                 <button
@@ -184,7 +209,27 @@ export function OwnerPaymentsWorkspace() {
             <article className="studio-dashboard-card" key={tx.id}>
               <p className="studio-dashboard-card-label">{tx.method} · {tx.status}</p>
               <h3>R{Number(tx.amount).toFixed(2)} {tx.currency}</h3>
+              <p className="studio-dashboard-card-description">
+                Retained: R{Number(tx.retained_amount ?? tx.amount).toFixed(2)}
+                {Number(tx.refunded_amount ?? 0) > 0 ? ` · Refunded: R${Number(tx.refunded_amount).toFixed(2)}` : ""}
+              </p>
               <p className="account-footnote">Ref: {tx.provider_transaction_reference || "Manual"}</p>
+            </article>
+          ))}
+        </div>
+      )}
+
+      <h2>Refund ledger ({data.refunds.length})</h2>
+      {!data.refunds.length ? (
+        <p className="empty-state">No payment refunds recorded.</p>
+      ) : (
+        <div className="studio-dashboard-grid">
+          {data.refunds.map((rf) => (
+            <article className="studio-dashboard-card" key={rf.id}>
+              <p className="studio-dashboard-card-label">{rf.provider_name} · {rf.status}</p>
+              <h3>R{Number(rf.amount).toFixed(2)} {rf.currency}</h3>
+              <p className="account-footnote">Refund ref: {rf.provider_refund_reference}</p>
+              {rf.reconciliation_note && <p className="account-footnote">{rf.reconciliation_note}</p>}
             </article>
           ))}
         </div>
