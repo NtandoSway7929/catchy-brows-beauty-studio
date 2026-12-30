@@ -73,6 +73,7 @@ const OWNER_RPC_ALLOWLIST = new Set([
   "cbbs_owner_list_services_catalogue",
   "cbbs_owner_update_service",
   "cbbs_owner_list_payments",
+  "cbbs_owner_list_pending_refunds",
   "cbbs_owner_record_manual_payment",
   "cbbs_owner_list_audit_events",
   "cbbs_owner_get_business_settings",

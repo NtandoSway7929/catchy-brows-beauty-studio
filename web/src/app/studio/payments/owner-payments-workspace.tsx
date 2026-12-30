@@ -43,6 +43,23 @@ type RefundRow = {
   created_at: string;
 };
 
+type PendingRefundRow = {
+  refund_id: string;
+  payment_transaction_id: string;
+  provider_name: string;
+  provider_refund_reference: string;
+  original_payment_reference: string | null;
+  original_payment_amount: number;
+  cumulative_succeeded_refunds: number;
+  refund_amount: number;
+  reported_refundable_amount: number | null;
+  currency: string;
+  status: string;
+  reconciliation_note: string | null;
+  provider_verified_status: string | null;
+  created_at: string;
+};
+
 type PaymentsResponse = {
   obligations: ObligationRow[];
   transactions: TransactionRow[];
@@ -51,6 +68,7 @@ type PaymentsResponse = {
 
 export function OwnerPaymentsWorkspace() {
   const [data, setData] = useState<PaymentsResponse>({ obligations: [], transactions: [], refunds: [] });
+  const [pendingRefunds, setPendingRefunds] = useState<PendingRefundRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -65,12 +83,16 @@ export function OwnerPaymentsWorkspace() {
     setLoading(true);
     setError("");
     try {
-      const result = await ownerRpc<PaymentsResponse>("cbbs_owner_list_payments", { p_limit: 50 });
+      const [result, pending] = await Promise.all([
+        ownerRpc<PaymentsResponse>("cbbs_owner_list_payments", { p_limit: 50 }),
+        ownerRpc<PendingRefundRow[]>("cbbs_owner_list_pending_refunds", { p_limit: 50 }),
+      ]);
       setData({
         obligations: Array.isArray(result?.obligations) ? result.obligations : [],
         transactions: Array.isArray(result?.transactions) ? result.transactions : [],
         refunds: Array.isArray(result?.refunds) ? result.refunds : [],
       });
+      setPendingRefunds(Array.isArray(pending) ? pending : []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load payment records.");
     } finally {
@@ -82,13 +104,17 @@ export function OwnerPaymentsWorkspace() {
     let active = true;
     (async () => {
       try {
-        const result = await ownerRpc<PaymentsResponse>("cbbs_owner_list_payments", { p_limit: 50 });
+        const [result, pending] = await Promise.all([
+          ownerRpc<PaymentsResponse>("cbbs_owner_list_payments", { p_limit: 50 }),
+          ownerRpc<PendingRefundRow[]>("cbbs_owner_list_pending_refunds", { p_limit: 50 }),
+        ]);
         if (active) {
           setData({
             obligations: Array.isArray(result?.obligations) ? result.obligations : [],
             transactions: Array.isArray(result?.transactions) ? result.transactions : [],
             refunds: Array.isArray(result?.refunds) ? result.refunds : [],
           });
+          setPendingRefunds(Array.isArray(pending) ? pending : []);
         }
       } catch (cause) {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load payment records.");
@@ -217,6 +243,27 @@ export function OwnerPaymentsWorkspace() {
             </article>
           ))}
         </div>
+      )}
+
+      {pendingRefunds.length > 0 && (
+        <>
+          <h2>Pending refund reconciliations ({pendingRefunds.length})</h2>
+          <p className="account-muted">Obligations linked to pending or unresolved refunds are held until verified server-side against the payment provider. Refund amounts and provider references cannot be edited manually.</p>
+          <div className="studio-dashboard-grid">
+            {pendingRefunds.map((pr) => (
+              <article className="studio-dashboard-card" key={pr.refund_id}>
+                <p className="studio-dashboard-card-label">{pr.provider_name} · {pr.status}</p>
+                <h3>R{Number(pr.refund_amount).toFixed(2)} {pr.currency}</h3>
+                <p className="studio-dashboard-card-description">
+                  Original payment: R{Number(pr.original_payment_amount).toFixed(2)} · Prior succeeded refunds: R{Number(pr.cumulative_succeeded_refunds).toFixed(2)}
+                  {pr.reported_refundable_amount !== null ? ` · Reported refundable: R${Number(pr.reported_refundable_amount).toFixed(2)}` : ""}
+                </p>
+                <p className="account-footnote">Refund ref: {pr.provider_refund_reference} · Payment ref: {pr.original_payment_reference || "N/A"}</p>
+                {pr.reconciliation_note && <p className="account-footnote">{pr.reconciliation_note}</p>}
+              </article>
+            ))}
+          </div>
+        </>
       )}
 
       <h2>Refund ledger ({data.refunds.length})</h2>

@@ -50,3 +50,7 @@ verify_jwt = false
 # Scheduled maintenance worker (6-month inactivity sweep + 12-month loyalty expiry)
 # protected by dedicated bearer secret.
 verify_jwt = false
+
+[functions.cbbs-refund-reconcile]
+# Owner AAL2-verified server-side refund reconciliation against payment provider APIs.
+verify_jwt = true
