@@ -12,7 +12,8 @@ const publicApiFiles = new Map([
     "app/experience-ui.tsx",
     new Set([
       "cbbs-public-appointment-intake",
-      "cbbs-public-event-enquiry"
+      "cbbs-public-event-enquiry",
+      "cbbs-public-training-enquiry"
     ])
   ],
   [

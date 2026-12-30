@@ -1,14 +1,37 @@
 import { withSupabase } from "@supabase/server";
 import {
   createHandler,
+  type DeliveryChannel,
+  type DeliveryMessage,
+  type NotificationTransport,
   type RpcName,
   type RpcResult,
+  type TransportResult,
 } from "./handler.ts";
 import { createBrevoTransport } from "./brevo.ts";
+import { createWhatsAppTransport } from "./whatsapp.ts";
 
-// Brevo exposes email only after explicit enablement and complete sender/API
-// configuration. No provider credentials are hard-coded in source.
-const transport = createBrevoTransport((name) => Deno.env.get(name) ?? "");
+// Each channel is independently gated on explicit enablement + valid provider credentials.
+// No provider credentials are hard-coded in source.
+function createCompositeTransport(env: (name: string) => string): NotificationTransport {
+  const brevo = createBrevoTransport(env);
+  const whatsapp = createWhatsAppTransport(env);
+  const readyChannels: DeliveryChannel[] = [
+    ...brevo.readyChannels,
+    ...whatsapp.readyChannels,
+  ];
+
+  return {
+    readyChannels,
+    send: async (message: DeliveryMessage): Promise<TransportResult> => {
+      if (message.channel === "email") return brevo.send(message);
+      if (message.channel === "whatsapp") return whatsapp.send(message);
+      return { accepted: false, errorCode: "provider_rejected" };
+    },
+  };
+}
+
+const transport = createCompositeTransport((name) => Deno.env.get(name) ?? "");
 
 export default {
   fetch: withSupabase({ auth: "none" }, async (request, context) => {

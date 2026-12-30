@@ -1044,12 +1044,25 @@ const OWNER_RPC_ALLOWLIST = new Set([
   "cbbs_owner_create_training_session",
   "cbbs_owner_confirm_training_enrolment",
   "cbbs_owner_decline_training_enrolment",
-  "cbbs_owner_complete_booking"
+  "cbbs_owner_complete_booking",
+  "cbbs_owner_list_loyalty_accounts",
+  "cbbs_owner_customer_loyalty_ledger",
+  "cbbs_owner_record_loyalty_transaction",
+  "cbbs_owner_list_training_enquiries",
+  "cbbs_owner_update_training_enquiry",
+  "cbbs_owner_list_services_catalogue",
+  "cbbs_owner_update_service",
+  "cbbs_owner_list_payments",
+  "cbbs_owner_record_manual_payment",
+  "cbbs_owner_list_audit_events",
+  "cbbs_owner_get_business_settings",
+  "cbbs_owner_update_business_setting"
 ]);
 
 const CUSTOMER_RPC_ALLOWLIST = new Set([
   "cbbs_customer_list_appointments",
-  "cbbs_customer_request_appointment_reschedule"
+  "cbbs_customer_request_appointment_reschedule",
+  "cbbs_customer_loyalty_summary"
 ]);
 
 function safeUpstreamFailure(status: number, operation: string): Response {

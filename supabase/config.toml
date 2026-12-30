@@ -28,3 +28,25 @@ verify_jwt = false
 # Brevo authenticates webhook calls using the configured Bearer token.
 # The handler verifies it before calling the service-role-only reconciliation RPC.
 verify_jwt = false
+
+[functions.cbbs-public-training-enquiry]
+# Public training enquiries require exact-origin checks, EU region guard, Turnstile,
+# pseudonymous rate limiting and service-role-only database RPCs.
+verify_jwt = false
+
+[functions.cbbs-payment-checkout]
+# Server-side PayFast and Yoco checkout creation protected by dedicated bearer secret.
+verify_jwt = false
+
+[functions.cbbs-payfast-itn]
+# PayFast ITN callback verified via MD5 signature, merchant_id, and PayFast /eng/query/validate.
+verify_jwt = false
+
+[functions.cbbs-yoco-webhook]
+# Yoco webhook verified via Svix-format HMAC-SHA256 signature and 3-minute replay window.
+verify_jwt = false
+
+[functions.cbbs-lifecycle-maintenance]
+# Scheduled maintenance worker (6-month inactivity sweep + 12-month loyalty expiry)
+# protected by dedicated bearer secret.
+verify_jwt = false
