@@ -37,11 +37,11 @@ SQL
 
 OUT1=$(mktemp)
 OUT2=$(mktemp)
-trap 'rm -f "$OUT1" "$OUT2"' EXIT
+trap 'rm -f "$OUT1" "$OUT2" "${OUT1}.rc" "${OUT2}.rc"' EXIT
 
-(psql -v ON_ERROR_STOP=1 -c "select public.cbbs_reserve_payment_checkout_attempt('${OBLIGATION_ID}'::uuid, 'yoco', 1000.00, 'cbbs-conc-race-1');" >"$OUT1" 2>&1; echo $? >"${OUT1}.rc") &
+(set +e; psql -v ON_ERROR_STOP=1 -c "select public.cbbs_reserve_payment_checkout_attempt('${OBLIGATION_ID}'::uuid, 'yoco', 1000.00, 'cbbs-conc-race-1');" >"$OUT1" 2>&1; echo $? >"${OUT1}.rc") &
 PID1=$!
-(psql -v ON_ERROR_STOP=1 -c "select public.cbbs_reserve_payment_checkout_attempt('${OBLIGATION_ID}'::uuid, 'yoco', 1000.00, 'cbbs-conc-race-2');" >"$OUT2" 2>&1; echo $? >"${OUT2}.rc") &
+(set +e; psql -v ON_ERROR_STOP=1 -c "select public.cbbs_reserve_payment_checkout_attempt('${OBLIGATION_ID}'::uuid, 'yoco', 1000.00, 'cbbs-conc-race-2');" >"$OUT2" 2>&1; echo $? >"${OUT2}.rc") &
 PID2=$!
 
 wait "$PID1" "$PID2"

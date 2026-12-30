@@ -116,8 +116,8 @@ begin
     null;
   end;
 
-  -- 5. Definitive failure closes an unattached reservation cleanly
-  perform public.cbbs_reserve_payment_checkout_attempt(v_ob_a, 'yoco', 200.00, 'cbbs-yoco-fail-1');
+  -- 5. Definitive failure closes an unattached reservation cleanly (use v_ob_b since v_ob_a is already fully reserved)
+  perform public.cbbs_reserve_payment_checkout_attempt(v_ob_b, 'yoco', 200.00, 'cbbs-yoco-fail-1');
   perform public.cbbs_fail_payment_checkout_reservation('cbbs-yoco-fail-1', 'yoco_checkout_rejected');
   select status into v_status from public.payment_checkout_attempts where attempt_reference = 'cbbs-yoco-fail-1';
   if v_status <> 'failed' then
