@@ -1155,6 +1155,77 @@ async function ownerPendingAppointments(
   return jsonResponse(Array.isArray(result.data) ? result.data : []);
 }
 
+async function ownerReconcileRefund(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver
+): Promise<Response> {
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "POST" });
+  }
+  const sessionLimit = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "owner:api", RATE_POLICIES.ownerApi
+  );
+  if (sessionLimit) return sessionLimit;
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "write");
+  if (!loaded.ok) return loaded.response;
+  const ownerLimit = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
+  );
+  if (ownerLimit) return ownerLimit;
+  if (!await requireOwnerAal2(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  }
+  const contentTypeError = requireJson(request);
+  if (contentTypeError) return contentTypeError;
+  const body = await readJsonLimited(request);
+  const refundId = typeof body?.refundId === "string" ? body.refundId.trim() : "";
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(refundId)) {
+    return jsonResponse({ error: "invalid_request" }, 400);
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(
+      supabaseEndpoint(env, "/functions/v1/cbbs-refund-reconcile?forceFunctionRegion=eu-west-1"),
+      {
+        method: "POST",
+        headers: {
+          apikey: env.SUPABASE_ANON_KEY,
+          Authorization: "Bearer " + loaded.value.session.accessToken,
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify({ refundId }),
+        signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+        redirect: "error"
+      }
+    );
+  } catch {
+    return jsonResponse({ error: "refund_reconciliation_unavailable", status: "unresolved" }, 503);
+  }
+
+  const data: unknown = await upstream.json().catch(() => null);
+  const record = data && typeof data === "object" && !Array.isArray(data)
+    ? data as Record<string, unknown>
+    : null;
+  if (!record) {
+    return jsonResponse({ error: "refund_reconciliation_unavailable", status: "unresolved" }, 502);
+  }
+  const allowedStatus = new Set(["succeeded", "failed", "rejected", "unresolved"]);
+  const outcomeStatus = typeof record.status === "string" && allowedStatus.has(record.status)
+    ? record.status
+    : "unresolved";
+  return jsonResponse({
+    status: outcomeStatus,
+    ...(typeof record.code === "string" ? { code: record.code } : {}),
+    ...(typeof record.limitation === "string" ? { limitation: record.limitation } : {}),
+    ...(record.result !== undefined ? { result: record.result } : {})
+  }, upstream.status);
+}
+
 async function customerRpcRequest(
   request: Request,
   env: BrokerEnv,
@@ -1321,6 +1392,9 @@ export function createSessionBroker(
       }
       if (url.pathname === "/api/owner/appointments/pending") {
         return ownerPendingAppointments(request, env, ctx, resolveVault, resolveRateGate);
+      }
+      if (url.pathname === "/api/owner/refunds/reconcile") {
+        return ownerReconcileRefund(request, env, ctx, resolveVault, resolveRateGate);
       }
       const ownerPrefix = "/api/owner/rpc/";
       if (url.pathname.startsWith(ownerPrefix)) {

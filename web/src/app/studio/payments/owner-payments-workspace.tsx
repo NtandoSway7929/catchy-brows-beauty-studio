@@ -1,6 +1,6 @@
 "use client";
 
-import { ownerRpc } from "@/lib/cbbs-api";
+import { ownerRpc, reconcilePendingRefund } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 type ObligationRow = {
@@ -78,6 +78,8 @@ export function OwnerPaymentsWorkspace() {
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [reconcilingId, setReconcilingId] = useState<string | null>(null);
+  const [reconcileFeedback, setReconcileFeedback] = useState<Record<string, { tone: "ok" | "warn" | "error"; text: string }>>({});
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -124,6 +126,49 @@ export function OwnerPaymentsWorkspace() {
     })();
     return () => { active = false; };
   }, []);
+
+  async function handleReconcileRefund(refundId: string) {
+    setReconcilingId(refundId);
+    setError("");
+    try {
+      const outcome = await reconcilePendingRefund(refundId);
+      if (outcome.status === "succeeded") {
+        setReconcileFeedback((prev) => ({
+          ...prev,
+          [refundId]: { tone: "ok", text: "Verified succeeded with provider. Retained balance and payment status updated." },
+        }));
+      } else if (outcome.status === "failed") {
+        setReconcileFeedback((prev) => ({
+          ...prev,
+          [refundId]: { tone: "ok", text: "Provider confirmed refund failed. Retained balance was not reduced." },
+        }));
+      } else if (outcome.status === "rejected") {
+        setReconcileFeedback((prev) => ({
+          ...prev,
+          [refundId]: { tone: "error", text: outcome.limitation || "Provider evidence rejected this refund record." },
+        }));
+      } else {
+        setReconcileFeedback((prev) => ({
+          ...prev,
+          [refundId]: {
+            tone: "warn",
+            text: outcome.limitation || "Provider verification is currently unavailable; refund remains unresolved and the obligation remains on hold.",
+          },
+        }));
+      }
+      await load();
+    } catch (cause) {
+      setReconcileFeedback((prev) => ({
+        ...prev,
+        [refundId]: {
+          tone: "error",
+          text: cause instanceof Error ? cause.message : "Could not run refund reconciliation.",
+        },
+      }));
+    } finally {
+      setReconcilingId(null);
+    }
+  }
 
   async function recordPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -260,6 +305,22 @@ export function OwnerPaymentsWorkspace() {
                 </p>
                 <p className="account-footnote">Refund ref: {pr.provider_refund_reference} · Payment ref: {pr.original_payment_reference || "N/A"}</p>
                 {pr.reconciliation_note && <p className="account-footnote">{pr.reconciliation_note}</p>}
+                {reconcileFeedback[pr.refund_id] && (
+                  <p
+                    className={reconcileFeedback[pr.refund_id].tone === "error" ? "account-error" : "account-message"}
+                    role="status"
+                  >
+                    {reconcileFeedback[pr.refund_id].text}
+                  </p>
+                )}
+                <button
+                  className="outline-button"
+                  type="button"
+                  disabled={reconcilingId !== null}
+                  onClick={() => void handleReconcileRefund(pr.refund_id)}
+                >
+                  {reconcilingId === pr.refund_id ? "Verifying with provider…" : "Verify with provider"}
+                </button>
               </article>
             ))}
           </div>

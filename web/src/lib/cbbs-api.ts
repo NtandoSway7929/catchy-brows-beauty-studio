@@ -219,6 +219,35 @@ export function loadPendingOwnerAppointments<T = unknown>(): Promise<T[]> {
   return brokerRequest<T[]>("/api/owner/appointments/pending");
 }
 
+export type RefundReconciliationOutcome = {
+  status: "succeeded" | "failed" | "rejected" | "unresolved";
+  code?: string;
+  limitation?: string;
+  result?: unknown;
+};
+
+export async function reconcilePendingRefund(refundId: string): Promise<RefundReconciliationOutcome> {
+  const response = await brokerFetch("/api/owner/refunds/reconcile", {
+    method: "POST",
+    body: JSON.stringify({ refundId }),
+  });
+  const data = await response.json().catch(() => null) as Record<string, unknown> | null;
+  if (!data || typeof data !== "object") {
+    throw new Error("The secure CBBS refund reconciliation service could not be reached.");
+  }
+  const outcome = data.status;
+  if (outcome === "succeeded" || outcome === "failed" || outcome === "rejected" || outcome === "unresolved") {
+    return {
+      status: outcome,
+      code: typeof data.code === "string" ? data.code : undefined,
+      limitation: typeof data.limitation === "string" ? data.limitation : undefined,
+      result: data.result,
+    };
+  }
+  const code = typeof data.error === "string" ? data.error : "";
+  throw new Error(ERROR_MESSAGES[code] || "Refund reconciliation could not be completed.");
+}
+
 /**
  * Same-origin API transport for client workspaces. Paths must remain under
  * /api; the Worker applies the authoritative route and operation allowlists.

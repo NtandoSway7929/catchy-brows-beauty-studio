@@ -1156,5 +1156,82 @@ describe("CBBS allowlisted application API", () => {
     expect(response.headers.get("Set-Cookie")).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it("invokes cbbs-refund-reconcile for an AAL2 owner and blocks non-owner or AAL1 callers", async () => {
+    const refundId = "77777777-7777-4777-8777-777777777777";
+    const { response: ownerLogin } = await signIn({ email: "owner@example.test" });
+    const ownerSid = cookieValue(ownerLogin);
+
+    let edgeFunctionCalled = false;
+    const aal1FetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("/rest/v1/rpc/cbbs_owner_mfa_status")) {
+        return Response.json({
+          is_owner: true,
+          current_aal: "aal1",
+          required_aal: "aal2",
+          access_granted: false
+        });
+      }
+      edgeFunctionCalled = true;
+      return Response.json({ status: "succeeded" }, { status: 200 });
+    });
+    vi.stubGlobal("fetch", aal1FetchMock);
+
+    const blocked = await worker.fetch(
+      makeRequest("/api/owner/refunds/reconcile", {
+        method: "POST",
+        headers: {
+          Cookie: "__Secure-cbbs_session=" + ownerSid,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ refundId })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(blocked.status).toBe(403);
+    expect(await blocked.json()).toEqual({ error: "owner_aal2_required" });
+    expect(edgeFunctionCalled).toBe(false);
+
+    const aal2FetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes("/rest/v1/rpc/cbbs_owner_mfa_status")) {
+        return Response.json({
+          is_owner: true,
+          current_aal: "aal2",
+          required_aal: "aal2",
+          access_granted: true
+        });
+      }
+      expect(url).toContain("/functions/v1/cbbs-refund-reconcile?forceFunctionRegion=eu-west-1");
+      expect(JSON.parse(String(init?.body))).toEqual({ refundId });
+      return Response.json({
+        status: "unresolved",
+        code: "yoco_refunds_jwt_not_configured",
+        limitation: "Yoco Refunds API JWT (business/orders:read scope) is not configured."
+      }, { status: 503 });
+    });
+    vi.stubGlobal("fetch", aal2FetchMock);
+
+    const allowed = await worker.fetch(
+      makeRequest("/api/owner/refunds/reconcile", {
+        method: "POST",
+        headers: {
+          Cookie: "__Secure-cbbs_session=" + ownerSid,
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({ refundId })
+      }),
+      testEnv,
+      makeContext()
+    );
+    expect(allowed.status).toBe(503);
+    expect(await allowed.json()).toEqual({
+      status: "unresolved",
+      code: "yoco_refunds_jwt_not_configured",
+      limitation: "Yoco Refunds API JWT (business/orders:read scope) is not configured."
+    });
+  });
 });
 
