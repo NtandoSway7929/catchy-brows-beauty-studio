@@ -309,7 +309,21 @@ begin
           'public.cbbs_owner_decide_notification_channel_backlog(text,uuid[],text,text)'::regprocedure,
           'public.cbbs_owner_approve_notification_channel(text,text)'::regprocedure,
           'public.cbbs_owner_mfa_status()'::regprocedure,
-         'public.cbbs_customer_list_appointments()'::regprocedure
+         'public.cbbs_customer_list_appointments()'::regprocedure,
+         'public.cbbs_customer_loyalty_summary()'::regprocedure,
+         'public.cbbs_owner_list_loyalty_accounts(integer)'::regprocedure,
+         'public.cbbs_owner_customer_loyalty_ledger(uuid,integer)'::regprocedure,
+         'public.cbbs_owner_record_loyalty_transaction(uuid,text,integer,text,text,uuid)'::regprocedure,
+         'public.cbbs_owner_list_training_enquiries(integer)'::regprocedure,
+         'public.cbbs_owner_update_training_enquiry(uuid,text,text,numeric,timestamp with time zone)'::regprocedure,
+         'public.cbbs_owner_list_services_catalogue()'::regprocedure,
+         'public.cbbs_owner_update_service(uuid,text,text,boolean,text,numeric,numeric)'::regprocedure,
+         'public.cbbs_owner_list_payments(integer)'::regprocedure,
+         'public.cbbs_owner_list_pending_refunds(integer)'::regprocedure,
+         'public.cbbs_owner_record_manual_payment(uuid,text,numeric,text,text)'::regprocedure,
+         'public.cbbs_owner_list_audit_events(integer,text)'::regprocedure,
+         'public.cbbs_owner_get_business_settings()'::regprocedure,
+         'public.cbbs_owner_update_business_setting(text,jsonb)'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
