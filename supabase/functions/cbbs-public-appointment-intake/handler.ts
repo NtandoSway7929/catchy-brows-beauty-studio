@@ -10,6 +10,11 @@ export type RpcResult = {
 export type IntakeDependencies = {
   env: (name: string) => string;
   rpc: (name: RpcName, args: Record<string, unknown>) => Promise<RpcResult>;
+  reserveImage?: (appointmentId: string, objectPath: string, contentType: string, sizeBytes: number) => Promise<{ inserted: boolean; error: { message?: string; code?: string } | null }>;
+  uploadImage?: (objectPath: string, bytes: Uint8Array, contentType: string) => Promise<{ error: { message?: string } | null }>;
+  markImageReady?: (appointmentId: string) => Promise<{ error: { message?: string } | null }>;
+  deleteImage?: (objectPath: string) => Promise<{ error: { message?: string } | null }>;
+  deleteImageMetadata?: (appointmentId: string) => Promise<{ error: { message?: string } | null }>;
   fetcher?: typeof fetch;
 };
 
@@ -28,6 +33,79 @@ const TURNSTILE_VERIFY_URL = "https://challenges.cloudflare.com/turnstile/v0/sit
 const APPOINTMENT_ACTION = "cbbs_appointment_request";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 96 * 1024;
+
+type ParsedBody = {
+  body: unknown;
+  turnstileToken: string;
+  image: { bytes: Uint8Array; contentType: string } | null;
+};
+
+function imageTypeFromSignature(bytes: Uint8Array): string | null {
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";
+  if (bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
+      && bytes[4] === 0x0d && bytes[5] === 0x0a && bytes[6] === 0x1a && bytes[7] === 0x0a) return "image/png";
+  if (bytes.length >= 12 && String.fromCharCode(...bytes.slice(0, 4)) === "RIFF"
+      && String.fromCharCode(...bytes.slice(8, 12)) === "WEBP") return "image/webp";
+  return null;
+}
+
+async function parseRequestBody(request: Request): Promise<{ parsed: ParsedBody | null; status?: number; message?: string }> {
+  const contentType = (request.headers.get("content-type") ?? "").toLowerCase();
+  const contentLengthHeader = request.headers.get("content-length");
+  const contentLength = contentLengthHeader === null ? 0 : Number(contentLengthHeader);
+  if (!Number.isFinite(contentLength) || contentLength < 0 || contentLength > MAX_MULTIPART_BYTES) {
+    return { parsed: null, status: 413, message: "The request is too large." };
+  }
+
+  if (contentType.includes("application/json")) {
+    let body: unknown;
+    try {
+      const rawBody = await request.text();
+      if (new TextEncoder().encode(rawBody).byteLength > 16_384) {
+        return { parsed: null, status: 413, message: "The request is too large." };
+      }
+      body = JSON.parse(rawBody);
+    } catch {
+      return { parsed: null, status: 400, message: "The request body is not valid JSON." };
+    }
+    if (!isRecord(body)) return { parsed: null, status: 400, message: "The appointment request is invalid." };
+    return { parsed: { body: body.request, turnstileToken: typeof body.turnstileToken === "string" ? body.turnstileToken : "", image: null } };
+  }
+
+  if (!contentType.includes("multipart/form-data")) {
+    return { parsed: null, status: 415, message: "A JSON or multipart form request is required." };
+  }
+
+  try {
+    const form = await request.formData();
+    const rawRequest = form.get("request");
+    const token = form.get("turnstileToken");
+    if (typeof rawRequest !== "string" || typeof token !== "string") {
+      return { parsed: null, status: 400, message: "The appointment request is invalid." };
+    }
+    let body: unknown;
+    try { body = JSON.parse(rawRequest); } catch {
+      return { parsed: null, status: 400, message: "The appointment request is invalid." };
+    }
+    if (!isRecord(body)) return { parsed: null, status: 400, message: "The appointment request is invalid." };
+    const file = form.get("referenceImage");
+    if (file === null) return { parsed: { body: body.request, turnstileToken: token, image: null } };
+    if (!(file instanceof File)) return { parsed: null, status: 400, message: "The reference image is invalid." };
+    if (file.size < 1 || file.size > MAX_IMAGE_BYTES) {
+      return { parsed: null, status: 413, message: "The reference image must be 5 MiB or smaller." };
+    }
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const detectedType = imageTypeFromSignature(bytes);
+    if (!detectedType || detectedType !== file.type.toLowerCase()) {
+      return { parsed: null, status: 415, message: "Upload a valid JPEG, PNG or WebP image." };
+    }
+    return { parsed: { body: body.request, turnstileToken: token, image: { bytes, contentType: detectedType } } };
+  } catch {
+    return { parsed: null, status: 400, message: "The multipart request could not be read." };
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -164,31 +242,12 @@ export function createHandler(dependencies: IntakeDependencies) {
       return jsonResponse(origin, { message: "Appointment submission is temporarily unavailable." }, 503);
     }
 
-    if (!(request.headers.get("content-type") ?? "").toLowerCase().includes("application/json")) {
-      return jsonResponse(origin, { message: "A JSON request is required." }, 415);
+    const parsedBody = await parseRequestBody(request);
+    if (!parsedBody.parsed) {
+      return jsonResponse(origin, { message: parsedBody.message ?? "The appointment request is invalid." }, parsedBody.status ?? 400);
     }
-
-    const contentLength = Number(request.headers.get("content-length") ?? 0);
-    if (contentLength > 16_384) {
-      return jsonResponse(origin, { message: "The request is too large." }, 413);
-    }
-
-    let body: unknown;
-    try {
-      const rawBody = await request.text();
-      if (new TextEncoder().encode(rawBody).byteLength > 16_384) {
-        return jsonResponse(origin, { message: "The request is too large." }, 413);
-      }
-      body = JSON.parse(rawBody);
-    } catch {
-      return jsonResponse(origin, { message: "The request body is not valid JSON." }, 400);
-    }
-
-    if (!isRecord(body)) {
-      return jsonResponse(origin, { message: "The appointment request is invalid." }, 400);
-    }
-    const appointment = parseAppointmentPayload(body.request);
-    const turnstileToken = typeof body.turnstileToken === "string" ? body.turnstileToken : "";
+    const appointment = parseAppointmentPayload(parsedBody.parsed.body);
+    const turnstileToken = parsedBody.parsed.turnstileToken;
     if (!appointment || turnstileToken.length < 1 || turnstileToken.length > 2048) {
       return jsonResponse(origin, { message: "Check the appointment details and complete the security check." }, 400);
     }
@@ -265,7 +324,61 @@ export function createHandler(dependencies: IntakeDependencies) {
         return jsonResponse(origin, { message: "Appointment submission is temporarily unavailable." }, 502);
       }
 
-      return jsonResponse(origin, { appointmentId: submission.data }, 200);
+      const appointmentId = submission.data;
+      const image = parsedBody.parsed.image;
+      if (!image) return jsonResponse(origin, { appointmentId, referenceImage: "not_provided" }, 200);
+
+      const reserveImage = dependencies.reserveImage;
+      const uploadImage = dependencies.uploadImage;
+      const markImageReady = dependencies.markImageReady;
+      const deleteImage = dependencies.deleteImage;
+      const deleteImageMetadata = dependencies.deleteImageMetadata;
+      if (!reserveImage || !uploadImage || !markImageReady || !deleteImage || !deleteImageMetadata) {
+        return jsonResponse(origin, {
+          appointmentId,
+          referenceImage: "not_attached",
+          message: "Your appointment request was received, but the reference image could not be attached. Contact the studio and quote your appointment reference.",
+        }, 503);
+      }
+
+      const extension = image.contentType === "image/jpeg" ? "jpg" : image.contentType === "image/png" ? "png" : "webp";
+      const objectPath = `${appointmentId}/${crypto.randomUUID()}.${extension}`;
+      const reservation = await reserveImage(appointmentId, objectPath, image.contentType, image.bytes.byteLength);
+      if (reservation.error) {
+        return jsonResponse(origin, {
+          appointmentId,
+          referenceImage: reservation.error.code === "23505" ? "already_attached" : "not_attached",
+          message: reservation.error.code === "23505"
+            ? "Your appointment request was received. A reference image is already attached to this request and was not replaced."
+            : "Your appointment request was received, but the reference image could not be attached. Contact the studio and quote your appointment reference.",
+        }, reservation.error.code === "23505" ? 200 : 503);
+      }
+      if (!reservation.inserted) {
+        return jsonResponse(origin, { appointmentId, referenceImage: "already_attached" }, 200);
+      }
+
+      const uploaded = await uploadImage(objectPath, image.bytes, image.contentType);
+      if (uploaded.error) {
+        await deleteImageMetadata(appointmentId).catch(() => ({ error: { message: "cleanup failed" } }));
+        return jsonResponse(origin, {
+          appointmentId,
+          referenceImage: "not_attached",
+          message: "Your appointment request was received, but the reference image could not be attached. Contact the studio and quote your appointment reference.",
+        }, 502);
+      }
+
+      const ready = await markImageReady(appointmentId);
+      if (ready.error) {
+        await deleteImage(objectPath).catch(() => ({ error: { message: "cleanup failed" } }));
+        await deleteImageMetadata(appointmentId).catch(() => ({ error: { message: "cleanup failed" } }));
+        return jsonResponse(origin, {
+          appointmentId,
+          referenceImage: "not_attached",
+          message: "Your appointment request was received, but the reference image could not be finalised. Contact the studio and quote your appointment reference.",
+        }, 502);
+      }
+
+      return jsonResponse(origin, { appointmentId, referenceImage: "attached" }, 200);
     } catch {
       // Do not log request bodies, contact details, tokens, IP addresses or secrets.
       return jsonResponse(origin, { message: "Appointment submission is temporarily unavailable." }, 503);
