@@ -197,7 +197,7 @@ Deno.test("stores a valid private image only after appointment creation", async 
   const test = harness();
   const response = await test.handler(test.requestWithImage());
   const payload = await response.json();
-  assert(response.status === 200, "Valid image appointment request failed");
+  assert(response.status === 200, `Valid image appointment request failed: ${response.status} ${JSON.stringify(payload)}`);
   assert(payload.referenceImage === "attached", "Image was not reported as attached");
   assert(
     test.events.indexOf("rpc:cbbs_submit_appointment_request") < test.events.indexOf("reserve-image")
@@ -211,7 +211,7 @@ Deno.test("does not replace an image on an idempotent appointment retry", async 
   const test = harness({ duplicateImage: true });
   const response = await test.handler(test.requestWithImage());
   const payload = await response.json();
-  assert(response.status === 200, "Duplicate image retry was not handled");
+  assert(response.status === 200, `Duplicate image retry was not handled: ${response.status} ${JSON.stringify(payload)}`);
   assert(payload.referenceImage === "already_attached", "Existing image was not preserved");
   assert(!test.events.includes("upload-image"), "A retry overwrote an existing image");
 });
@@ -220,7 +220,7 @@ Deno.test("cleans up pending metadata when private storage upload fails", async 
   const test = harness({ uploadFails: true });
   const response = await test.handler(test.requestWithImage());
   const payload = await response.json();
-  assert(response.status === 502, "Storage failure was not reported");
+  assert(response.status === 502, `Storage failure was not reported: ${response.status} ${JSON.stringify(payload)}`);
   assert(payload.appointmentId === appointmentId, "Created appointment reference was lost after upload failure");
   assert(test.events.includes("delete-image-metadata"), "Pending metadata was not cleaned up after upload failure");
 });
