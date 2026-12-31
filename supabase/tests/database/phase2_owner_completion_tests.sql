@@ -62,9 +62,6 @@ begin
       and status='released' and release_reason='completed')<>3 then
     raise exception 'Completion did not release all calendar allocations';
   end if;
-  if (select status from public.appointment_reference_images where appointment_id=v_appointment)<>'deletion_pending' then
-    raise exception 'Appointment completion did not queue its reference image for deletion';
-  end if;
   if (select count(*) from public.audit_events where entity_id in (v_appointment,v_enrolment,v_booking)
       and action in ('appointment.completed','training_enrolment.completed','event_booking.completed'))<>3 then
     raise exception 'Completion audit records missing';
@@ -77,6 +74,9 @@ begin
   -- Only service_role may claim, retry or finalize deletion work.
   perform set_config('request.jwt.claim.role','service_role',true);
   set local role service_role;
+  if (select status from public.appointment_reference_images where appointment_id=v_appointment)<>'deletion_pending' then
+    raise exception 'Appointment completion did not queue its reference image for deletion';
+  end if;
   select appointment_id, object_path into v_claimed_id, v_claimed_path
   from public.cbbs_claim_appointment_reference_image_deletions(10);
   if v_claimed_id is distinct from v_appointment or v_claimed_path<>v_appointment::text || '/reference.webp' then
