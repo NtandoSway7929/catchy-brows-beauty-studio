@@ -103,9 +103,9 @@ describe("CBBS first-party session broker", () => {
   });
 
   it("proxies static admin pages to the public Pages origin without forwarding cookies or credentials", async () => {
-    let upstreamRequest: Request | null = null;
+    const upstreamCapture: { request?: Request } = {};
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      upstreamRequest = input instanceof Request ? input : new Request(input, init);
+      upstreamCapture.request = input instanceof Request ? input : new Request(input, init);
       return new Response("<html>Studio overview</html>", {
         status: 200,
         headers: {
@@ -130,10 +130,10 @@ describe("CBBS first-party session broker", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(upstreamRequest).toBeInstanceOf(Request);
-    expect(upstreamRequest?.url).toBe("https://catchybrowsbeautystudio.co.za/studio/");
-    expect(upstreamRequest?.headers.get("Cookie")).toBeNull();
-    expect(upstreamRequest?.headers.get("Authorization")).toBeNull();
+    expect(upstreamCapture.request).toBeInstanceOf(Request);
+    expect(upstreamCapture.request?.url).toBe("https://catchybrowsbeautystudio.co.za/studio/");
+    expect(upstreamCapture.request?.headers.get("Cookie")).toBeNull();
+    expect(upstreamCapture.request?.headers.get("Authorization")).toBeNull();
     expect(response.headers.get("Set-Cookie")).toBeNull();
     expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive");
     expect(response.headers.get("Content-Type")).toContain("text/html");
