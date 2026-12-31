@@ -15,6 +15,9 @@ for (const relative of requiredFiles) {
   assert.ok(fs.existsSync(file), `Expected root-domain export file: ${relative}`);
 }
 
+const cname = fs.readFileSync(path.join(output, "CNAME"), "utf8").trim();
+assert.equal(cname, "catchybrowsbeautystudio.co.za", "Pages export must preserve its configured apex custom domain.");
+
 const homepage = fs.readFileSync(path.join(output, "index.html"), "utf8");
 const studio = fs.readFileSync(path.join(output, "studio/index.html"), "utf8");
 
