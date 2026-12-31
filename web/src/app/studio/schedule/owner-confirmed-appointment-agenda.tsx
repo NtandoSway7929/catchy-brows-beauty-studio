@@ -1,0 +1,262 @@
+"use client";
+
+import { clearOwnerSession } from "@/lib/browser-session";
+import { brokerFetch, getBrokerSession, getOwnerMfaStatus, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
+import Link from "next/link";
+import { FormEvent, useCallback, useEffect, useState } from "react";
+
+type Session = CbbsSession;
+
+type AgendaAppointment = {
+  appointment_id: string;
+  scheduled_start_at: string;
+  scheduled_end_at: string | null;
+  customer_name: string;
+  service_summary: string | null;
+  location_type: "studio" | "house_call";
+  house_call_address: string | null;
+  calendar_allocation_status: "reserved" | "missing";
+};
+
+const pageSize = 50;
+const configured = true;
+
+
+async function currentSession(): Promise<Session | null> {
+  return getBrokerSession();
+}
+
+async function assertOwner(_session: Session) {
+  const status = await getOwnerMfaStatus();
+  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
+    throw new Error("This account does not currently have verified studio owner access.");
+  }
+}
+
+async function loadAppointments(_session: Session, offset: number): Promise<AgendaAppointment[]> {
+  const response = await brokerFetch("/api/owner/rpc/cbbs_owner_upcoming_confirmed_appointments", {
+    method: "POST",
+    body: JSON.stringify({ p_limit: pageSize, p_offset: offset }),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw new Error("Could not load upcoming appointments.");
+  return Array.isArray(data) ? data as AgendaAppointment[] : [];
+}
+
+function formatAppointmentDate(start: string, end: string | null) {
+  const date = new Intl.DateTimeFormat("en-ZA", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Africa/Johannesburg",
+  }).format(new Date(start));
+  const startTime = new Intl.DateTimeFormat("en-ZA", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Africa/Johannesburg",
+  }).format(new Date(start));
+  const endTime = end ? new Intl.DateTimeFormat("en-ZA", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+    timeZone: "Africa/Johannesburg",
+  }).format(new Date(end)) : null;
+  return { date, time: endTime ? `${startTime}–${endTime}` : startTime };
+}
+
+export function OwnerConfirmedAppointmentAgenda() {
+  const [session, setSession] = useState<Session | null>(null);
+  const [appointments, setAppointments] = useState<AgendaAppointment[]>([]);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [ready, setReady] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async (active: Session) => {
+    await assertOwner(active);
+    const rows = await loadAppointments(active, 0);
+    setAppointments(rows);
+    setHasMore(rows.length === pageSize);
+    setError("");
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      if (!configured) {
+        if (active) setReady(true);
+        return;
+      }
+      const saved = await currentSession();
+      if (!active) return;
+      if (saved) {
+        try {
+          await refresh(saved);
+          if (active) setSession(saved);
+        } catch (cause) {
+          clearOwnerSession();
+          if (active) setError(cause instanceof Error ? cause.message : "Studio access could not be verified.");
+        }
+      }
+      if (active) setReady(true);
+    })();
+    return () => { active = false; };
+  }, [refresh]);
+
+  useEffect(() => {
+    if (!session) return;
+    const handleFocus = () => {
+      if (document.visibilityState === "visible") {
+        void refresh(session).catch(cause => {
+          setError(cause instanceof Error ? cause.message : "Could not refresh the appointment agenda.");
+        });
+      }
+    };
+    window.addEventListener("focus", handleFocus);
+    document.addEventListener("visibilitychange", handleFocus);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleFocus);
+    };
+  }, [session, refresh]);
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      
+      const next = await signInWithBroker(email.trim(), password);
+      await assertOwner(next);
+      clearOwnerSession();
+      await refresh(next);
+      setSession(next);
+      setPassword("");
+    } catch (cause) {
+      clearOwnerSession();
+      setSession(null);
+      setAppointments([]);
+      setError(cause instanceof Error ? cause.message : "Could not sign in.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function loadMore() {
+    if (!session || busy || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    setError("");
+    try {
+      const rows = await loadAppointments(session, appointments.length);
+      setAppointments(current => [...current, ...rows]);
+      setHasMore(rows.length === pageSize);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load more appointments.");
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  async function signOut() {
+  setBusy(true);
+  try { await signOutWithBroker(); }
+  finally {
+    clearOwnerSession();
+    setSession(null);
+    setAppointments([]);
+    setHasMore(false);
+    setBusy(false);
+  }
+}
+
+  if (!ready) {
+    return <div className="studio-agenda-status" role="status">Checking studio access…</div>;
+  }
+
+  if (!configured) {
+    return (
+      <div className="account-panel studio-agenda-access">
+        <h2>Owner access is not configured</h2>
+        <p className="account-muted">The required public Supabase connection values are not available in this website build. No appointment data has been requested.</p>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="account-panel studio-agenda-access">
+        <p className="eyebrow">Owner access</p>
+        <h2>Sign in to view the schedule</h2>
+        <p className="account-muted">The confirmed appointment agenda is restricted to the studio owner.</p>
+        {error && <p className="account-error" role="alert">{error}</p>}
+        <form className="account-form" onSubmit={signIn}>
+          <label className="field-label">Email address
+            <input type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} required />
+          </label>
+          <label className="field-label">Password
+            <input type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} required />
+          </label>
+          <button className="button" type="submit" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="studio-agenda">
+      <div className="studio-agenda-controls">
+        <p className="studio-agenda-owner">{session.user?.email || "Studio owner"}</p>
+        <button className="outline-button" type="button" onClick={signOut} disabled={busy}>Sign out</button>
+      </div>
+      {error && <p className="account-error" role="alert">{error}</p>}
+      {appointments.length === 0 ? (
+        <div className="empty-state studio-agenda-empty">
+          <h2>No upcoming confirmed appointments</h2>
+          <p>Appointments will appear here after the studio confirms a request and assigns its schedule.</p>
+          <Link className="outline-button" href="/studio/appointments">Review appointment requests</Link>
+        </div>
+      ) : (
+        <>
+          <p className="studio-agenda-count">
+            Showing {appointments.length} upcoming confirmed appointment{appointments.length === 1 ? "" : "s"}.
+          </p>
+          <ol className="studio-agenda-list">
+            {appointments.map(item => {
+              const formatted = formatAppointmentDate(item.scheduled_start_at, item.scheduled_end_at);
+              return (
+                <li className="studio-agenda-item" key={item.appointment_id}>
+                  <div className="studio-agenda-time">
+                    <p>{formatted.date}</p>
+                    <strong>{formatted.time}</strong>
+                  </div>
+                  <div className="studio-agenda-details">
+                    <h2>{item.customer_name}</h2>
+                    <p>{item.service_summary || "No service snapshot recorded"}</p>
+                    <p>{item.location_type === "house_call" ? "House call" : "At the studio"}</p>
+                    {item.house_call_address && <p className="studio-agenda-address">{item.house_call_address}</p>}
+                    {item.calendar_allocation_status === "missing" && (
+                      <p className="studio-agenda-warning" role="status">
+                        Calendar reservation missing. Review this booking before relying on the displayed time.
+                      </p>
+                    )}
+                  </div>
+                  <Link className="studio-agenda-customer-link" href="/studio/customers">Open customer directory</Link>
+                </li>
+              );
+            })}
+          </ol>
+          {hasMore && (
+            <button className="outline-button studio-agenda-more" type="button" onClick={loadMore} disabled={loadingMore}>
+              {loadingMore ? "Loading…" : "Load more appointments"}
+            </button>
+          )}
+        </>
+      )}
+    </div>
+  );
+}

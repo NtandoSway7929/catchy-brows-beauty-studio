@@ -1,0 +1,132 @@
+name: CBBS owner daily and weekly summaries
+
+on:
+  schedule:
+    # South Africa is UTC+2: 18:00 UTC is 20:00 local time.
+    - cron: "0 18 * * *"
+    - cron: "0 18 * * 0"
+  workflow_dispatch:
+    inputs:
+      period:
+        description: Summary period to enqueue
+        required: true
+        type: choice
+        default: daily
+        options:
+          - daily
+          - weekly
+
+permissions:
+  contents: read
+
+concurrency:
+  # Keep the Sunday daily and weekly triggers in separate groups so neither pending run replaces the other.
+  group: cbbs-owner-summaries-${{ github.event.schedule || inputs.period || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  enqueue-summary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check explicit enable flag and private worker configuration
+        id: gate
+        shell: bash
+        env:
+          SUMMARIES_ENABLED: ${{ vars.CBBS_OWNER_SUMMARIES_ENABLED }}
+          WORKER_URL: ${{ secrets.CBBS_OWNER_SUMMARY_WORKER_URL }}
+          WORKER_SECRET: ${{ secrets.CBBS_OWNER_SUMMARY_WORKER_SECRET }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$SUMMARIES_ENABLED" != "true" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Owner summary scheduling is disabled; no request was made."
+            exit 0
+          fi
+
+          if [[ -z "$WORKER_URL" || -z "$WORKER_SECRET" ]]; then
+            echo "Summary scheduling is enabled but the worker URL or secret is missing." >&2
+            exit 1
+          fi
+
+          if [[ ! "$WORKER_URL" =~ ^https://[a-z0-9-]+\.supabase\.co/functions/v1/cbbs-owner-summary-scheduler$ ]]; then
+            echo "The worker URL does not match the expected Supabase function endpoint." >&2
+            exit 1
+          fi
+
+          if [[ "${#WORKER_SECRET}" -lt 32 ]]; then
+            echo "The worker secret must contain at least 32 characters." >&2
+            exit 1
+          fi
+
+          echo "configured=true" >> "$GITHUB_OUTPUT"
+
+      - name: Determine summary period
+        id: period
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SCHEDULE: ${{ github.event.schedule }}
+          MANUAL_PERIOD: ${{ inputs.period }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            period="$MANUAL_PERIOD"
+          elif [[ "$SCHEDULE" == "0 18 * * 0" ]]; then
+            period="weekly"
+          else
+            period="daily"
+          fi
+
+          if [[ "$period" != "daily" && "$period" != "weekly" ]]; then
+            echo "Unsupported summary period." >&2
+            exit 1
+          fi
+
+          echo "period=$period" >> "$GITHUB_OUTPUT"
+
+      - name: Enqueue owner summary
+        if: steps.gate.outputs.configured == 'true'
+        shell: bash
+        env:
+          WORKER_URL: ${{ secrets.CBBS_OWNER_SUMMARY_WORKER_URL }}
+          WORKER_SECRET: ${{ secrets.CBBS_OWNER_SUMMARY_WORKER_SECRET }}
+          SUMMARY_PERIOD: ${{ steps.period.outputs.period }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          trap 'rm -f "$response_file"' EXIT
+
+          status_code="$(curl --silent --show-error \
+            --connect-timeout 10 \
+            --max-time 40 \
+            --output "$response_file" \
+            --write-out '%{http_code}' \
+            --request POST \
+            --header "Authorization: Bearer ${WORKER_SECRET}" \
+            --header 'Content-Type: application/json' \
+            --data "{\"period\":\"$SUMMARY_PERIOD\"}" \
+            "$WORKER_URL")"
+
+          if [[ "$status_code" != "200" ]]; then
+            echo "Owner summary worker returned HTTP $status_code." >&2
+            if jq -e 'type == "object" and (.code | type == "string")' "$response_file" >/dev/null; then
+              jq -r '.code' "$response_file" >&2
+            fi
+            exit 1
+          fi
+
+          if ! jq -e --arg period "$SUMMARY_PERIOD" '
+            type == "object"
+            and .status == "processed"
+            and .period == $period
+            and (.period_start_local | type == "string")
+            and (.created | type == "boolean")
+          ' "$response_file" >/dev/null; then
+            echo "Owner summary worker returned an unexpected response." >&2
+            exit 1
+          fi
+
+          jq '{status, period, period_start_local, generated_at_local, created}' "$response_file"

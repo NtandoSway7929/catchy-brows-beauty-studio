@@ -1,0 +1,56 @@
+project_id = "bvqelwkeoqfzdacaoerp"
+
+[functions.cbbs-public-appointment-intake]
+# This endpoint is intentionally public. The handler itself enforces exact
+# Origin, Turnstile Siteverify, a private IP-fingerprint rate limit and a
+# narrow service-role-only database RPC. Do not expose service keys to clients.
+verify_jwt = false
+
+[functions.cbbs-notification-dispatch]
+# This endpoint uses a dedicated bearer-secret check in its handler.
+# Keep the handler check even though the gateway JWT check is disabled.
+verify_jwt = false
+
+[functions.cbbs-owner-summary-scheduler]
+# This endpoint uses a dedicated bearer-secret check in its handler.
+# It writes an internal owner summary only; it never sends customer messages.
+verify_jwt = false
+
+[functions.cbbs-public-event-enquiry]
+# Public event enquiries require exact-origin checks, verified Turnstile, pseudonymous rate limiting and service-role-only database RPCs.
+verify_jwt = false
+
+[functions.cbbs-public-event-quote]
+# Public quote links use bearer-token authorization, exact-origin checks, Turnstile and server-side rate limiting.
+verify_jwt = false
+
+[functions.cbbs-brevo-webhook]
+# Brevo authenticates webhook calls using the configured Bearer token.
+# The handler verifies it before calling the service-role-only reconciliation RPC.
+verify_jwt = false
+
+[functions.cbbs-public-training-enquiry]
+# Public training enquiries require exact-origin checks, EU region guard, Turnstile,
+# pseudonymous rate limiting and service-role-only database RPCs.
+verify_jwt = false
+
+[functions.cbbs-payment-checkout]
+# Server-side PayFast and Yoco checkout creation protected by dedicated bearer secret.
+verify_jwt = false
+
+[functions.cbbs-payfast-itn]
+# PayFast ITN callback verified via MD5 signature, merchant_id, and PayFast /eng/query/validate.
+verify_jwt = false
+
+[functions.cbbs-yoco-webhook]
+# Yoco webhook verified via Svix-format HMAC-SHA256 signature and 3-minute replay window.
+verify_jwt = false
+
+[functions.cbbs-lifecycle-maintenance]
+# Scheduled maintenance worker (6-month inactivity sweep + 12-month loyalty expiry)
+# protected by dedicated bearer secret.
+verify_jwt = false
+
+[functions.cbbs-refund-reconcile]
+# Owner AAL2-verified server-side refund reconciliation against payment provider APIs.
+verify_jwt = true
