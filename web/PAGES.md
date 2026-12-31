@@ -14,7 +14,7 @@ The Pages deployment workflow reads three build-time values:
 
 These values are intentionally available to the static browser app. Never use a Supabase service-role or secret key in a browser bundle or as a `NEXT_PUBLIC_` variable. If a required Supabase value is missing, account sign-in stays disabled. If any of the three values is missing, online appointment submission stays disabled and the customer can still use the configured WhatsApp/email route. The Turnstile site key is public by design; the Turnstile secret key belongs only in Supabase Edge Function secrets.
 
-Before enabling the live pages, apply and validate the CBBS migrations in the separate CBBS Supabase project. Also add the GitHub Pages account URL to Supabase Auth's allowed redirect URLs so confirmation emails can return to `/catchy-brows-beauty-studio/account/`.
+Before enabling the live pages, apply and validate the CBBS migrations in the separate CBBS Supabase project. Also add `https://catchybrowsbeautystudio.co.za/account/` (and the exact confirmation callback URLs used by the deployed Auth flow) to Supabase Auth's allowed redirect URLs. The custom domain serves from `/`, so do not retain the old repository-name base path.
 
 ## Booking behaviour
 
@@ -42,6 +42,29 @@ A customer can accept or decline the quote. Acceptance records the decision but 
 
 Only the owner can confirm an accepted quote. The owner must select the actual event start and end times. The database then checks the calendar, creates the booking, reserves the calendar interval, copies the quoted line items and creates the full quoted amount as a payment obligation due by the established seven-day final payment deadline. The deadline has no grace period. The current implementation does not automatically initiate payment or send transactional messages.
 
-The quote page URL uses the configured GitHub Pages base path. Configure the `NEXT_PUBLIC_SITE_URL` build value as described above; the production value must remain `https://catchybrowsbeautystudio.co.za/`.
+The quote page uses the root path on the public apex domain. Configure `NEXT_PUBLIC_SITE_URL` as described above; the production value is `https://catchybrowsbeautystudio.co.za`.
 
 The quote endpoint requires the existing public browser values plus the following Supabase Edge Function secrets: `CBBS_ALLOWED_ORIGIN`, `CBBS_TURNSTILE_EXPECTED_HOSTNAME`, `TURNSTILE_SECRET_KEY`, and `CBBS_RATE_LIMIT_HMAC_SECRET`. Never put a Supabase service-role key, Turnstile secret or raw quote token in a browser bundle or database record.
+
+
+## Custom-domain DNS target
+
+The GitHub Pages project custom domain is the apex hostname `catchybrowsbeautystudio.co.za`. Once the Pages Settings custom domain has been saved, configure these records with the authoritative DNS provider:
+
+| Type | Host | Value |
+|---|---|---|
+| A | `@` | `185.199.108.153` |
+| A | `@` | `185.199.109.153` |
+| A | `@` | `185.199.110.153` |
+| A | `@` | `185.199.111.153` |
+| CNAME | `www` | `NtandoSway7929.github.io` |
+
+Remove only the old apex and `www` web-host A records after the GitHub Pages custom domain has been saved and the new records are ready. Preserve all mail, FTP, SMTP, POP and other service records. Do not change the domain's nameservers or delete records as part of this Pages configuration without a separately reviewed DNS migration.
+
+## Admin hostname
+
+The owner dashboard is intended to be served at `https://admin.catchybrowsbeautystudio.co.za/` by the existing `cbbs-session-broker` Worker custom domain. The Worker serves the static `/studio/*` and `/_next/*` assets from the apex Pages origin, but handles same-origin `/api/*` locally. The browser session cookie therefore remains host-only on the admin hostname; static asset requests do not forward the cookie or Authorization header to GitHub Pages.
+
+Do not create an `admin` CNAME to GitHub Pages. The admin hostname requires the Worker custom domain to be deployed in the dedicated CBBS Cloudflare account, with `APP_ORIGIN=https://admin.catchybrowsbeautystudio.co.za`, `ASSET_ORIGIN=https://catchybrowsbeautystudio.co.za`, the Supabase public project configuration and a server-only `SESSION_ENCRYPTION_KEY`. The Cloudflare zone must be active before attaching the Worker custom domain.
+
+The public-site `/studio/*` entry point redirects to the admin hostname. Customer-facing routes remain on the apex. The admin hostname is marked `noindex`; this does not replace owner role and AAL2 authorization enforced by the Worker and database.
