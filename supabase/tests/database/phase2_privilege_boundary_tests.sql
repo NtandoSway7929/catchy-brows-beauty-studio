@@ -324,7 +324,8 @@ begin
          'public.cbbs_owner_record_manual_payment(uuid,text,numeric,text,text)'::regprocedure,
          'public.cbbs_owner_list_audit_events(integer,text)'::regprocedure,
          'public.cbbs_owner_get_business_settings()'::regprocedure,
-         'public.cbbs_owner_update_business_setting(text,jsonb)'::regprocedure
+         'public.cbbs_owner_update_business_setting(text,jsonb)'::regprocedure,
+         'public.cbbs_owner_studio_overview()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
