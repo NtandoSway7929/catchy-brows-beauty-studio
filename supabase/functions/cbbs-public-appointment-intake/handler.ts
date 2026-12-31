@@ -79,7 +79,33 @@ async function parseRequestBody(request: Request): Promise<{ parsed: ParsedBody 
   }
 
   try {
-    const form = await request.formData();
+    // Enforce the multipart limit even when the upstream omits Content-Length.
+    const reader = request.body?.getReader();
+    if (!reader) return { parsed: null, status: 400, message: "The multipart request body is missing." };
+    const chunks: Uint8Array[] = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.byteLength;
+      if (totalBytes > MAX_MULTIPART_BYTES) {
+        await reader.cancel();
+        return { parsed: null, status: 413, message: "The request is too large." };
+      }
+      chunks.push(value);
+    }
+    const bodyBytes = new Uint8Array(totalBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bodyBytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    const boundedRequest = new Request(request.url, {
+      method: "POST",
+      headers: request.headers,
+      body: bodyBytes,
+    });
+    const form = await boundedRequest.formData();
     const rawRequest = form.get("request");
     const token = form.get("turnstileToken");
     if (typeof rawRequest !== "string" || typeof token !== "string") {
