@@ -1244,6 +1244,61 @@ async function ownerPendingAppointments(
   return jsonResponse(Array.isArray(result.data) ? result.data : []);
 }
 
+async function ownerAppointmentReferenceImage(
+  request: Request,
+  env: BrokerEnv,
+  ctx: BrokerExecutionContext,
+  resolveVault: SessionVaultResolver,
+  resolveRateGate: RateGateResolver,
+  appointmentId: string
+): Promise<Response> {
+  if (request.method !== "GET") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET" });
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(appointmentId)) {
+    return jsonResponse({ error: "invalid_appointment_id" }, 400);
+  }
+  const sessionLimit = await enforceSessionRateLimit(
+    request, env, ctx, resolveRateGate, "owner:api", RATE_POLICIES.ownerApi
+  );
+  if (sessionLimit) return sessionLimit;
+  const loaded = await loadAuthenticatedSession(request, env, ctx, resolveVault, "read");
+  if (!loaded.ok) return loaded.response;
+  const ownerLimit = await enforceUserRateLimit(
+    env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
+  );
+  if (ownerLimit) return ownerLimit;
+  if (!await requireOwnerAal2(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  }
+
+  const result = await callSupabase(
+    env,
+    loaded.value.session,
+    "/functions/v1/cbbs-owner-appointment-reference-image?forceFunctionRegion=eu-west-1",
+    "POST",
+    { appointmentId }
+  );
+  if (!result.ok) return safeUpstreamFailure(result.status, "reference_image");
+  if (!result.data || typeof result.data !== "object" || Array.isArray(result.data)) {
+    return jsonResponse({ error: "reference_image_unavailable" }, 502);
+  }
+  const payload = result.data as Record<string, unknown>;
+  if (
+    payload.appointmentId !== appointmentId ||
+    typeof payload.signedUrl !== "string" ||
+    !payload.signedUrl.startsWith("https://") ||
+    payload.expiresInSeconds !== 60
+  ) {
+    return jsonResponse({ error: "reference_image_unavailable" }, 502);
+  }
+  return jsonResponse({
+    appointmentId,
+    signedUrl: payload.signedUrl,
+    expiresInSeconds: 60
+  });
+}
+
 async function ownerReconcileRefund(
   request: Request,
   env: BrokerEnv,
@@ -1488,6 +1543,12 @@ export function createSessionBroker(
       }
       if (url.pathname === "/api/owner/refunds/reconcile") {
         return ownerReconcileRefund(request, env, ctx, resolveVault, resolveRateGate);
+      }
+      const referenceImageRoute = url.pathname.match(/^\/api\/owner\/appointments\/([0-9a-f-]{36})\/reference-image$/i);
+      if (referenceImageRoute) {
+        return ownerAppointmentReferenceImage(
+          request, env, ctx, resolveVault, resolveRateGate, referenceImageRoute[1]
+        );
       }
       const ownerPrefix = "/api/owner/rpc/";
       if (url.pathname.startsWith(ownerPrefix)) {

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { clearOwnerSession } from "@/lib/browser-session";
 import { brokerFetch, getBrokerSession, getOwnerMfaStatus, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useState } from "react";
@@ -84,6 +85,9 @@ export function OwnerAppointmentQueue() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [referenceImageUrls, setReferenceImageUrls] = useState<Record<string, string>>({});
+  const [referenceImageMessages, setReferenceImageMessages] = useState<Record<string, string>>({});
+  const [referenceImageLoadingId, setReferenceImageLoadingId] = useState<string | null>(null);
 
   const refresh = useCallback(async (active: Session) => {
     await assertOwner(active);
@@ -184,6 +188,25 @@ export function OwnerAppointmentQueue() {
     finally { setWorkingId(null); }
   }
 
+  async function loadReferenceImage(item: AppointmentRequest) {
+    setReferenceImageLoadingId(item.id);
+    setReferenceImageMessages(old => ({ ...old, [item.id]: "" }));
+    try {
+      const response = await brokerFetch(`/api/owner/appointments/${encodeURIComponent(item.id)}/reference-image`, { method: "GET" });
+      const data = await response.json().catch(() => ({}));
+      if (response.status === 404) throw new Error("No reference image is attached to this appointment.");
+      if (!response.ok || typeof data.signedUrl !== "string") {
+        throw new Error("The private reference image could not be loaded. Verify owner access and try again.");
+      }
+      setReferenceImageUrls(old => ({ ...old, [item.id]: data.signedUrl }));
+      setReferenceImageMessages(old => ({ ...old, [item.id]: "Private image link generated. It expires after 60 seconds." }));
+    } catch (e) {
+      setReferenceImageMessages(old => ({ ...old, [item.id]: e instanceof Error ? e.message : "Could not load the reference image." }));
+    } finally {
+      setReferenceImageLoadingId(null);
+    }
+  }
+
   async function signOut() {
   setBusy(true);
   try {
@@ -227,6 +250,20 @@ export function OwnerAppointmentQueue() {
             <p>{formatDate(item.requested_start_at)} – {formatDate(item.requested_end_at)}</p>
             <p>Location: {item.location_type.replaceAll("_", " ")}{item.address ? ` · ${item.address}` : ""}</p>
             {item.customer_message && <p>Customer message: {item.customer_message}</p>}
+            <div className="reference-image-panel">
+              <button className="outline-button" type="button" disabled={referenceImageLoadingId === item.id} onClick={() => loadReferenceImage(item)}>
+                {referenceImageLoadingId === item.id ? "Loading image…" : referenceImageUrls[item.id] ? "Refresh private image link" : "View reference image"}
+              </button>
+              {referenceImageMessages[item.id] && <p className="account-muted" role="status">{referenceImageMessages[item.id]}</p>}
+              {referenceImageUrls[item.id] && <Image
+                src={referenceImageUrls[item.id]}
+                alt="Customer appointment reference image"
+                width={960}
+                height={720}
+                unoptimized
+                style={{ display: "block", width: "100%", maxWidth: "480px", height: "auto", marginTop: "0.75rem", borderRadius: "12px" }}
+              />}
+            </div>
             <strong>Requested services</strong>
             {item.appointment_items?.length ? <ul>{item.appointment_items.map((service,index) =>
               <li key={`${service.service_name_snapshot}-${index}`}>{service.service_name_snapshot} · {moneyRange(service)}{service.price_label_snapshot ? ` · ${service.price_label_snapshot}` : ""}</li>
