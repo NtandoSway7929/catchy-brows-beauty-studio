@@ -22,3 +22,4 @@ async function visit(dir) {
 }
 await visit("out");
 await writeFile("out/.nojekyll", "");
+await writeFile("out/CNAME", "catchybrowsbeautystudio.co.za\n");
