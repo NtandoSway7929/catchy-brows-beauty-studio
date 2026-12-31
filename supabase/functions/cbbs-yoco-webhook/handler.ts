@@ -1,8 +1,16 @@
 // Yoco Checkout API Webhook handler.
 // Verifies official Svix-format HMAC-SHA256 signature headers:
 // webhook-id, webhook-timestamp, webhook-signature (v1,<base64>).
-// Supports payment.* events and refund.succeeded / refund.failed events with
-// strict minor-unit ZAR conversion and original-checkout vs refund-ID separation.
+// Supports payment.* events and refund.succeeded / refund.failed events.
+//
+// IMPORTANT: Yoco's documented full and partial refund webhooks put the same
+// evt_... identifier in both top-level event.id and nested payload.id, and do NOT
+// expose the separate Refunds API resource ID (^[A-Za-z0-9:-]+$).
+// We therefore:
+// - Use webhook-id (Svix header) as p_provider_event_key for delivery idempotency.
+// - Persist event.id / payload.id as p_provider_event_reference for auditability.
+// - Leave p_provider_refund_reference as NULL until independently mapped via Yoco's
+//   documented List Refunds + Fetch Refund APIs during server-side reconciliation.
 
 export type RpcName =
   | "cbbs_record_verified_payment_provider_event"
@@ -158,15 +166,20 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
       ? payload.metadata as Record<string, unknown>
       : null;
     const currency = typeof payload.currency === "string" ? payload.currency.trim().toUpperCase() : "";
-    const createdDate = typeof event.createdDate === "string" ? event.createdDate : new Date(now()).toISOString();
+    const createdDate = typeof payload.createdDate === "string" && payload.createdDate.trim()
+      ? payload.createdDate.trim()
+      : typeof event.createdDate === "string" && event.createdDate.trim()
+      ? event.createdDate.trim()
+      : new Date(now()).toISOString();
     const payloadSha256 = await sha256Hex(rawBody);
 
-    // Refund events: strictly separate refund resource ID (payload.id) from webhook event ID (webhookId / event.id)
-    // and original checkout ID (metadata.checkoutId).
+    // Refund events: accept Yoco's documented payload where event.id and payload.id may be identical
+    // (e.g. evt_1234567890). Store the webhook event reference separately and leave
+    // p_provider_refund_reference NULL until mapped via Yoco's Refunds API.
     if (eventType === "refund.succeeded" || eventType === "refund.failed") {
       const eventId = typeof event.id === "string" ? event.id.trim() : "";
+      const payloadId = typeof payload.id === "string" ? payload.id.trim() : "";
       const payloadType = typeof payload.type === "string" ? payload.type.trim().toLowerCase() : "";
-      const refundId = typeof payload.id === "string" ? payload.id.trim() : "";
       const originalCheckoutId = typeof metadata?.checkoutId === "string"
         ? metadata.checkoutId.trim()
         : "";
@@ -180,15 +193,14 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
         }
       }
 
+      const webhookEventReference = eventId || payloadId || webhookId;
+
       if (
-        !refundId
+        !webhookEventReference
         || !originalCheckoutId
         || refundAmountZar === null
         || currency !== "ZAR"
         || (payloadType && payloadType !== "refund")
-        || refundId === webhookId
-        || (eventId && refundId === eventId)
-        || refundId === originalCheckoutId
       ) {
         return jsonResponse(400, { code: "invalid_refund_fields" });
       }
@@ -196,7 +208,7 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
       const rpcResult = await dependencies.rpc("cbbs_record_payment_refund_event", {
         p_provider_name: "yoco",
         p_provider_event_key: webhookId,
-        p_provider_refund_reference: refundId,
+        p_provider_refund_reference: null,
         p_original_payment_reference: originalCheckoutId,
         p_event_type: eventType,
         p_refund_amount: refundAmountZar,
@@ -204,6 +216,7 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
         p_reported_refundable_amount: reportedRefundableZar,
         p_payload_sha256: payloadSha256,
         p_provider_completed_at: createdDate,
+        p_provider_event_reference: webhookEventReference,
       });
 
       if (rpcResult.error) {

@@ -80,24 +80,29 @@ Deno.test("cbbs-yoco-webhook verifies payment.succeeded, enforces replay window,
   assertEquals(badRes.status, 401, "bad signature rejected");
 });
 
-Deno.test("cbbs-yoco-webhook parses refund.succeeded and refund.failed without confusing refund ID and checkout ID", async () => {
+Deno.test("cbbs-yoco-webhook accepts official Yoco refund webhooks where event.id === payload.id and separates event ID from refund resource ID", async () => {
   const calls: Array<{ name: RpcName; args: Record<string, unknown> }> = [];
   const handler = createHandler({
     env: (name) => name === "CBBS_YOCO_WEBHOOK_SECRET" ? SECRET : "",
     rpc: (name, args) => {
       calls.push({ name, args });
-      return Promise.resolve({ data: { refund_id: "ref-uuid", duplicate: false }, error: null });
+      const isDup = calls.length === 2;
+      return Promise.resolve({ data: { refund_id: "ref-uuid", duplicate: isDup }, error: null });
     },
     now: () => FIXED_NOW,
   });
 
-  // Partial refund: R200 refunded against R1,000 -> refundableAmount = R800 (80000 cents)
+  // 1. Official Yoco partial refund webhook example: event.id === payload.id === "evt_1234567890"
   const partialBody = JSON.stringify({
-    id: "evt_ref_1",
+    id: "evt_1234567890",
     type: "refund.succeeded",
     createdDate: "2026-12-31T00:00:00.000Z",
     payload: {
-      id: "rf_yoco_999",
+      id: "evt_1234567890",
+      type: "refund",
+      mode: "test",
+      status: "succeeded",
+      createdDate: "2026-12-31T00:00:00.000Z",
       amount: 20000,
       refundableAmount: 80000,
       currency: "ZAR",
@@ -115,89 +120,146 @@ Deno.test("cbbs-yoco-webhook parses refund.succeeded and refund.failed without c
     },
     body: partialBody,
   }));
-  assertEquals(res1.status, 200, "partial refund ok");
+  assertEquals(res1.status, 200, "official equal-ID partial refund accepted");
   assertEquals(calls[0].name, "cbbs_record_payment_refund_event");
-  assertEquals(calls[0].args.p_provider_refund_reference, "rf_yoco_999", "refund ID preserved");
+  assertEquals(calls[0].args.p_provider_event_key, "msg_ref_1", "webhook-id used for idempotency");
+  assertEquals(calls[0].args.p_provider_event_reference, "evt_1234567890", "event.id stored separately");
+  assertEquals(calls[0].args.p_provider_refund_reference, null, "never treats evt_... as Refunds API resource ID");
   assertEquals(calls[0].args.p_original_payment_reference, "ch_original_1000", "original checkout ID preserved");
   assertEquals(calls[0].args.p_refund_amount, 200, "minor units to ZAR");
   assertEquals(calls[0].args.p_reported_refundable_amount, 800, "refundableAmount to ZAR");
 
-  // Failed refund event
+  // 2. Duplicate webhook delivery passes identical idempotency key cleanly
+  const resDup = await handler(new Request("https://example.invalid/yoco", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "webhook-id": "msg_ref_1",
+      "webhook-timestamp": TS,
+      "webhook-signature": sig1,
+    },
+    body: partialBody,
+  }));
+  assertEquals(resDup.status, 200, "duplicate webhook handled idempotently");
+  const dupBody = await resDup.json();
+  assertEquals(dupBody.result.duplicate, true, "duplicate flag preserved");
+
+  // 3. Official Yoco full refund webhook example (refundableAmount = 0, equal event.id & payload.id)
+  const fullBody = JSON.stringify({
+    id: "evt_full_987654",
+    type: "refund.succeeded",
+    createdDate: "2026-12-31T00:00:00.000Z",
+    payload: {
+      id: "evt_full_987654",
+      type: "refund",
+      mode: "test",
+      status: "succeeded",
+      createdDate: "2026-12-31T00:00:00.000Z",
+      amount: 100000,
+      refundableAmount: 0,
+      currency: "ZAR",
+      metadata: { checkoutId: "ch_original_1000" },
+    },
+  });
+  const sigFull = await signYocoWebhookPayload(SECRET, "msg_ref_full", TS, fullBody);
+  const resFull = await handler(new Request("https://example.invalid/yoco", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "webhook-id": "msg_ref_full",
+      "webhook-timestamp": TS,
+      "webhook-signature": sigFull,
+    },
+    body: fullBody,
+  }));
+  assertEquals(resFull.status, 200, "full refund accepted");
+  assertEquals(calls[2].args.p_refund_amount, 1000);
+  assertEquals(calls[2].args.p_reported_refundable_amount, 0);
+  assertEquals(calls[2].args.p_provider_refund_reference, null);
+
+  // 4. Failed refund event with equal event.id and payload.id
   const failedBody = JSON.stringify({
-    id: "evt_ref_2",
+    id: "evt_fail_555",
     type: "refund.failed",
     createdDate: "2026-12-31T00:00:00.000Z",
     payload: {
-      id: "rf_yoco_fail",
+      id: "evt_fail_555",
+      type: "refund",
+      mode: "test",
+      status: "failed",
       amount: 15000,
       refundableAmount: 80000,
       currency: "ZAR",
       metadata: { checkoutId: "ch_original_1000" },
     },
   });
-  const sig2 = await signYocoWebhookPayload(SECRET, "msg_ref_2", TS, failedBody);
-  const res2 = await handler(new Request("https://example.invalid/yoco", {
+  const sigFail = await signYocoWebhookPayload(SECRET, "msg_ref_fail", TS, failedBody);
+  const resFail = await handler(new Request("https://example.invalid/yoco", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "webhook-id": "msg_ref_2",
+      "webhook-id": "msg_ref_fail",
       "webhook-timestamp": TS,
-      "webhook-signature": sig2,
+      "webhook-signature": sigFail,
     },
     body: failedBody,
   }));
-  assertEquals(res2.status, 200, "failed refund recorded");
-  assertEquals(calls[1].args.p_event_type, "refund.failed");
-  assertEquals(calls[1].args.p_refund_amount, 150);
+  assertEquals(resFail.status, 200, "failed refund recorded");
+  assertEquals(calls[3].args.p_event_type, "refund.failed");
+  assertEquals(calls[3].args.p_refund_amount, 150);
+  assertEquals(calls[3].args.p_provider_event_reference, "evt_fail_555");
+  assertEquals(calls[3].args.p_provider_refund_reference, null);
 
-  // Invalid negative refundableAmount rejected with 400
+  // 5. Invalid negative refundableAmount rejected with 400
   const badRefundable = JSON.stringify({
-    id: "evt_ref_3",
+    id: "evt_ref_bad",
     type: "refund.succeeded",
     createdDate: "2026-12-31T00:00:00.000Z",
     payload: {
-      id: "rf_yoco_bad",
+      id: "evt_ref_bad",
+      type: "refund",
       amount: 10000,
       refundableAmount: -500,
       currency: "ZAR",
       metadata: { checkoutId: "ch_original_1000" },
     },
   });
-  const sig3 = await signYocoWebhookPayload(SECRET, "msg_ref_3", TS, badRefundable);
-  const res3 = await handler(new Request("https://example.invalid/yoco", {
+  const sigBad = await signYocoWebhookPayload(SECRET, "msg_ref_bad", TS, badRefundable);
+  const resBad = await handler(new Request("https://example.invalid/yoco", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "webhook-id": "msg_ref_3",
+      "webhook-id": "msg_ref_bad",
       "webhook-timestamp": TS,
-      "webhook-signature": sig3,
+      "webhook-signature": sigBad,
     },
     body: badRefundable,
   }));
-  assertEquals(res3.status, 400, "negative refundableAmount rejected");
+  assertEquals(resBad.status, 400, "negative refundableAmount rejected");
 
-  // Missing checkoutId rejected (never falls back to refund payload.id)
+  // 6. Missing checkoutId rejected (never falls back to payload.id)
   const missingCheckout = JSON.stringify({
-    id: "evt_ref_4",
+    id: "evt_ref_no_ch",
     type: "refund.succeeded",
     createdDate: "2026-12-31T00:00:00.000Z",
     payload: {
-      id: "rf_yoco_no_checkout",
+      id: "evt_ref_no_ch",
+      type: "refund",
       amount: 10000,
       currency: "ZAR",
       metadata: {},
     },
   });
-  const sig4 = await signYocoWebhookPayload(SECRET, "msg_ref_4", TS, missingCheckout);
-  const res4 = await handler(new Request("https://example.invalid/yoco", {
+  const sigNoCh = await signYocoWebhookPayload(SECRET, "msg_ref_noch", TS, missingCheckout);
+  const resNoCh = await handler(new Request("https://example.invalid/yoco", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      "webhook-id": "msg_ref_4",
+      "webhook-id": "msg_ref_noch",
       "webhook-timestamp": TS,
-      "webhook-signature": sig4,
+      "webhook-signature": sigNoCh,
     },
     body: missingCheckout,
   }));
-  assertEquals(res4.status, 400, "missing checkoutId rejected");
+  assertEquals(resNoCh.status, 400, "missing checkoutId rejected");
 });
