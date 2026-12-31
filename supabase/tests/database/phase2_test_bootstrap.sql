@@ -82,3 +82,17 @@ create event trigger ensure_rls
   on ddl_command_end
   when tag in ('CREATE TABLE', 'CREATE TABLE AS', 'SELECT INTO')
   execute function public.rls_auto_enable();
+
+
+-- Supabase auth.role() compatibility for service-role-only RPC assertions.
+create or replace function auth.role()
+returns text
+language sql
+stable
+as $$
+  select coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    current_user
+  );
+$$;
+grant execute on function auth.role() to anon, authenticated, service_role;
