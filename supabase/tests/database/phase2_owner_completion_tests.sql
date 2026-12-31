@@ -4,7 +4,8 @@ declare
   v_owner uuid := '60000000-0000-4000-8000-000000000006';
   v_non_owner uuid := '60000000-0000-4000-8000-000000000007';
   v_customer uuid; v_category uuid; v_service uuid; v_programme uuid; v_session uuid;
-  v_appointment uuid; v_enrolment uuid; v_enquiry uuid; v_quote uuid; v_booking uuid;\n  v_claimed_id uuid; v_claimed_path text;
+  v_appointment uuid; v_enrolment uuid; v_enquiry uuid; v_quote uuid; v_booking uuid;
+  v_claimed_id uuid; v_claimed_path text;\n  v_claimed_id uuid; v_claimed_path text;
   v_start timestamptz := clock_timestamp()-interval '3 hours';
   v_end timestamptz := clock_timestamp()-interval '2 hours';
 begin
@@ -18,7 +19,9 @@ begin
   values(v_customer,'confirmed',v_start,v_end) returning id into v_appointment;
   insert into public.appointment_items(appointment_id,service_id,service_name_snapshot,price_label_snapshot,minimum_amount_snapshot,maximum_amount_snapshot)
   values(v_appointment,v_service,'Completion Service','R100',100,100);
-  insert into public.calendar_allocations(appointment_id,starts_at,ends_at) values(v_appointment,v_start,v_end);\n  insert into public.appointment_reference_images(appointment_id,object_path,content_type,size_bytes,status)\n  values(v_appointment,v_appointment::text || '/reference.webp','image/webp',1024,'ready');
+  insert into public.calendar_allocations(appointment_id,starts_at,ends_at) values(v_appointment,v_start,v_end);
+  insert into public.appointment_reference_images(appointment_id,object_path,content_type,size_bytes,status)
+  values(v_appointment,v_appointment::text || '/reference.webp','image/webp',1024,'ready');\n  insert into public.appointment_reference_images(appointment_id,object_path,content_type,size_bytes,status)\n  values(v_appointment,v_appointment::text || '/reference.webp','image/webp',1024,'ready');
 
   insert into public.training_programmes(slug,name,fee_amount) values('ci-completion-training','Completion Training',500) returning id into v_programme;
   insert into public.training_sessions(programme_id,scheduled_date,starts_at,ends_at,capacity,status)
@@ -59,6 +62,9 @@ begin
       and status='released' and release_reason='completed')<>3 then
     raise exception 'Completion did not release all calendar allocations';
   end if;
+  if (select status from public.appointment_reference_images where appointment_id=v_appointment)<>'deletion_pending' then
+    raise exception 'Appointment completion did not queue its reference image for deletion';
+  end if;
   if (select count(*) from public.audit_events where entity_id in (v_appointment,v_enrolment,v_booking)
       and action in ('appointment.completed','training_enrolment.completed','event_booking.completed'))<>3 then
     raise exception 'Completion audit records missing';
@@ -66,6 +72,38 @@ begin
   perform public.cbbs_owner_complete_booking('appointment',v_appointment);
   if (select count(*) from public.audit_events where entity_id=v_appointment and action='appointment.completed')<>1 then
     raise exception 'Completion retry duplicated audit event';
+  end if;
+
+  -- Only service_role may claim, retry or finalize deletion work.
+  perform set_config('request.jwt.claim.role','service_role',true);
+  set local role service_role;
+  select appointment_id, object_path into v_claimed_id, v_claimed_path
+  from public.cbbs_claim_appointment_reference_image_deletions(10);
+  if v_claimed_id is distinct from v_appointment or v_claimed_path<>v_appointment::text || '/reference.webp' then
+    raise exception 'Reference image deletion claim returned the wrong object';
+  end if;
+  if (select delete_attempts from public.appointment_reference_images where appointment_id=v_appointment)<>1 then
+    raise exception 'Reference image deletion attempt was not counted';
+  end if;
+  if not public.cbbs_fail_appointment_reference_image_deletion(v_appointment,'storage_remove_failed') then
+    raise exception 'Reference image deletion failure was not recorded';
+  end if;
+  if (select deletion_claimed_at from public.appointment_reference_images where appointment_id=v_appointment) is not null then
+    raise exception 'Failed reference image deletion was not released for retry';
+  end if;
+  select appointment_id into v_claimed_id
+  from public.cbbs_claim_appointment_reference_image_deletions(10);
+  if v_claimed_id is distinct from v_appointment then
+    raise exception 'Failed reference image deletion was not retryable';
+  end if;
+  if not public.cbbs_finalize_appointment_reference_image_deletion(v_appointment) then
+    raise exception 'Verified reference image deletion could not be finalized';
+  end if;
+  if exists(select 1 from public.appointment_reference_images where appointment_id=v_appointment) then
+    raise exception 'Reference image metadata remained after finalization';
+  end if;
+  if (select count(*) from public.audit_events where entity_id=v_appointment and action='appointment.reference_image_deleted')<>1 then
+    raise exception 'Reference image deletion audit event missing or duplicated';
   end if;
   reset role;
 end;
