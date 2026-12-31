@@ -1,6 +1,6 @@
 # GitHub Pages export
 
-From the web directory, install dependencies with `npm ci`. Set `GITHUB_PAGES=1` and `NEXT_PUBLIC_SITE_URL` to `https://ntandosway7929.github.io/catchy-brows-beauty-studio/` before running `npm run build`, then run `node scripts/pages-export.mjs`.
+The public site is published at `https://catchybrowsbeautystudio.co.za/` from the `gh-pages` branch using the GitHub Actions workflow in the main repository. From the web directory, install dependencies with `npm ci`. Set `GITHUB_PAGES=1`, `GITHUB_PAGES_BASE_PATH=""`, and `NEXT_PUBLIC_SITE_URL="https://catchybrowsbeautystudio.co.za"` before running `npm run build`, then run `node scripts/pages-export.mjs`. The empty base path is intentional because the custom domain serves the site from `/`, not from a repository-name subdirectory.
 
 The resulting `out` directory is the static site. Publish its contents to the root of the `gh-pages` branch. In repository Settings, Pages, choose Deploy from a branch, `gh-pages`, and `/ (root)`.
 
@@ -42,6 +42,6 @@ A customer can accept or decline the quote. Acceptance records the decision but 
 
 Only the owner can confirm an accepted quote. The owner must select the actual event start and end times. The database then checks the calendar, creates the booking, reserves the calendar interval, copies the quoted line items and creates the full quoted amount as a payment obligation due by the established seven-day final payment deadline. The deadline has no grace period. The current implementation does not automatically initiate payment or send transactional messages.
 
-The quote page URL uses the configured GitHub Pages base path. Configure the `NEXT_PUBLIC_SITE_URL` build value as described above; the production value must remain `https://ntandosway7929.github.io/catchy-brows-beauty-studio/`.
+The quote page URL uses the configured GitHub Pages base path. Configure the `NEXT_PUBLIC_SITE_URL` build value as described above; the production value must remain `https://catchybrowsbeautystudio.co.za/`.
 
 The quote endpoint requires the existing public browser values plus the following Supabase Edge Function secrets: `CBBS_ALLOWED_ORIGIN`, `CBBS_TURNSTILE_EXPECTED_HOSTNAME`, `TURNSTILE_SECRET_KEY`, and `CBBS_RATE_LIMIT_HMAC_SECRET`. Never put a Supabase service-role key, Turnstile secret or raw quote token in a browser bundle or database record.
