@@ -4,7 +4,7 @@ declare
   v_owner uuid := '60000000-0000-4000-8000-000000000006';
   v_non_owner uuid := '60000000-0000-4000-8000-000000000007';
   v_customer uuid; v_category uuid; v_service uuid; v_programme uuid; v_session uuid;
-  v_appointment uuid; v_enrolment uuid; v_enquiry uuid; v_quote uuid; v_booking uuid;
+  v_appointment uuid; v_enrolment uuid; v_enquiry uuid; v_quote uuid; v_booking uuid;\n  v_claimed_id uuid; v_claimed_path text;
   v_start timestamptz := clock_timestamp()-interval '3 hours';
   v_end timestamptz := clock_timestamp()-interval '2 hours';
 begin
@@ -18,7 +18,7 @@ begin
   values(v_customer,'confirmed',v_start,v_end) returning id into v_appointment;
   insert into public.appointment_items(appointment_id,service_id,service_name_snapshot,price_label_snapshot,minimum_amount_snapshot,maximum_amount_snapshot)
   values(v_appointment,v_service,'Completion Service','R100',100,100);
-  insert into public.calendar_allocations(appointment_id,starts_at,ends_at) values(v_appointment,v_start,v_end);
+  insert into public.calendar_allocations(appointment_id,starts_at,ends_at) values(v_appointment,v_start,v_end);\n  insert into public.appointment_reference_images(appointment_id,object_path,content_type,size_bytes,status)\n  values(v_appointment,v_appointment::text || '/reference.webp','image/webp',1024,'ready');
 
   insert into public.training_programmes(slug,name,fee_amount) values('ci-completion-training','Completion Training',500) returning id into v_programme;
   insert into public.training_sessions(programme_id,scheduled_date,starts_at,ends_at,capacity,status)
