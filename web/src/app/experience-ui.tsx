@@ -147,6 +147,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
   const [selected, setSelected] = useState<string[]>([]);
   const [review, setReview] = useState(false);
   const [imageName, setImageName] = useState("");
+  const [referenceImage, setReferenceImage] = useState<File | null>(null);
   const [message, setMessage] = useState("");
   const [location, setLocation] = useState("Studio");
   const [body, setBody] = useState("");
@@ -223,22 +224,23 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         location === "Outside Matsulu" ? "Location request: Outside Matsulu; owner quotation required." : "",
       ].filter(Boolean).join(String.fromCharCode(10));
 
+      const formData = new FormData();
+      formData.set("turnstileToken", turnstileToken);
+      formData.set("request", JSON.stringify({
+        fullName: requestFields.Name,
+        contact: requestFields.Contact,
+        requestedStartAt: requestedStart.toISOString(),
+        locationType: location === "Studio" ? "studio" : "house_call",
+        address: location === "Studio" ? null : requestFields.Address || null,
+        customerMessage: customerMessage || null,
+        serviceSlugs,
+        idempotencyKey: key,
+      }));
+      if (referenceImage) formData.set("referenceImage", referenceImage, referenceImage.name);
       const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-appointment-intake?forceFunctionRegion=eu-west-1`, {
         method: "POST",
-        headers: { apikey: anonKey, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          turnstileToken,
-          request: {
-            fullName: requestFields.Name,
-            contact: requestFields.Contact,
-            requestedStartAt: requestedStart.toISOString(),
-            locationType: location === "Studio" ? "studio" : "house_call",
-            address: location === "Studio" ? null : requestFields.Address || null,
-            customerMessage: customerMessage || null,
-            serviceSlugs,
-            idempotencyKey: key,
-          },
-        }),
+        headers: { apikey: anonKey },
+        body: formData,
       });
       const data = await response.json().catch(() => null);
       if (!response.ok) throw new Error(data?.message || data?.details || "The studio could not receive this appointment request.");
@@ -387,8 +389,8 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         <label className="field-label">Appointment location<select value={location} onChange={e => { setLocation(e.target.value); setReview(false); resetSubmission(); }}><option>Studio</option><option>House call around Matsulu</option><option>Outside Matsulu</option></select></label>
         {location !== "Studio" && field("Address", "House call location")}
         <p className="form-note">Eyebrow services require a 30% deposit. House calls around Matsulu cost R150. Other locations require a quote. Beauty appointments are cash-only at launch.</p>
-        <label className="field-label">Reference image, optional<input type="file" accept="image/*" onChange={e => setImageName(e.target.files?.[0]?.name || "")} /></label>
-        {imageName && <p className="form-note">Selected locally: {imageName}. Attach it separately when contacting the studio.</p>}
+        <label className="field-label">Reference image, optional<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0] ?? null; setReferenceImage(file); setImageName(file?.name || ""); resetSubmission(); }} /></label>
+        {imageName && <p className="form-note">Selected: {imageName}. The image will be sent securely with your appointment request. JPEG, PNG or WebP; maximum 5 MiB.</p>}
       </>}
       {kind === "training" && <>{field("Training interest", "Training interest")}{field("Preferred date", "Preferred date", "date", false)}<p className="form-note">Course dates, fees, materials and places are confirmed by the studio.</p></>}
       {kind === "event" && <>{field("Event type", "Event type")}{field("Event date", "Event date", "date")}{field("Venue", "Venue name")}{field("Venue address", "Venue address")}{field("Group size", "Number of people", "number")}{field("Completion time", "Preferred completion time", "time", false)}</>}

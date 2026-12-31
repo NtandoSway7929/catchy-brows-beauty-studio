@@ -33,6 +33,8 @@ function harness(options: {
   hostname?: string;
   action?: string;
   forwardedIp?: string;
+  duplicateImage?: boolean;
+  uploadFails?: boolean;
 } = {}) {
   const events: string[] = [];
   const dependencies: IntakeDependencies = {
@@ -49,6 +51,28 @@ function harness(options: {
         return { data: options.rateAllowed ?? true, error: null };
       }
       return { data: appointmentId, error: null };
+    },
+    reserveImage: async (_appointmentId, _objectPath, _contentType, _sizeBytes) => {
+      events.push("reserve-image");
+      return options.duplicateImage
+        ? { inserted: false, error: { code: "23505", message: "already attached" } }
+        : { inserted: true, error: null };
+    },
+    uploadImage: async (_objectPath, _bytes, _contentType) => {
+      events.push("upload-image");
+      return { error: options.uploadFails ? { message: "storage unavailable" } : null };
+    },
+    markImageReady: async (_appointmentId) => {
+      events.push("mark-image-ready");
+      return { error: null };
+    },
+    deleteImage: async (_objectPath) => {
+      events.push("delete-image");
+      return { error: null };
+    },
+    deleteImageMetadata: async (_appointmentId) => {
+      events.push("delete-image-metadata");
+      return { error: null };
     },
     fetcher: async (input: RequestInfo | URL, _init?: RequestInit): Promise<Response> => {
       events.push(String(input));
@@ -74,7 +98,18 @@ function harness(options: {
       body: method === "POST" ? JSON.stringify(body) : undefined,
     });
   };
-  return { handler, request, events };
+  const requestWithImage = (bytes: number[] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a], type = "image/png") => {
+    const form = new FormData();
+    form.set("turnstileToken", "test-turnstile-token");
+    form.set("request", JSON.stringify(validBody().request));
+    form.set("referenceImage", new File([new Uint8Array(bytes)], "reference.png", { type }));
+    return new Request("https://cbbs-test.functions.supabase.co/cbbs-public-appointment-intake", {
+      method: "POST",
+      headers: { Origin: allowedOrigin, "cf-connecting-ip": "192.0.2.10" },
+      body: form,
+    });
+  };
+  return { handler, request, requestWithImage, events };
 }
 
 Deno.test("rejects business processing outside the configured EU region", async () => {
@@ -148,4 +183,44 @@ Deno.test("submits only after server-side Turnstile validation and rate limiting
       && test.events[2] === "rpc:cbbs_submit_appointment_request",
     "Appointment creation did not follow challenge verification and rate limiting",
   );
+});
+
+
+Deno.test("rejects an image whose declared MIME type does not match its file signature", async () => {
+  const test = harness();
+  const response = await test.handler(test.requestWithImage(undefined, "image/jpeg"));
+  assert(response.status === 415, "Mismatched image MIME type was accepted");
+  assert(!test.events.includes("rpc:cbbs_submit_appointment_request"), "Invalid image reached appointment creation");
+});
+
+Deno.test("stores a valid private image only after appointment creation", async () => {
+  const test = harness();
+  const response = await test.handler(test.requestWithImage());
+  const payload = await response.json();
+  assert(response.status === 200, `Valid image appointment request failed: ${response.status} ${JSON.stringify(payload)}`);
+  assert(payload.referenceImage === "attached", "Image was not reported as attached");
+  assert(
+    test.events.indexOf("rpc:cbbs_submit_appointment_request") < test.events.indexOf("reserve-image")
+      && test.events.indexOf("reserve-image") < test.events.indexOf("upload-image")
+      && test.events.indexOf("upload-image") < test.events.indexOf("mark-image-ready"),
+    "Image storage did not follow appointment creation and metadata reservation",
+  );
+});
+
+Deno.test("does not replace an image on an idempotent appointment retry", async () => {
+  const test = harness({ duplicateImage: true });
+  const response = await test.handler(test.requestWithImage());
+  const payload = await response.json();
+  assert(response.status === 200, `Duplicate image retry was not handled: ${response.status} ${JSON.stringify(payload)}`);
+  assert(payload.referenceImage === "already_attached", "Existing image was not preserved");
+  assert(!test.events.includes("upload-image"), "A retry overwrote an existing image");
+});
+
+Deno.test("cleans up pending metadata when private storage upload fails", async () => {
+  const test = harness({ uploadFails: true });
+  const response = await test.handler(test.requestWithImage());
+  const payload = await response.json();
+  assert(response.status === 502, `Storage failure was not reported: ${response.status} ${JSON.stringify(payload)}`);
+  assert(payload.appointmentId === appointmentId, "Created appointment reference was lost after upload failure");
+  assert(test.events.includes("delete-image-metadata"), "Pending metadata was not cleaned up after upload failure");
 });

@@ -1,0 +1,45 @@
+name: CBBS public appointment intake verification
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/cbbs-public-appointment-intake/**"
+      - "web/src/app/experience-ui.tsx"
+      - ".github/workflows/cbbs-public-appointment-intake.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  appointment-intake:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Run appointment intake tests
+        run: deno test supabase/functions/cbbs-public-appointment-intake/index_test.ts
+
+  public-website-types:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Type-check the public website
+        run: npx tsc --noEmit
