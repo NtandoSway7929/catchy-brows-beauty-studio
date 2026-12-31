@@ -1,0 +1,46 @@
+name: CBBS owner appointment reference image verification
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "supabase/functions/cbbs-owner-appointment-reference-image/**"
+      - "supabase/config.toml"
+      - "workers/cbbs-session-broker/src/index.ts"
+      - ".github/workflows/cbbs-owner-appointment-reference-image.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  owner-reference-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Test owner-only signed image access
+        run: deno test supabase/functions/cbbs-owner-appointment-reference-image/index_test.ts
+
+  session-broker:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: workers/cbbs-session-broker
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: workers/cbbs-session-broker/package-lock.json
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Build and type-check session broker
+        run: npm run check
