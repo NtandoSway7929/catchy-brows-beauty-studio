@@ -117,7 +117,7 @@ async function parseRequestBody(request: Request): Promise<{ parsed: ParsedBody 
     }
     if (!isRecord(body)) return { parsed: null, status: 400, message: "The appointment request is invalid." };
     const file = form.get("referenceImage");
-    if (file === null) return { parsed: { body: body.request, turnstileToken: token, image: null } };
+    if (file === null) return { parsed: { body, turnstileToken: token, image: null } };
     if (!(file instanceof File)) return { parsed: null, status: 400, message: "The reference image is invalid." };
     if (file.size < 1 || file.size > MAX_IMAGE_BYTES) {
       return { parsed: null, status: 413, message: "The reference image must be 5 MiB or smaller." };
@@ -127,7 +127,7 @@ async function parseRequestBody(request: Request): Promise<{ parsed: ParsedBody 
     if (!detectedType || detectedType !== file.type.toLowerCase()) {
       return { parsed: null, status: 415, message: "Upload a valid JPEG, PNG or WebP image." };
     }
-    return { parsed: { body: body.request, turnstileToken: token, image: { bytes, contentType: detectedType } } };
+    return { parsed: { body, turnstileToken: token, image: { bytes, contentType: detectedType } } };
   } catch {
     return { parsed: null, status: 400, message: "The multipart request could not be read." };
   }
