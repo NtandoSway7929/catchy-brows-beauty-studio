@@ -9,6 +9,7 @@ export default defineConfig({
       miniflare: {
         bindings: {
           APP_ORIGIN: "https://cbbs.example.test",
+          ASSET_ORIGIN: "https://catchybrowsbeautystudio.co.za",
           SUPABASE_URL: "https://cbbs-auth.example.test",
           SUPABASE_ANON_KEY: "synthetic-anon-key",
           SESSION_ENCRYPTION_KEY: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"

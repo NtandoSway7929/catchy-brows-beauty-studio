@@ -1,6 +1,29 @@
 # CBBS first-party session broker
 
-This is a source-only Cloudflare Worker project. The authenticated Studio and customer frontend source now calls its same-origin `/api/*` contract, but there is no production hostname, deployed Worker, Cloudflare route, production secret or live Supabase migration connected yet.
+This is a source-only Cloudflare Worker project. The intended first-party admin origin is `https://admin.catchybrowsbeautystudio.co.za`; the public GitHub Pages asset origin is `https://catchybrowsbeautystudio.co.za`. No production Worker, custom domain, production secret or route is deployed yet.
+
+
+## Public and admin hostname split
+
+- Public customer website: `https://catchybrowsbeautystudio.co.za/` (GitHub Pages apex custom domain).
+- Owner dashboard: `https://admin.catchybrowsbeautystudio.co.za/studio/` (the `cbbs-session-broker` Worker custom domain).
+- A direct visit to the admin hostname root redirects to `/studio/`.
+- A direct visit to any `/studio/*` path on the public apex or `www` host is redirected to the admin hostname, preserving the path, query and fragment.
+- On the admin hostname, `/api/*` is handled by this Worker. Other GET/HEAD paths (Studio pages, Next static chunks, images, fonts and other exported assets) are fetched from the fixed apex `ASSET_ORIGIN`.
+- The static proxy has a fixed HTTPS origin allowlist, forwards only representation/cache headers, never forwards browser cookies or Authorization, strips any upstream Set-Cookie/CORS headers, and marks responses `X-Robots-Tag: noindex, nofollow, noarchive`.
+- The session cookie stays host-only on `admin.catchybrowsbeautystudio.co.za`, `HttpOnly`, `Secure`, `SameSite=Strict` and scoped to `Path=/api`. It is not shared with the public apex or the GitHub Pages origin.
+
+This means GitHub Pages hosts one canonical copy of the static application; the Worker presents the owner workspace on a separate hostname and keeps the authenticated API same-origin. It is not a second Pages project and does not create a browser-to-Supabase fallback.
+
+## Required production bindings
+
+- `APP_ORIGIN=https://admin.catchybrowsbeautystudio.co.za`
+- `ASSET_ORIGIN=https://catchybrowsbeautystudio.co.za`
+- `SUPABASE_URL`: the dedicated CBBS Supabase project URL.
+- `SUPABASE_ANON_KEY`: the Supabase public/anon key, held as a Worker binding (not a browser-injected credential).
+- `SESSION_ENCRYPTION_KEY`: a new random 32-byte Worker secret. Never commit it or expose it in build output.
+
+The public Pages build uses `GITHUB_PAGES_BASE_PATH=""` because the apex domain serves from `/`. The export script prefixes image paths only when a non-empty Pages base path is configured.
 
 ## Implemented same-origin routes
 
@@ -73,9 +96,10 @@ Tests run in the local Workers runtime with Cloudflare's Vitest integration. Sup
 
 ## Production configuration intentionally omitted
 
-The source configuration contains empty values for:
+The source configuration intentionally leaves these production values empty:
 
-- \`APP_ORIGIN\`
+- \`APP_ORIGIN\` (set to the admin hostname only at the approved Worker release).
+- \`ASSET_ORIGIN\` (set to the public apex Pages origin).
 - \`SUPABASE_URL\`
 - \`SUPABASE_ANON_KEY\`
 
@@ -89,7 +113,7 @@ No hostname, custom domain, Worker route, cron trigger, \`workers.dev\` URL, DNS
 2. Complete the POPIA section 72 cross-border assessment for Supabase EU and both Cloudflare EU Durable Object namespaces, including subprocessors, contracts, retention, data-subject handling and breach response.
 3. Review token-bucket thresholds under synthetic load and real operational assumptions; add structured monitoring/alerts for 429/503 outcomes without logging identifiers or credentials.
 4. Complete threat modelling, security review, dependency/lockfile policy, key rotation and recovery procedures, operational alerting, backups/restore and incident response.
-5. Deploy the Worker on the verified CBBS first-party HTTPS hostname and route `/api/*` to it. The Studio security page, access gate and authenticated owner/customer screens already use the allowlisted broker API in source; they will remain unavailable until this route is connected.
+5. Activate the CBBS Cloudflare zone only after preserving and verifying every existing HostAfrica service record; attach the Worker custom domain `admin.catchybrowsbeautystudio.co.za` and deploy it with the production bindings above. The Worker serves static admin pages/assets from the apex Pages origin and handles `/api/*` itself. The Studio security page, access gate and authenticated owner/customer screens already use the allowlisted broker API in source; they will remain unavailable until this route is connected.
 6. Complete deployed browser-level tests for the existing owner/customer allowlisted routes, cookie scope/expiry, sign-in, refresh-token rotation, TOTP, sign-out, CSRF/origin rejection and owner/customer isolation. Do not add a generic Supabase/PostgREST/RPC proxy or direct-browser fallback.
 7. Preserve \`cbbs_owner_mfa_status()\`, AAL2 and database RLS as the authoritative owner-access boundary before enabling owner-only handlers.
 8. Implement customer/owner separation, verified-email linking, session revocation and expiry behavior end to end.

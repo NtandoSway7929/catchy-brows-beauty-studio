@@ -1,5 +1,6 @@
 export interface BrokerEnv {
   APP_ORIGIN: string;
+  ASSET_ORIGIN: string;
   SUPABASE_URL: string;
   SUPABASE_ANON_KEY: string;
   SESSION_ENCRYPTION_KEY: string;

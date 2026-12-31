@@ -42,13 +42,15 @@ jobs:
         working-directory: web
         env:
           GITHUB_PAGES: "1"
-          NEXT_PUBLIC_SITE_URL: https://ntandosway7929.github.io/catchy-brows-beauty-studio/
+          NEXT_PUBLIC_SITE_URL: https://catchybrowsbeautystudio.co.za
+          GITHUB_PAGES_BASE_PATH: ""
           NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
         run: |
           npm run build
           node scripts/pages-export.mjs
+          node scripts/check-pages-root-domain.mjs
 
       - name: Publish to GitHub Pages branch
         uses: peaceiris/actions-gh-pages@v4
