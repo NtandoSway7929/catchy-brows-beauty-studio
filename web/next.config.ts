@@ -1,6 +1,6 @@
 import type { NextConfig } from "next";
 const pages = process.env.GITHUB_PAGES === "1";
-const pagesBasePath = (process.env.GITHUB_PAGES_BASE_PATH ?? "").trim().replace(/\\/+$/, "");
+const pagesBasePath = (process.env.GITHUB_PAGES_BASE_PATH ?? "").trim().replace(/\/+$/, "");
 if (pagesBasePath && (!pagesBasePath.startsWith("/") || pagesBasePath.includes(".."))) {
   throw new Error("GITHUB_PAGES_BASE_PATH must be an absolute, traversal-free path.");
 }
