@@ -5,7 +5,8 @@ declare
   v_non_owner uuid := '60000000-0000-4000-8000-000000000007';
   v_customer uuid; v_category uuid; v_service uuid; v_programme uuid; v_session uuid;
   v_appointment uuid; v_enrolment uuid; v_enquiry uuid; v_quote uuid; v_booking uuid;
-  v_claimed_id uuid; v_claimed_path text;\n  v_claimed_id uuid; v_claimed_path text;
+  v_claimed_id uuid; v_claimed_path text;
+  v_claimed_id uuid; v_claimed_path text;
   v_start timestamptz := clock_timestamp()-interval '3 hours';
   v_end timestamptz := clock_timestamp()-interval '2 hours';
 begin
