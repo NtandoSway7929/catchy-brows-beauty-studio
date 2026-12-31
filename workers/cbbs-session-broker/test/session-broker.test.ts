@@ -86,6 +86,80 @@ afterEach(() => {
 });
 
 describe("CBBS first-party session broker", () => {
+  it("sends the admin hostname root to the Studio overview", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/", { method: "GET" }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(308);
+    expect(response.headers.get("Location")).toBe("/studio/");
+    expect(response.headers.get("X-Robots-Tag")).toContain("noindex");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("proxies static admin pages to the public Pages origin without forwarding cookies or credentials", async () => {
+    let upstreamRequest: Request | null = null;
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      upstreamRequest = input instanceof Request ? input : new Request(input, init);
+      return new Response("<html>Studio overview</html>", {
+        status: 200,
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "public, max-age=60",
+          "Set-Cookie": "unexpected=upstream"
+        }
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/studio/", {
+        method: "GET",
+        headers: {
+          Cookie: "__Secure-cbbs_session=synthetic-cookie",
+          Authorization: "Bearer browser-token"
+        }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(200);
+    expect(upstreamRequest).toBeInstanceOf(Request);
+    expect(upstreamRequest?.url).toBe("https://catchybrowsbeautystudio.co.za/studio/");
+    expect(upstreamRequest?.headers.get("Cookie")).toBeNull();
+    expect(upstreamRequest?.headers.get("Authorization")).toBeNull();
+    expect(response.headers.get("Set-Cookie")).toBeNull();
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex, nofollow, noarchive");
+    expect(response.headers.get("Content-Type")).toContain("text/html");
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=60");
+    expect(await response.text()).toContain("Studio overview");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not proxy non-GET admin page requests to GitHub Pages", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/studio/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(405);
+    expect(response.headers.get("Allow")).toBe("GET, HEAD");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
   it("rejects a cross-origin password submission before contacting Supabase", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
