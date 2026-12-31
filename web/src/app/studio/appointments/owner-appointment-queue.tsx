@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { clearOwnerSession } from "@/lib/browser-session";
 import { brokerFetch, getBrokerSession, getOwnerMfaStatus, signInWithBroker, signOutWithBroker, type CbbsSession } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useState } from "react";
