@@ -161,8 +161,11 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
     const createdDate = typeof event.createdDate === "string" ? event.createdDate : new Date(now()).toISOString();
     const payloadSha256 = await sha256Hex(rawBody);
 
-    // Refund events: strictly separate refund ID (payload.id) from original checkout ID (metadata.checkoutId).
+    // Refund events: strictly separate refund resource ID (payload.id) from webhook event ID (webhookId / event.id)
+    // and original checkout ID (metadata.checkoutId).
     if (eventType === "refund.succeeded" || eventType === "refund.failed") {
+      const eventId = typeof event.id === "string" ? event.id.trim() : "";
+      const payloadType = typeof payload.type === "string" ? payload.type.trim().toLowerCase() : "";
       const refundId = typeof payload.id === "string" ? payload.id.trim() : "";
       const originalCheckoutId = typeof metadata?.checkoutId === "string"
         ? metadata.checkoutId.trim()
@@ -177,7 +180,16 @@ export function createHandler(dependencies: YocoWebhookDependencies) {
         }
       }
 
-      if (!refundId || !originalCheckoutId || refundAmountZar === null || currency !== "ZAR") {
+      if (
+        !refundId
+        || !originalCheckoutId
+        || refundAmountZar === null
+        || currency !== "ZAR"
+        || (payloadType && payloadType !== "refund")
+        || refundId === webhookId
+        || (eventId && refundId === eventId)
+        || refundId === originalCheckoutId
+      ) {
         return jsonResponse(400, { code: "invalid_refund_fields" });
       }
 

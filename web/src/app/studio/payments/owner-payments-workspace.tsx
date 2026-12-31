@@ -2,6 +2,12 @@
 
 import { ownerRpc, reconcilePendingRefund } from "@/lib/cbbs-api";
 import { FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  buildReconciliationErrorEntry,
+  buildReconciliationOutcomeEntry,
+  prependReconciliationOutcome,
+  type ReconciliationOutcomeEntry,
+} from "./reconciliation-status";
 
 type ObligationRow = {
   id: string;
@@ -79,7 +85,7 @@ export function OwnerPaymentsWorkspace() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [reconcilingId, setReconcilingId] = useState<string | null>(null);
-  const [reconcileFeedback, setReconcileFeedback] = useState<Record<string, { tone: "ok" | "warn" | "error"; text: string }>>({});
+  const [recentReconciliations, setRecentReconciliations] = useState<ReconciliationOutcomeEntry[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -127,44 +133,26 @@ export function OwnerPaymentsWorkspace() {
     return () => { active = false; };
   }, []);
 
-  async function handleReconcileRefund(refundId: string) {
-    setReconcilingId(refundId);
+  async function handleReconcileRefund(row: PendingRefundRow) {
+    setReconcilingId(row.refund_id);
     setError("");
+    const target = {
+      refundId: row.refund_id,
+      providerName: row.provider_name,
+      providerRefundReference: row.provider_refund_reference,
+      amount: Number(row.refund_amount),
+      currency: row.currency,
+    };
+
     try {
-      const outcome = await reconcilePendingRefund(refundId);
-      if (outcome.status === "succeeded") {
-        setReconcileFeedback((prev) => ({
-          ...prev,
-          [refundId]: { tone: "ok", text: "Verified succeeded with provider. Retained balance and payment status updated." },
-        }));
-      } else if (outcome.status === "failed") {
-        setReconcileFeedback((prev) => ({
-          ...prev,
-          [refundId]: { tone: "ok", text: "Provider confirmed refund failed. Retained balance was not reduced." },
-        }));
-      } else if (outcome.status === "rejected") {
-        setReconcileFeedback((prev) => ({
-          ...prev,
-          [refundId]: { tone: "error", text: outcome.limitation || "Provider evidence rejected this refund record." },
-        }));
-      } else {
-        setReconcileFeedback((prev) => ({
-          ...prev,
-          [refundId]: {
-            tone: "warn",
-            text: outcome.limitation || "Provider verification is currently unavailable; refund remains unresolved and the obligation remains on hold.",
-          },
-        }));
-      }
+      const outcome = await reconcilePendingRefund(row.refund_id);
+      const entry = buildReconciliationOutcomeEntry(target, outcome);
+      setRecentReconciliations((prev) => prependReconciliationOutcome(prev, entry));
       await load();
     } catch (cause) {
-      setReconcileFeedback((prev) => ({
-        ...prev,
-        [refundId]: {
-          tone: "error",
-          text: cause instanceof Error ? cause.message : "Could not run refund reconciliation.",
-        },
-      }));
+      const message = cause instanceof Error ? cause.message : "Could not run refund reconciliation.";
+      const entry = buildReconciliationErrorEntry(target, message);
+      setRecentReconciliations((prev) => prependReconciliationOutcome(prev, entry));
     } finally {
       setReconcilingId(null);
     }
@@ -200,13 +188,53 @@ export function OwnerPaymentsWorkspace() {
   return (
     <div className="studio-dashboard">
       <div className="studio-dashboard-controls">
-        <p className="account-muted">PayFast and Yoco sandbox/live transactions and refunds reconcile automatically via verified server webhooks; balances reflect net retained amounts after successful refunds.</p>
+        <p className="account-muted">
+          Balances reflect net retained amounts after verified refunds in the CBBS ledger. Automated PayFast and Yoco
+          webhooks and live provider refund verification remain inactive until the payment Edge Functions and provider
+          credentials are deployed and enabled.
+        </p>
         <button className="outline-button" type="button" onClick={() => void load()} disabled={loading}>
           {loading ? "Loading…" : "Refresh payments"}
         </button>
       </div>
       {error && <p className="account-error" role="alert">{error}</p>}
       {status && <p className="account-message" role="status">{status}</p>}
+
+      {recentReconciliations.length > 0 && (
+        <section
+          className="account-panel"
+          role="status"
+          aria-live="polite"
+          aria-label="Recent refund reconciliation outcomes"
+        >
+          <div className="studio-dashboard-controls">
+            <h2>Recent refund verification outcomes</h2>
+            <button
+              className="outline-button"
+              type="button"
+              onClick={() => setRecentReconciliations([])}
+            >
+              Clear outcomes
+            </button>
+          </div>
+          <div className="studio-dashboard-grid">
+            {recentReconciliations.map((entry) => (
+              <article className="studio-dashboard-card" key={`${entry.refundId}-${entry.recordedAt}`}>
+                <p className="studio-dashboard-card-label">
+                  {entry.providerName} · {entry.status}
+                </p>
+                <h3>{entry.headline}</h3>
+                <p className="studio-dashboard-card-description">
+                  R{entry.amount.toFixed(2)} {entry.currency} · Ref: {entry.providerRefundReference}
+                </p>
+                <p className={entry.tone === "error" ? "account-error" : "account-message"}>
+                  {entry.detail}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {selectedObligation && (
         <form className="account-panel account-form" onSubmit={recordPayment}>
@@ -293,7 +321,10 @@ export function OwnerPaymentsWorkspace() {
       {pendingRefunds.length > 0 && (
         <>
           <h2>Pending refund reconciliations ({pendingRefunds.length})</h2>
-          <p className="account-muted">Obligations linked to pending or unresolved refunds are held until verified server-side against the payment provider. Refund amounts and provider references cannot be edited manually.</p>
+          <p className="account-muted">
+            Obligations linked to pending or unresolved refunds remain on hold until verified server-side against the
+            payment provider. Refund amounts and provider references cannot be edited manually.
+          </p>
           <div className="studio-dashboard-grid">
             {pendingRefunds.map((pr) => (
               <article className="studio-dashboard-card" key={pr.refund_id}>
@@ -305,19 +336,11 @@ export function OwnerPaymentsWorkspace() {
                 </p>
                 <p className="account-footnote">Refund ref: {pr.provider_refund_reference} · Payment ref: {pr.original_payment_reference || "N/A"}</p>
                 {pr.reconciliation_note && <p className="account-footnote">{pr.reconciliation_note}</p>}
-                {reconcileFeedback[pr.refund_id] && (
-                  <p
-                    className={reconcileFeedback[pr.refund_id].tone === "error" ? "account-error" : "account-message"}
-                    role="status"
-                  >
-                    {reconcileFeedback[pr.refund_id].text}
-                  </p>
-                )}
                 <button
                   className="outline-button"
                   type="button"
                   disabled={reconcilingId !== null}
-                  onClick={() => void handleReconcileRefund(pr.refund_id)}
+                  onClick={() => void handleReconcileRefund(pr)}
                 >
                   {reconcilingId === pr.refund_id ? "Verifying with provider…" : "Verify with provider"}
                 </button>

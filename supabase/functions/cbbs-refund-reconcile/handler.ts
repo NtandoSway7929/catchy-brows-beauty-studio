@@ -1,13 +1,20 @@
 // Server-side owner AAL2 refund reconciliation handler.
-// Uses documented provider APIs with proper auth scopes:
-// - Yoco Checkout GET (GET https://payments.yoco.com/api/checkouts/:id, Checkout secret key)
-//   verifies original checkout id, currency, amount, and paymentId.
-//   NOTE: Yoco's documented Get Checkout response does NOT return refunds[] or refundableAmount.
-// - Yoco Refunds API (GET https://api.yoco.com/v1/refunds/:refund_id, separate OAuth/JWT with
-//   business/orders:read scope via CBBS_YOCO_REFUNDS_JWT) verifies refund id, status, amount,
-//   currency, and linkage to checkoutId / paymentId.
-// - Any missing credentials, unsupported API, 404/401/403/5xx, or absent required fields MUST
-//   remain 'unresolved' so the obligation reconciliation hold is NEVER prematurely released.
+// Strictly follows Yoco's documented APIs and auth scopes:
+// 1. Checkout GET (GET https://payments.yoco.com/api/checkouts/:id, CBBS_YOCO_SECRET_KEY)
+//    verifies original checkout id, currency, amount, and paymentId.
+// 2. Fetch Refund (GET https://api.yoco.com/v1/refunds/:refund_id, CBBS_YOCO_REFUNDS_JWT
+//    with business/orders:read scope) returns:
+//    { id, payment_id, status: "approved"|"failed"|"pending"|"rejected",
+//      total_amount: { amount, currency }, currency, created_at, processed_at, updated_at, ... }
+// 3. List Refunds (GET https://api.yoco.com/v1/refunds/?created_at__gte=...&created_at__lte=...&cursor=...,
+//    same business/orders:read JWT) returns { data: Refund[], next_cursor: string | null }
+//    with a maximum 31-day date window per query. We traverse contiguous 30-day windows and
+//    every next_cursor page, deduplicating by refund id and filtering by original payment_id,
+//    to independently compute the complete provider-side cumulative approved refund total.
+//
+// Any missing credentials, unsupported API, 404/401/403/5xx, incomplete fields, incomplete
+// pagination, pending status, or unverified balance discrepancy MUST remain 'unresolved' so
+// the obligation reconciliation hold is NEVER prematurely released.
 
 export type RpcName =
   | "cbbs_get_refund_for_reconciliation"
@@ -27,6 +34,7 @@ export type RefundReconcileDependencies = {
   verifyOwnerAal2: (request: Request) => Promise<OwnerAuthResult>;
   rpc: (name: RpcName, args: Record<string, unknown>) => Promise<RpcResult>;
   fetcher?: typeof fetch;
+  now?: () => number;
 };
 
 type RefundRecord = {
@@ -36,15 +44,36 @@ type RefundRecord = {
   provider_refund_reference: string;
   original_payment_reference: string;
   original_payment_amount: number;
+  original_payment_created_at?: string | null;
+  original_payment_completed_at?: string | null;
   cumulative_succeeded_refunds: number;
   refund_amount: number;
+  refund_created_at?: string | null;
   currency: string;
   status: string;
   reported_refundable_amount: number | null;
 };
 
+type YocoRefundStatus = "approved" | "failed" | "pending" | "rejected";
+
+type ParsedYocoRefund = {
+  id: string;
+  paymentId: string;
+  status: YocoRefundStatus;
+  amountMinor: number;
+  amountZar: number;
+  currency: string;
+  createdAt: string;
+  processedAt: string | null;
+  updatedAt: string | null;
+};
+
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TIMEOUT_MS = 12_000;
+const WINDOW_DAYS_MS = 30 * 24 * 60 * 60 * 1000; // Strictly below Yoco's 31-day maximum range.
+const MAX_WINDOWS = 36; // Up to ~3 years of refund history.
+const MAX_PAGES_PER_WINDOW = 50;
+const VALID_YOCO_REFUND_STATUSES = new Set<YocoRefundStatus>(["approved", "failed", "pending", "rejected"]);
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -61,6 +90,68 @@ function parseMinorUnitsToZar(value: unknown, allowZero: boolean): number | null
   if (typeof value !== "number" || !Number.isSafeInteger(value)) return null;
   if (allowZero ? value < 0 : value <= 0) return null;
   return Number((value / 100).toFixed(2));
+}
+
+function parseIsoTimestamp(value: unknown): number | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function parseYocoRefundObject(raw: unknown): ParsedYocoRefund | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+
+  const id = typeof obj.id === "string" ? obj.id.trim() : "";
+  const paymentId = typeof obj.payment_id === "string" ? obj.payment_id.trim() : "";
+  const rawStatus = typeof obj.status === "string" ? obj.status.trim().toLowerCase() : "";
+  const createdAt = typeof obj.created_at === "string" ? obj.created_at.trim() : "";
+  const processedAt = typeof obj.processed_at === "string" && obj.processed_at.trim()
+    ? obj.processed_at.trim()
+    : null;
+  const updatedAt = typeof obj.updated_at === "string" && obj.updated_at.trim()
+    ? obj.updated_at.trim()
+    : null;
+
+  const totalAmount = obj.total_amount && typeof obj.total_amount === "object" && !Array.isArray(obj.total_amount)
+    ? obj.total_amount as Record<string, unknown>
+    : null;
+  const amountMinor = totalAmount && typeof totalAmount.amount === "number" && Number.isSafeInteger(totalAmount.amount)
+    ? totalAmount.amount
+    : null;
+  const amountZar = amountMinor !== null ? parseMinorUnitsToZar(amountMinor, false) : null;
+  const moneyCurrency = totalAmount && typeof totalAmount.currency === "string"
+    ? totalAmount.currency.trim().toUpperCase()
+    : "";
+  const topCurrency = typeof obj.currency === "string" ? obj.currency.trim().toUpperCase() : "";
+
+  if (!id || !paymentId || !VALID_YOCO_REFUND_STATUSES.has(rawStatus as YocoRefundStatus)) {
+    return null;
+  }
+  if (amountMinor === null || amountZar === null || !moneyCurrency) {
+    return null;
+  }
+  if (topCurrency && topCurrency !== moneyCurrency) {
+    return null;
+  }
+  if (!createdAt || parseIsoTimestamp(createdAt) === null) {
+    return null;
+  }
+  if (processedAt !== null && parseIsoTimestamp(processedAt) === null) {
+    return null;
+  }
+
+  return {
+    id,
+    paymentId,
+    status: rawStatus as YocoRefundStatus,
+    amountMinor,
+    amountZar,
+    currency: moneyCurrency,
+    createdAt,
+    processedAt,
+    updatedAt,
+  };
 }
 
 async function fetchJsonWithTimeout(
@@ -85,8 +176,153 @@ async function fetchJsonWithTimeout(
   }
 }
 
+type ListRefundsResult =
+  | { ok: true; refundsById: Map<string, ParsedYocoRefund> }
+  | { ok: false; statusCode: string; note: string };
+
+async function listAllYocoRefundsForPayment(
+  fetcher: typeof fetch,
+  refundsApiBase: string,
+  yocoRefundsJwt: string,
+  paymentId: string,
+  windowStartMs: number,
+  windowEndMs: number,
+): Promise<ListRefundsResult> {
+  if (!Number.isFinite(windowStartMs) || !Number.isFinite(windowEndMs) || windowStartMs > windowEndMs) {
+    return {
+      ok: false,
+      statusCode: "invalid_refund_window",
+      note: "Could not determine a valid date window to query Yoco List Refunds; refund remains unresolved.",
+    };
+  }
+
+  const refundsById = new Map<string, ParsedYocoRefund>();
+  let chunkStart = windowStartMs;
+  let windowCount = 0;
+
+  while (chunkStart <= windowEndMs) {
+    windowCount += 1;
+    if (windowCount > MAX_WINDOWS) {
+      return {
+        ok: false,
+        statusCode: "list_refunds_window_limit_exceeded",
+        note: "Refund history exceeded the maximum safe 30-day window scan depth; refund remains unresolved.",
+      };
+    }
+
+    const chunkEnd = Math.min(chunkStart + WINDOW_DAYS_MS, windowEndMs);
+    const gteIso = new Date(chunkStart).toISOString();
+    const lteIso = new Date(chunkEnd).toISOString();
+
+    let cursor: string | null = null;
+    const seenCursors = new Set<string>();
+    let pageCount = 0;
+
+    while (true) {
+      pageCount += 1;
+      if (pageCount > MAX_PAGES_PER_WINDOW) {
+        return {
+          ok: false,
+          statusCode: "list_refunds_pagination_incomplete",
+          note: "Yoco List Refunds pagination exceeded the per-window safety limit before reaching the final page; refund remains unresolved.",
+        };
+      }
+
+      const params = new URLSearchParams({
+        created_at__gte: gteIso,
+        created_at__lte: lteIso,
+        limit: "100",
+      });
+      if (cursor) {
+        params.set("cursor", cursor);
+      }
+
+      const listUrl = `${refundsApiBase}/v1/refunds/?${params.toString()}`;
+      const pageFetch = await fetchJsonWithTimeout(fetcher, listUrl, {
+        Authorization: `Bearer ${yocoRefundsJwt}`,
+        Accept: "application/json",
+      });
+
+      if (!pageFetch.ok) {
+        return {
+          ok: false,
+          statusCode: pageFetch.status === 0 ? "list_refunds_unreachable" : `list_refunds_http_${pageFetch.status}`,
+          note: `Yoco List Refunds failed during cumulative verification (${pageFetch.status === 0 ? "timeout/network" : `HTTP ${pageFetch.status}`}); refund remains unresolved.`,
+        };
+      }
+
+      const pageData = pageFetch.data;
+      if (!pageData || !Array.isArray(pageData.data) || !("next_cursor" in pageData)) {
+        return {
+          ok: false,
+          statusCode: "list_refunds_response_incomplete",
+          note: "Yoco List Refunds response did not include required data and next_cursor fields; refund remains unresolved.",
+        };
+      }
+
+      for (const rawItem of pageData.data) {
+        const parsed = parseYocoRefundObject(rawItem);
+        if (!parsed) {
+          return {
+            ok: false,
+            statusCode: "list_refunds_item_incomplete",
+            note: "Yoco List Refunds returned an incomplete refund object; cumulative balance cannot be verified and refund remains unresolved.",
+          };
+        }
+        if (parsed.paymentId === paymentId) {
+          const existing = refundsById.get(parsed.id);
+          if (existing && (existing.amountMinor !== parsed.amountMinor || existing.status !== parsed.status)) {
+            return {
+              ok: false,
+              statusCode: "list_refunds_conflicting_duplicate",
+              note: "Yoco List Refunds returned conflicting records for the same refund ID across pages; refund remains unresolved.",
+            };
+          }
+          refundsById.set(parsed.id, parsed);
+        }
+      }
+
+      const nextCursor = typeof pageData.next_cursor === "string" && pageData.next_cursor.trim()
+        ? pageData.next_cursor.trim()
+        : null;
+
+      if (pageData.next_cursor !== null && nextCursor === null) {
+        return {
+          ok: false,
+          statusCode: "list_refunds_invalid_cursor",
+          note: "Yoco List Refunds returned an invalid next_cursor value; refund remains unresolved.",
+        };
+      }
+
+      if (!nextCursor) {
+        break;
+      }
+
+      if (seenCursors.has(nextCursor)) {
+        return {
+          ok: false,
+          statusCode: "list_refunds_cursor_loop",
+          note: "Yoco List Refunds returned a repeated pagination cursor; cumulative balance could not be completed and refund remains unresolved.",
+        };
+      }
+
+      seenCursors.add(nextCursor);
+      cursor = nextCursor;
+    }
+
+    if (chunkEnd >= windowEndMs) {
+      break;
+    }
+    // Advance without skipping timestamps; deduplication by refund ID prevents boundary double-counting.
+    chunkStart = chunkEnd;
+  }
+
+  return { ok: true, refundsById };
+}
+
 export function createHandler(dependencies: RefundReconcileDependencies) {
   const fetcher = dependencies.fetcher ?? fetch;
+  const now = dependencies.now ?? (() => Date.now());
 
   async function recordUnresolved(
     refundId: string,
@@ -149,7 +385,6 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
       return jsonResponse(409, { code: "refund_already_resolved", status: refund.status });
     }
 
-    // PayFast has no automated refund query API.
     if (refund.provider_name === "payfast") {
       return recordUnresolved(
         refund.refund_id,
@@ -161,10 +396,6 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
       );
     }
 
-    // Yoco requires BOTH:
-    // 1. Checkout API secret key (CBBS_YOCO_SECRET_KEY) to verify the original checkout resource.
-    // 2. Separate Refunds API JWT with business/orders:read scope (CBBS_YOCO_REFUNDS_JWT) to query
-    //    GET /v1/refunds/:refund_id. Checkout secret keys do NOT authorize the Refunds API.
     const yocoCheckoutSecret = dependencies.env("CBBS_YOCO_SECRET_KEY").trim();
     const yocoRefundsJwt = dependencies.env("CBBS_YOCO_REFUNDS_JWT").trim();
     const refundsApiBase = (dependencies.env("CBBS_YOCO_REFUNDS_API_BASE_URL").trim() || "https://api.yoco.com")
@@ -217,28 +448,39 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
       || checkoutData.currency.toUpperCase() !== "ZAR"
       || checkoutAmountZar !== Number(refund.original_payment_amount)
     ) {
+      const note = "Yoco Checkout record conflicted with original payment ID, currency, or amount.";
       const res = await dependencies.rpc("cbbs_apply_provider_refund_reconciliation", {
         p_refund_id: refund.refund_id,
         p_actor_user_id: ownerAuth.userId,
         p_provider_outcome: "rejected",
         p_provider_refund_status: "checkout_identity_mismatch",
-        p_note: "Yoco Checkout record conflicted with original payment ID, currency, or amount.",
+        p_note: note,
       });
-      return jsonResponse(422, { code: "provider_identity_mismatch", status: "rejected", result: res.data ?? null });
+      return jsonResponse(422, { code: "provider_identity_mismatch", status: "rejected", limitation: note, result: res.data ?? null });
     }
 
     const checkoutPaymentId = typeof checkoutData.paymentId === "string" && checkoutData.paymentId.trim()
       ? checkoutData.paymentId.trim()
       : null;
 
-    // Step 2: Query Yoco's separate Refunds API (GET /v1/refunds/:refund_id) using business/orders:read JWT.
-    // Note: Documented Checkout GET response does not include refunds[] or refundableAmount.
+    if (!checkoutPaymentId) {
+      return recordUnresolved(
+        refund.refund_id,
+        ownerAuth.userId,
+        "checkout_payment_id_missing",
+        "Yoco Checkout GET response did not include paymentId to link against the Refunds API; refund remains unresolved.",
+        502,
+        "provider_linkage_unavailable",
+      );
+    }
+
+    // Step 2: Query Yoco Fetch Refund (GET /v1/refunds/:refund_id) with business/orders:read JWT
     if (!yocoRefundsJwt) {
       return recordUnresolved(
         refund.refund_id,
         ownerAuth.userId,
         "refunds_jwt_missing",
-        "Yoco Refunds API JWT (business/orders:read scope) is not configured. Get Checkout does not expose refund records; refund remains unresolved and the obligation remains on hold.",
+        "Yoco Refunds API JWT (business/orders:read scope) is not configured; refund remains unresolved and the obligation remains on hold.",
         503,
         "yoco_refunds_jwt_not_configured",
       );
@@ -262,91 +504,45 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
       );
     }
 
-    const refundData = refundFetch.data;
-    if (!refundData || typeof refundData.id !== "string" || typeof refundData.status !== "string") {
+    const parsedRefund = parseYocoRefundObject(refundFetch.data);
+    if (!parsedRefund) {
       return recordUnresolved(
         refund.refund_id,
         ownerAuth.userId,
         "refund_response_incomplete",
-        "Yoco Refunds API response was missing required refund fields; refund remains unresolved.",
+        "Yoco Fetch Refund response was missing required documented fields (id, payment_id, status, total_amount, or created_at); refund remains unresolved.",
         502,
         "provider_response_incomplete",
       );
     }
 
-    // Verify refund identity and linkage to the original checkout / payment.
-    const linkedCheckoutId = typeof refundData.checkoutId === "string" ? refundData.checkoutId.trim() : "";
-    const linkedPaymentId = typeof refundData.paymentId === "string" ? refundData.paymentId.trim() : "";
-    const hasLinkageField = Boolean(linkedCheckoutId || linkedPaymentId);
-    const linkageMatches = (linkedCheckoutId && linkedCheckoutId === refund.original_payment_reference)
-      || (linkedPaymentId && checkoutPaymentId !== null && linkedPaymentId === checkoutPaymentId);
-
-    if (!hasLinkageField) {
-      return recordUnresolved(
-        refund.refund_id,
-        ownerAuth.userId,
-        "refund_linkage_absent",
-        "Yoco Refunds API response did not include checkoutId or paymentId linkage; refund remains unresolved.",
-        502,
-        "provider_linkage_unavailable",
-      );
-    }
-
-    if (refundData.id !== refund.provider_refund_reference || !linkageMatches) {
+    // Verify exact refund ID and original payment_id linkage.
+    if (parsedRefund.id !== refund.provider_refund_reference || parsedRefund.paymentId !== checkoutPaymentId) {
+      const note = "Yoco Fetch Refund record did not match the stored refund reference or original checkout payment_id.";
       const res = await dependencies.rpc("cbbs_apply_provider_refund_reconciliation", {
         p_refund_id: refund.refund_id,
         p_actor_user_id: ownerAuth.userId,
         p_provider_outcome: "rejected",
         p_provider_refund_status: "refund_identity_mismatch",
-        p_note: "Yoco Refunds API record did not match the refund reference or original checkout/payment identity.",
+        p_note: note,
       });
-      return jsonResponse(422, { code: "provider_identity_mismatch", status: "rejected", result: res.data ?? null });
+      return jsonResponse(422, { code: "provider_identity_mismatch", status: "rejected", limitation: note, result: res.data ?? null });
     }
 
-    const providerStatus = refundData.status.trim().toLowerCase();
-    const providerCurrency = typeof refundData.currency === "string" ? refundData.currency.trim().toUpperCase() : "";
-    const verifiedRefundZar = parseMinorUnitsToZar(refundData.amount, false);
-    const completedAt = typeof refundData.createdAt === "string" ? refundData.createdAt : null;
-
-    if (providerStatus === "failed") {
+    if (parsedRefund.currency !== "ZAR") {
+      const note = `Yoco Fetch Refund currency (${parsedRefund.currency}) did not match ZAR.`;
       const res = await dependencies.rpc("cbbs_apply_provider_refund_reconciliation", {
         p_refund_id: refund.refund_id,
         p_actor_user_id: ownerAuth.userId,
-        p_provider_outcome: "verified_failed",
-        p_provider_refund_status: "failed",
-        p_note: "Yoco Refunds API conclusively confirmed this refund failed.",
+        p_provider_outcome: "rejected",
+        p_provider_refund_status: "currency_mismatch",
+        p_note: note,
       });
-      return jsonResponse(200, { ok: true, status: "failed", result: res.data ?? null });
+      return jsonResponse(422, { code: "provider_currency_mismatch", status: "rejected", limitation: note, result: res.data ?? null });
     }
 
-    if (providerStatus !== "succeeded") {
-      return recordUnresolved(
-        refund.refund_id,
-        ownerAuth.userId,
-        providerStatus || "unknown",
-        `Yoco Refunds API status '${providerStatus || "unknown"}' is not settled; refund remains unresolved and the obligation remains on hold.`,
-        202,
-        "refund_not_settled",
-      );
-    }
-
-    if (providerCurrency !== "ZAR" || verifiedRefundZar === null) {
-      return recordUnresolved(
-        refund.refund_id,
-        ownerAuth.userId,
-        "refund_amount_or_currency_missing",
-        "Yoco Refunds API response did not provide a valid ZAR refund amount; refund remains unresolved.",
-        502,
-        "provider_response_incomplete",
-      );
-    }
-
-    const expectedRemaining = Number(
-      (Number(refund.original_payment_amount) - (Number(refund.cumulative_succeeded_refunds) + Number(refund.refund_amount))).toFixed(2),
-    );
-
-    if (verifiedRefundZar !== Number(refund.refund_amount) || expectedRemaining < 0) {
-      const note = `Yoco Refunds API amount (R${verifiedRefundZar.toFixed(2)}) conflicts with recorded refund amount (R${Number(refund.refund_amount).toFixed(2)}) or exceeds payment total.`;
+    if (parsedRefund.amountZar !== Number(refund.refund_amount)) {
+      const note = `Yoco Fetch Refund amount (R${parsedRefund.amountZar.toFixed(2)}) conflicts with recorded refund amount (R${Number(refund.refund_amount).toFixed(2)}).`;
       const res = await dependencies.rpc("cbbs_apply_provider_refund_reconciliation", {
         p_refund_id: refund.refund_id,
         p_actor_user_id: ownerAuth.userId,
@@ -354,41 +550,173 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
         p_provider_refund_status: "amount_mismatch",
         p_note: note,
       });
-      return jsonResponse(422, { code: "provider_balance_mismatch", status: "rejected", limitation: note, result: res.data ?? null });
+      return jsonResponse(422, { code: "provider_amount_mismatch", status: "rejected", limitation: note, result: res.data ?? null });
     }
 
-    // Verify cumulative refundable balance:
-    // If Refunds API provides refundableAmount, verify it matches expectedRemaining.
-    // If Refunds API omits refundableAmount, we cannot resolve a prior webhook refundableAmount discrepancy
-    // without conclusive cumulative balance evidence — keep unresolved rather than guessing!
-    const apiRefundableZar = refundData.refundableAmount !== undefined && refundData.refundableAmount !== null
-      ? parseMinorUnitsToZar(refundData.refundableAmount, true)
-      : null;
+    // Conservative provider status mapping:
+    if (parsedRefund.status === "pending") {
+      return recordUnresolved(
+        refund.refund_id,
+        ownerAuth.userId,
+        "pending",
+        "Yoco Fetch Refund reports status 'pending'; refund remains unresolved and the obligation remains on hold until settled.",
+        202,
+        "refund_pending",
+      );
+    }
 
-    if (apiRefundableZar !== null && apiRefundableZar !== expectedRemaining) {
-      const note = `Yoco Refunds API refundableAmount (R${apiRefundableZar.toFixed(2)}) conflicts with expected remaining balance (R${expectedRemaining.toFixed(2)}).`;
+    if (parsedRefund.status === "failed") {
+      const note = "Yoco Fetch Refund conclusively confirmed this refund failed.";
+      const res = await dependencies.rpc("cbbs_apply_provider_refund_reconciliation", {
+        p_refund_id: refund.refund_id,
+        p_actor_user_id: ownerAuth.userId,
+        p_provider_outcome: "verified_failed",
+        p_provider_refund_status: "failed",
+        p_note: note,
+      });
+      return jsonResponse(200, { ok: true, status: "failed", limitation: note, result: res.data ?? null });
+    }
+
+    if (parsedRefund.status === "rejected") {
+      const note = "Yoco Fetch Refund conclusively confirmed this refund was rejected by the provider.";
       const res = await dependencies.rpc("cbbs_apply_provider_refund_reconciliation", {
         p_refund_id: refund.refund_id,
         p_actor_user_id: ownerAuth.userId,
         p_provider_outcome: "rejected",
-        p_provider_refund_status: "refundable_balance_mismatch",
+        p_provider_refund_status: "rejected",
         p_note: note,
       });
-      return jsonResponse(422, { code: "provider_balance_mismatch", status: "rejected", limitation: note, result: res.data ?? null });
+      return jsonResponse(200, { ok: true, status: "rejected", limitation: note, result: res.data ?? null });
     }
 
+    // Status is "approved": require conclusive settlement timestamp (processed_at) AND
+    // full cumulative refund verification via Yoco's documented List Refunds API.
+    if (!parsedRefund.processedAt) {
+      return recordUnresolved(
+        refund.refund_id,
+        ownerAuth.userId,
+        "approved_without_processed_at",
+        "Yoco Fetch Refund returned status 'approved' without a processed_at settlement timestamp; refund remains unresolved until settlement is confirmed.",
+        202,
+        "refund_settlement_incomplete",
+      );
+    }
+
+    // Step 3: Cumulative refund verification via GET /v1/refunds/ across 30-day windows & all next_cursor pages.
+    const candidateStarts = [
+      parseIsoTimestamp(refund.original_payment_completed_at),
+      parseIsoTimestamp(refund.original_payment_created_at),
+      parseIsoTimestamp(checkoutData.createdDate),
+      parseIsoTimestamp(parsedRefund.createdAt),
+    ].filter((value): value is number => value !== null);
+
+    if (candidateStarts.length === 0) {
+      return recordUnresolved(
+        refund.refund_id,
+        ownerAuth.userId,
+        "refund_history_window_unknown",
+        "Cannot determine original payment date for Yoco List Refunds cumulative scan; refund remains unresolved.",
+        502,
+        "provider_window_unavailable",
+      );
+    }
+
+    const windowStartMs = Math.min(...candidateStarts) - 60 * 60 * 1000;
+    const windowEndMs = Math.max(now() + 5 * 60 * 1000, parseIsoTimestamp(parsedRefund.processedAt)! + 60 * 1000);
+
+    const listResult = await listAllYocoRefundsForPayment(
+      fetcher,
+      refundsApiBase,
+      yocoRefundsJwt,
+      checkoutPaymentId,
+      windowStartMs,
+      windowEndMs,
+    );
+
+    if (!listResult.ok) {
+      return recordUnresolved(
+        refund.refund_id,
+        ownerAuth.userId,
+        listResult.statusCode,
+        listResult.note,
+        503,
+        "provider_cumulative_verification_unavailable",
+      );
+    }
+
+    const targetInList = listResult.refundsById.get(parsedRefund.id);
     if (
-      apiRefundableZar === null
-      && refund.reported_refundable_amount !== null
-      && Number(refund.reported_refundable_amount) !== expectedRemaining
+      !targetInList
+      || targetInList.status !== "approved"
+      || targetInList.amountMinor !== parsedRefund.amountMinor
+      || targetInList.currency !== "ZAR"
     ) {
       return recordUnresolved(
         refund.refund_id,
         ownerAuth.userId,
-        "refundable_balance_unverified",
-        "Yoco Refunds API confirmed refund status/amount but did not return cumulative refundableAmount to resolve the webhook balance discrepancy; refund remains unresolved and the obligation remains on hold.",
+        "list_refunds_target_missing",
+        "Yoco List Refunds did not independently confirm the target approved refund across the scanned history; refund remains unresolved.",
+        502,
+        "provider_cumulative_verification_incomplete",
+      );
+    }
+
+    let approvedMinorSum = 0;
+    for (const item of listResult.refundsById.values()) {
+      if (item.currency !== "ZAR") {
+        return recordUnresolved(
+          refund.refund_id,
+          ownerAuth.userId,
+          "list_refunds_currency_mismatch",
+          "Yoco List Refunds returned a non-ZAR refund for this payment; refund remains unresolved.",
+          502,
+          "provider_cumulative_verification_incomplete",
+        );
+      }
+      if (item.status === "pending") {
+        return recordUnresolved(
+          refund.refund_id,
+          ownerAuth.userId,
+          "sibling_refund_pending",
+          "Another refund on this payment is still pending at Yoco; cumulative balance cannot be finalized and refund remains unresolved.",
+          202,
+          "provider_sibling_refund_pending",
+        );
+      }
+      if (item.status === "approved") {
+        if (!item.processedAt) {
+          return recordUnresolved(
+            refund.refund_id,
+            ownerAuth.userId,
+            "sibling_refund_unprocessed",
+            "An approved refund on this payment is missing processed_at settlement evidence; refund remains unresolved.",
+            202,
+            "provider_cumulative_verification_incomplete",
+          );
+        }
+        approvedMinorSum += item.amountMinor;
+      }
+    }
+
+    const providerCumulativeApprovedZar = Number((approvedMinorSum / 100).toFixed(2));
+    const expectedLedgerCumulativeZar = Number(
+      (Number(refund.cumulative_succeeded_refunds) + Number(refund.refund_amount)).toFixed(2),
+    );
+    const providerRemainingRefundableZar = Number(
+      (Number(refund.original_payment_amount) - providerCumulativeApprovedZar).toFixed(2),
+    );
+
+    if (
+      providerRemainingRefundableZar < 0
+      || providerCumulativeApprovedZar !== expectedLedgerCumulativeZar
+    ) {
+      return recordUnresolved(
+        refund.refund_id,
+        ownerAuth.userId,
+        "cumulative_ledger_mismatch",
+        `Yoco List Refunds cumulative approved total (R${providerCumulativeApprovedZar.toFixed(2)}) does not match expected CBBS ledger total (R${expectedLedgerCumulativeZar.toFixed(2)}); refund remains unresolved and the obligation remains on hold.`,
         202,
-        "provider_balance_unverified",
+        "provider_cumulative_mismatch",
       );
     }
 
@@ -396,11 +724,11 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
       p_refund_id: refund.refund_id,
       p_actor_user_id: ownerAuth.userId,
       p_provider_outcome: "verified_succeeded",
-      p_provider_refund_status: "succeeded",
-      p_verified_refund_amount: verifiedRefundZar,
-      p_verified_refundable_amount: apiRefundableZar ?? expectedRemaining,
-      p_provider_completed_at: completedAt,
-      p_note: "Independently verified against Yoco Checkout GET and Refunds API (business/orders:read).",
+      p_provider_refund_status: "approved",
+      p_verified_refund_amount: parsedRefund.amountZar,
+      p_verified_refundable_amount: providerRemainingRefundableZar,
+      p_provider_completed_at: parsedRefund.processedAt,
+      p_note: `Independently verified via Yoco Checkout GET, Fetch Refund, and paginated List Refunds (${listResult.refundsById.size} refund record(s) matched for payment ${checkoutPaymentId}).`,
     });
 
     if (applyRes.error) {
@@ -410,6 +738,11 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
       });
     }
 
-    return jsonResponse(200, { ok: true, status: "succeeded", result: applyRes.data });
+    return jsonResponse(200, {
+      ok: true,
+      status: "succeeded",
+      limitation: `Verified approved via Yoco Fetch Refund and List Refunds (remaining refundable balance R${providerRemainingRefundableZar.toFixed(2)}).`,
+      result: applyRes.data,
+    });
   };
 }
