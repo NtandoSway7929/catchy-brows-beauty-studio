@@ -50,6 +50,7 @@ jobs:
         run: |
           npm run build
           node scripts/pages-export.mjs
+          node scripts/check-pages-root-domain.mjs
 
       - name: Publish to GitHub Pages branch
         uses: peaceiris/actions-gh-pages@v4
