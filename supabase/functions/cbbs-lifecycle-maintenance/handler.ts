@@ -1,6 +1,7 @@
 // Scheduled lifecycle maintenance worker:
 // 1. Marks customers inactive after 6 months of inactivity (never deletes records).
 // 2. Expires earned loyalty rewards older than 12 months via offsetting ledger entries.
+// 3. Deletes private appointment reference images queued when appointments become Completed.
 
 export type RpcName =
   | "cbbs_mark_inactive_customers"
@@ -11,9 +12,15 @@ export type RpcResult = {
   error: { message?: string; code?: string } | null;
 };
 
+export type ReferenceImageCleanupResult = {
+  deleted: number;
+  failed: number;
+};
+
 export type LifecycleDependencies = {
   env: (name: string) => string;
   rpc: (name: RpcName, args: Record<string, unknown>) => Promise<RpcResult>;
+  cleanupReferenceImages: () => Promise<ReferenceImageCleanupResult>;
 };
 
 function jsonResponse(status: number, body: Record<string, unknown>): Response {
@@ -71,10 +78,19 @@ export function createHandler(dependencies: LifecycleDependencies) {
       });
     }
 
-    return jsonResponse(200, {
-      ok: true,
+    let referenceImageCleanup: ReferenceImageCleanupResult;
+    try {
+      referenceImageCleanup = await dependencies.cleanupReferenceImages();
+    } catch {
+      return jsonResponse(500, { code: "reference_image_cleanup_failed" });
+    }
+
+    return jsonResponse(referenceImageCleanup.failed > 0 ? 207 : 200, {
+      ok: referenceImageCleanup.failed === 0,
       customersMarkedInactive: Number(inactivityRes.data ?? 0),
       loyaltyRewardsExpired: Number(loyaltyRes.data ?? 0),
+      referenceImagesDeleted: referenceImageCleanup.deleted,
+      referenceImagesPendingRetry: referenceImageCleanup.failed,
     });
   };
 }
