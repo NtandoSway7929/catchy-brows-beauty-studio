@@ -383,9 +383,25 @@ export function createHandler(dependencies: IntakeDependencies) {
         return jsonResponse(origin, { appointmentId, referenceImage: "already_attached" }, 200);
       }
 
-      const uploaded = await uploadImage(objectPath, image.bytes, image.contentType);
+      let uploaded: { error: { message?: string } | null };
+      try {
+        uploaded = await uploadImage(objectPath, image.bytes, image.contentType);
+      } catch {
+        const removed = await deleteImage(objectPath).catch(() => ({ error: { message: "cleanup failed" } }));
+        if (!removed.error) {
+          await deleteImageMetadata(appointmentId).catch(() => ({ error: { message: "cleanup failed" } }));
+        }
+        return jsonResponse(origin, {
+          appointmentId,
+          referenceImage: "not_attached",
+          message: "Your appointment request was received, but the reference image could not be attached. Contact the studio and quote your appointment reference.",
+        }, 502);
+      }
       if (uploaded.error) {
-        await deleteImageMetadata(appointmentId).catch(() => ({ error: { message: "cleanup failed" } }));
+        const removed = await deleteImage(objectPath).catch(() => ({ error: { message: "cleanup failed" } }));
+        if (!removed.error) {
+          await deleteImageMetadata(appointmentId).catch(() => ({ error: { message: "cleanup failed" } }));
+        }
         return jsonResponse(origin, {
           appointmentId,
           referenceImage: "not_attached",
@@ -393,10 +409,17 @@ export function createHandler(dependencies: IntakeDependencies) {
         }, 502);
       }
 
-      const ready = await markImageReady(appointmentId);
+      let ready: { error: { message?: string } | null };
+      try {
+        ready = await markImageReady(appointmentId);
+      } catch {
+        ready = { error: { message: "Image metadata could not be finalised." } };
+      }
       if (ready.error) {
-        await deleteImage(objectPath).catch(() => ({ error: { message: "cleanup failed" } }));
-        await deleteImageMetadata(appointmentId).catch(() => ({ error: { message: "cleanup failed" } }));
+        const removed = await deleteImage(objectPath).catch(() => ({ error: { message: "cleanup failed" } }));
+        if (!removed.error) {
+          await deleteImageMetadata(appointmentId).catch(() => ({ error: { message: "cleanup failed" } }));
+        }
         return jsonResponse(origin, {
           appointmentId,
           referenceImage: "not_attached",
