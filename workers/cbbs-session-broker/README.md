@@ -96,9 +96,10 @@ Tests run in the local Workers runtime with Cloudflare's Vitest integration. Sup
 
 ## Production configuration intentionally omitted
 
-The source configuration contains empty values for:
+The source configuration intentionally leaves these production values empty:
 
-- \`APP_ORIGIN\`
+- \`APP_ORIGIN\` (set to the admin hostname only at the approved Worker release).
+- \`ASSET_ORIGIN\` (set to the public apex Pages origin).
 - \`SUPABASE_URL\`
 - \`SUPABASE_ANON_KEY\`
 
