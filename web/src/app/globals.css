@@ -1975,3 +1975,312 @@ body { font-family: var(--font-sans), Arial, sans-serif; }
 .mfa-secret-label { margin: 4px 0 0; font-weight: 650; color: var(--ink); }
 .mfa-secret { max-width: 100%; overflow-wrap: anywhere; padding: 10px 12px; border-radius: 8px; background: #fff; color: var(--ink); }
 .mfa-factor-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 12px 0; border-bottom: 1px solid #ded6e2; }
+
+
+/* CBBS Studio Overview Dashboard — refined minimalist hierarchy aligned with public brand system */
+.studio-overview {
+  display: grid;
+  gap: 36px;
+  max-width: 1180px;
+  margin: 28px auto 0;
+}
+
+.studio-overview-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 24px 0 22px;
+  border-top: 3px solid transparent;
+  border-image: linear-gradient(90deg, #7b3fb3 0%, #a56ad8 55%, #5b2c88 100%) 1;
+  border-bottom: 1px solid var(--line);
+}
+
+.studio-overview-identity {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.studio-overview-date {
+  color: var(--purple);
+  font-size: 12px;
+  font-weight: 750;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.studio-overview-summary {
+  color: var(--ink);
+  font-size: clamp(18px, 1.8vw, 22px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.025em;
+}
+
+.studio-overview-meta {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.studio-overview-meta strong {
+  color: var(--ink);
+}
+
+.studio-overview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.studio-overview-section {
+  display: grid;
+  gap: 18px;
+}
+
+.studio-overview-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.studio-overview-section-head h2 {
+  margin-top: 4px;
+  color: var(--ink);
+  font-size: clamp(22px, 2.2vw, 28px);
+  font-weight: 750;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.studio-overview-section-note {
+  max-width: 460px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.studio-overview-head-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.studio-overview-inline-link {
+  color: var(--purple-dark);
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+}
+
+.studio-overview-inline-link:hover {
+  color: var(--ink);
+}
+
+.studio-overview-attention-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.studio-overview-attention-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 15px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.studio-overview-attention-main {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  min-width: 0;
+}
+
+.studio-overview-attention-count {
+  min-width: 44px;
+  color: var(--muted);
+  font-size: 24px;
+  font-weight: 750;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.studio-overview-attention-row[data-active="true"] .studio-overview-attention-count {
+  color: var(--purple);
+}
+
+.studio-overview-attention-main h3 {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.studio-overview-attention-main p {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.studio-overview-metrics {
+  display: grid;
+  gap: 14px;
+}
+
+.studio-overview-metrics-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.studio-overview-metrics-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.studio-overview-metric {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 18px 18px 20px;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+
+.studio-overview-metric-accent {
+  border-top: 3px solid transparent;
+  border-image: linear-gradient(90deg, #7b3fb3 0%, #a56ad8 100%) 1;
+  border-image-slice: 1 0 0 0;
+}
+
+.studio-overview-metric-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.studio-overview-metric-value {
+  color: var(--ink);
+  font-size: clamp(22px, 2.2vw, 30px);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.studio-overview-metric-note {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.studio-overview-footnote {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.studio-overview-directory {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.studio-overview-group {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+
+.studio-overview-group h3 {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+
+.studio-overview-group ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.studio-overview-group a {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0;
+}
+
+.studio-overview-group-link-label {
+  color: var(--purple-dark);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.studio-overview-group a:hover .studio-overview-group-link-label {
+  color: var(--ink);
+}
+
+.studio-overview-group-link-desc {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+@media (max-width: 1024px) {
+  .studio-overview-metrics-5 {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .studio-overview-metrics-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .studio-overview-directory {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .studio-overview-header {
+    flex-direction: column;
+  }
+  .studio-overview-controls {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .studio-overview-controls button {
+    width: 100%;
+  }
+  .studio-overview-attention-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .studio-overview-metrics-5,
+  .studio-overview-metrics-4,
+  .studio-overview-directory {
+    grid-template-columns: 1fr;
+  }
+}

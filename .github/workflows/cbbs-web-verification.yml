@@ -36,6 +36,8 @@ jobs:
         run: node scripts/check-public-intake-privacy.mjs
       - name: Verify owner payments reconciliation UI contract
         run: node scripts/check-owner-payments-ui.mjs
+      - name: Verify studio overview dashboard UI contract
+        run: node scripts/check-studio-overview-ui.mjs
       - name: Check formatting and code quality
         run: npm run lint
       - name: Build GitHub Pages static export

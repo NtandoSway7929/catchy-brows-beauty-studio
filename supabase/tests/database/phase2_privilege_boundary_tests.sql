@@ -42,6 +42,7 @@ declare
     'public.cbbs_owner_notification_inbox(integer,boolean)',
     'public.cbbs_owner_unread_notification_count()',
     'public.cbbs_owner_operational_dashboard_summary()',
+    'public.cbbs_owner_studio_overview()',
     'public.cbbs_owner_upcoming_confirmed_appointments(integer,integer)',
     'public.cbbs_owner_week_calendar(date)',
     'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)',
@@ -323,7 +324,8 @@ begin
          'public.cbbs_owner_record_manual_payment(uuid,text,numeric,text,text)'::regprocedure,
          'public.cbbs_owner_list_audit_events(integer,text)'::regprocedure,
          'public.cbbs_owner_get_business_settings()'::regprocedure,
-         'public.cbbs_owner_update_business_setting(text,jsonb)'::regprocedure
+         'public.cbbs_owner_update_business_setting(text,jsonb)'::regprocedure,
+         'public.cbbs_owner_studio_overview()'::regprocedure
        ]) then
       raise exception 'SECURITY DEFINER function % is unexpectedly executable by authenticated',
         v_object.function_name;
