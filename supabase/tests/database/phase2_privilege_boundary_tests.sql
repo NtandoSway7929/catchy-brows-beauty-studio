@@ -42,6 +42,7 @@ declare
     'public.cbbs_owner_notification_inbox(integer,boolean)',
     'public.cbbs_owner_unread_notification_count()',
     'public.cbbs_owner_operational_dashboard_summary()',
+    'public.cbbs_owner_studio_overview()',
     'public.cbbs_owner_upcoming_confirmed_appointments(integer,integer)',
     'public.cbbs_owner_week_calendar(date)',
     'public.cbbs_owner_list_calendar_blocks(timestamp with time zone,timestamp with time zone,integer,integer)',

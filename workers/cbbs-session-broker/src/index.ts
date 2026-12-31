@@ -1037,6 +1037,7 @@ const OWNER_RPC_ALLOWLIST = new Set([
   "cbbs_owner_review_appointment_reschedule",
   "cbbs_owner_upcoming_confirmed_appointments",
   "cbbs_owner_operational_dashboard_summary",
+  "cbbs_owner_studio_overview",
   "cbbs_owner_training_workspace",
   "cbbs_owner_update_training_programme",
   "cbbs_owner_create_training_programme",

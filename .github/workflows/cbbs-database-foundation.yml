@@ -328,3 +328,5 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_payment_state_machine_and_reconciliation_tests.sql
       - name: Verify concurrent checkout reservation race prevention
         run: bash supabase/tests/database/phase2_checkout_reservation_concurrency.sh
+      - name: Verify owner studio overview aggregates and privacy boundaries
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_studio_overview_tests.sql
