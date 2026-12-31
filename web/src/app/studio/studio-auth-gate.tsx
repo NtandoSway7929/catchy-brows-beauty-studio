@@ -5,6 +5,12 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ReactNode, useEffect, useState } from "react";
 
+const ADMIN_HOST = "admin.catchybrowsbeautystudio.co.za";
+const PUBLIC_HOSTS = new Set([
+  "catchybrowsbeautystudio.co.za",
+  "www.catchybrowsbeautystudio.co.za",
+]);
+
 type GateState =
   | { phase: "checking"; path: string }
   | { phase: "allowed"; path: string }
@@ -25,7 +31,21 @@ export function StudioAuthGate({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
     (async () => {
-      if (!active || securityPath) return;
+      if (!active) return;
+
+      // Keep the public apex dedicated to customers. Any direct /studio route
+      // is moved to the first-party admin hostname before owner auth begins.
+      const hostname = window.location.hostname.toLowerCase();
+      if (PUBLIC_HOSTS.has(hostname)) {
+        const adminUrl = new URL(window.location.href);
+        adminUrl.protocol = "https:";
+        adminUrl.hostname = ADMIN_HOST;
+        adminUrl.port = "";
+        window.location.replace(adminUrl.toString());
+        return;
+      }
+
+      if (securityPath) return;
       setState({ phase: "checking", path });
 
       try {
