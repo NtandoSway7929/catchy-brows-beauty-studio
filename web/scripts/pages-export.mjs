@@ -1,6 +1,12 @@
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-const base = "/catchy-brows-beauty-studio";
+const rawBasePath = (process.env.GITHUB_PAGES_BASE_PATH ?? "").trim();
+const base = rawBasePath
+  ? (rawBasePath.startsWith("/") ? rawBasePath : "/" + rawBasePath).replace(/\\/+$/, "")
+  : "";
+if (base.includes("..") || (base && !/^\\/[A-Za-z0-9._/-]+$/.test(base))) {
+  throw new Error("GITHUB_PAGES_BASE_PATH must be an absolute, traversal-free path.");
+}
 async function visit(dir) {
   for (const item of await readdir(dir, { withFileTypes: true })) {
     const path = join(dir, item.name);
