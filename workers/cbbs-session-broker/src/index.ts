@@ -115,6 +115,94 @@ function isConfigured(env: BrokerEnv): boolean {
   }
 }
 
+
+function configuredAssetOrigin(env: BrokerEnv): URL | null {
+  try {
+    const origin = new URL(env.ASSET_ORIGIN);
+    if (
+      origin.protocol !== "https:" ||
+      origin.origin !== env.ASSET_ORIGIN ||
+      origin.hostname !== "catchybrowsbeautystudio.co.za"
+    ) {
+      return null;
+    }
+    return origin;
+  } catch {
+    return null;
+  }
+}
+
+async function proxyAdminAsset(request: Request, env: BrokerEnv): Promise<Response> {
+  const requestUrl = new URL(request.url);
+
+  if (requestUrl.pathname === "/") {
+    return new Response(null, {
+      status: 308,
+      headers: {
+        "Location": "/studio/",
+        "Cache-Control": "no-store",
+        "X-Robots-Tag": "noindex, nofollow, noarchive"
+      }
+    });
+  }
+
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return jsonResponse({ error: "method_not_allowed" }, 405, { Allow: "GET, HEAD" });
+  }
+
+  const assetOrigin = configuredAssetOrigin(env);
+  if (!assetOrigin) {
+    return jsonResponse({ error: "admin_assets_not_configured" }, 503);
+  }
+
+  const assetUrl = new URL(requestUrl.pathname + requestUrl.search, assetOrigin);
+  const assetHeaders = new Headers();
+  for (const name of ["Accept", "Accept-Language", "Range", "If-None-Match", "If-Modified-Since"]) {
+    const value = request.headers.get(name);
+    if (value) assetHeaders.set(name, value);
+  }
+
+  let upstream: Response;
+  try {
+    upstream = await fetch(new Request(assetUrl, {
+      method: request.method,
+      headers: assetHeaders,
+      redirect: "manual"
+    }));
+  } catch {
+    return jsonResponse({ error: "admin_assets_unavailable" }, 502);
+  }
+
+  const responseHeaders = new Headers(upstream.headers);
+  responseHeaders.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  responseHeaders.set("X-Content-Type-Options", "nosniff");
+  responseHeaders.set("Referrer-Policy", "no-referrer");
+  responseHeaders.delete("Set-Cookie");
+  responseHeaders.delete("Access-Control-Allow-Origin");
+  responseHeaders.delete("Access-Control-Allow-Credentials");
+
+  const location = responseHeaders.get("Location");
+  if (location) {
+    try {
+      const target = new URL(location, assetOrigin);
+      if (target.origin === assetOrigin.origin) {
+        responseHeaders.set(
+          "Location",
+          new URL(target.pathname + target.search + target.hash, requestUrl.origin).toString()
+        );
+      }
+    } catch {
+      // Preserve an upstream Location header that is not a valid URL.
+    }
+  }
+
+  return new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers: responseHeaders
+  });
+}
+
 function hasExactOrigin(request: Request, env: BrokerEnv): boolean {
   return Boolean(env.APP_ORIGIN) && request.headers.get("Origin") === env.APP_ORIGIN;
 }
@@ -1370,7 +1458,11 @@ export function createSessionBroker(
       executionContext: ExecutionContext
     ): Promise<Response> {
       const url = new URL(request.url);
-      if (!url.pathname.startsWith("/api/")) {
+      const isApiPath = url.pathname === "/api" || url.pathname.startsWith("/api/");
+      if (!isApiPath) {
+        return proxyAdminAsset(request, env);
+      }
+      if (url.pathname === "/api") {
         return jsonResponse({ error: "not_found" }, 404);
       }
       if (!isConfigured(env)) {
