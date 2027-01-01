@@ -17,14 +17,24 @@ assert.ok(
   "/studio/page.tsx must not render a long horizontal row of inline navigation buttons.",
 );
 
-// 2. Ensure dashboard uses the trusted database aggregate RPC via ownerRpc (session broker + AAL2).
+// 2. Ensure dashboard uses the trusted owner RPC and password-session owner-role check.
 assert.ok(
   dashboardSource.includes('ownerRpc<unknown>("cbbs_owner_studio_overview"'),
   "StudioOperationalDashboard must load aggregates via ownerRpc('cbbs_owner_studio_overview').",
 );
 assert.ok(
   dashboardSource.includes("getOwnerMfaStatus"),
-  "StudioOperationalDashboard must enforce owner AAL2 verification.",
+  "StudioOperationalDashboard must verify the assigned owner role through the session broker.",
+);
+const authGatePath = path.resolve(__dirname, "../src/app/studio/studio-auth-gate.tsx");
+const authGateSource = fs.readFileSync(authGatePath, "utf8");
+assert.ok(
+  authGateSource.includes("status.is_owner && status.access_granted"),
+  "StudioAuthGate must allow the assigned owner after password sign-in.",
+);
+assert.ok(
+  !authGateSource.includes('status.current_aal === "aal2"'),
+  "StudioAuthGate must not require AAL2 for owner access.",
 );
 
 // 3. Runtime checks on studio-overview-model.ts (zero-data, refund math, invalid data, workspace coverage).
