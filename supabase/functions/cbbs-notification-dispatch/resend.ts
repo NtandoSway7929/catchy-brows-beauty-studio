@@ -1,6 +1,6 @@
 import type { DeliveryMessage, NotificationTransport, TransportResult } from "./handler.ts";
 
-const ENDPOINT = "https://api.brevo.com/v3/smtp/email";
+const ENDPOINT = "https://api.resend.com/emails";
 const TIMEOUT_MS = 12_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
@@ -16,27 +16,22 @@ function validEmail(value: string): boolean {
   return value.length <= 254 && EMAIL.test(value);
 }
 
-function isProviderMessageId(value: unknown): value is string {
-  return typeof value === "string"
-    && value.length <= 200
-    && /^<[a-z0-9._+-]{1,150}@[a-z0-9.-]{1,80}>$/i.test(value.trim());
-}
-
-/** Brevo adapter. It is inert unless the explicit enable switch and all config exist. */
-export function createBrevoTransport(env: Environment, fetcher: Fetcher = fetch): NotificationTransport {
+/** Resend adapter. It is inert unless the explicit enable switch and all config exist. */
+export function createResendTransport(env: Environment, fetcher: Fetcher = fetch): NotificationTransport {
   const enabled = env("CBBS_EMAIL_DISPATCH_ENABLED").trim().toLowerCase() === "true";
-  const apiKey = env("CBBS_BREVO_API_KEY").trim();
-  const senderEmail = env("CBBS_BREVO_SENDER_EMAIL").trim();
-  const senderName = env("CBBS_BREVO_SENDER_NAME").trim();
+  const apiKey = env("CBBS_RESEND_API_KEY").trim();
+  const senderEmail = env("CBBS_RESEND_SENDER_EMAIL").trim();
+  const senderName = env("CBBS_RESEND_SENDER_NAME").trim();
 
   const configured = enabled
     && apiKey.length >= 20
     && apiKey.length <= 512
     && !/[\r\n]/.test(apiKey)
     && validEmail(senderEmail)
+    && senderEmail.toLowerCase().endsWith("@catchybrowsbeautystudio.co.za")
     && senderName.length >= 1
     && senderName.length <= 70
-    && !/[\r\n]/.test(senderName);
+    && !/[\r\n<>]/.test(senderName);
 
   return {
     readyChannels: configured ? ["email"] : [],
@@ -58,21 +53,14 @@ export function createBrevoTransport(env: Environment, fetcher: Fetcher = fetch)
         return { accepted: false, errorCode: "provider_rejected" };
       }
 
-      const recipientName = message.recipientName?.trim();
       const body = {
-        sender: { email: senderEmail, name: senderName },
-        to: [{
-          email: message.recipientEmail.trim(),
-          ...(recipientName && recipientName.length <= 100 ? { name: recipientName } : {}),
-        }],
+        from: `${senderName} <${senderEmail}>`,
+        to: [message.recipientEmail.trim()],
         subject: message.content.subject,
-        textContent: message.content.text,
-        headers: {
-          // Brevo requires UUID idempotency keys; retries reuse the immutable outbox ID.
-          IdempotencyKey: message.idempotencyKey,
-          // Brevo returns custom headers in transactional webhook payloads.
-          "X-Mailin-custom": `cbbs_notification_id=${message.notificationId}`,
-        },
+        text: message.content.text,
+        // Correlation is limited to the opaque outbox UUID. The webhook handler
+        // deliberately ignores Resend's recipient, subject and message content.
+        tags: [{ name: "cbbs_notification_id", value: message.notificationId }],
       };
 
       const controller = new AbortController();
@@ -83,8 +71,11 @@ export function createBrevoTransport(env: Environment, fetcher: Fetcher = fetch)
           method: "POST",
           headers: {
             accept: "application/json",
-            "api-key": apiKey,
+            authorization: `Bearer ${apiKey}`,
             "content-type": "application/json",
+            // Resend retains idempotency keys for 24 hours. Retries reuse the
+            // immutable notification UUID and exactly the same rendered request.
+            "Idempotency-Key": message.idempotencyKey,
           },
           body: JSON.stringify(body),
           signal: controller.signal,
@@ -100,22 +91,25 @@ export function createBrevoTransport(env: Environment, fetcher: Fetcher = fetch)
       try {
         responseBody = await response.json();
       } catch {
-        // A 201 alone confirms acceptance; the webhook can reconcile final delivery.
+        // A response without a valid email ID cannot be treated as accepted.
       }
 
-      if (isRecord(responseBody) && responseBody.code === "duplicate_parameter") {
-        // Brevo confirms this UUID key was already processed within its TTL.
-        return { accepted: true };
+      const responseId = isRecord(responseBody) ? responseBody.id : null;
+      if (response.ok && typeof responseId === "string" && UUID.test(responseId)) {
+        return { accepted: true, providerReference: responseId };
       }
-      if (response.status === 201) {
-        return {
-          accepted: true,
-          providerReference: isRecord(responseBody) && isProviderMessageId(responseBody.messageId)
-            ? responseBody.messageId.trim()
-            : null,
-        };
-      }
+
+      const errorName = isRecord(responseBody) && isRecord(responseBody.error)
+        && typeof responseBody.error.name === "string"
+        ? responseBody.error.name
+        : isRecord(responseBody) && typeof responseBody.name === "string"
+        ? responseBody.name
+        : "";
+
       if (response.status === 429) return { accepted: false, errorCode: "provider_rate_limited" };
+      if (response.status === 409 && errorName === "concurrent_idempotent_requests") {
+        return { accepted: false, errorCode: "provider_temporary_failure" };
+      }
       if (response.status === 408 || response.status === 425 || response.status >= 500) {
         return { accepted: false, errorCode: "provider_timeout" };
       }

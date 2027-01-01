@@ -1,10 +1,10 @@
 import { withSupabase } from "@supabase/server";
-import { createBrevoWebhookHandler } from "./webhook_handler.ts";
+import { createResendWebhookHandler } from "./webhook_handler.ts";
 
 export default {
   fetch: withSupabase({ auth: "none" }, async (request, context) => {
     const rpc = async (
-      name: "cbbs_record_brevo_delivery_event",
+      name: "cbbs_record_resend_delivery_event",
       args: Record<string, unknown>,
     ) => {
       const result = await context.supabaseAdmin.rpc(name, args as never);
@@ -16,7 +16,7 @@ export default {
       };
     };
 
-    return createBrevoWebhookHandler({
+    return createResendWebhookHandler({
       env: (name) => Deno.env.get(name) ?? "",
       rpc,
     })(request);

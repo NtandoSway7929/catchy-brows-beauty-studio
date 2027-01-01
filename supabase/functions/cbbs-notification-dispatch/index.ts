@@ -8,23 +8,23 @@ import {
   type RpcResult,
   type TransportResult,
 } from "./handler.ts";
-import { createBrevoTransport } from "./brevo.ts";
+import { createResendTransport } from "./resend.ts";
 import { createWhatsAppTransport } from "./whatsapp.ts";
 
 // Each channel is independently gated on explicit enablement + valid provider credentials.
 // No provider credentials are hard-coded in source.
 function createCompositeTransport(env: (name: string) => string): NotificationTransport {
-  const brevo = createBrevoTransport(env);
+  const resend = createResendTransport(env);
   const whatsapp = createWhatsAppTransport(env);
   const readyChannels: DeliveryChannel[] = [
-    ...brevo.readyChannels,
+    ...resend.readyChannels,
     ...whatsapp.readyChannels,
   ];
 
   return {
     readyChannels,
     send: async (message: DeliveryMessage): Promise<TransportResult> => {
-      if (message.channel === "email") return brevo.send(message);
+      if (message.channel === "email") return resend.send(message);
       if (message.channel === "whatsapp") return whatsapp.send(message);
       return { accepted: false, errorCode: "provider_rejected" };
     },

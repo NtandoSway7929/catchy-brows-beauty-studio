@@ -36,3 +36,11 @@ psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_training_notification_
 ```
 
 The tests cover all implemented event types, the intended delivery channels, invalid payloads, fixed-copy protections, South African local time formatting, appointment state transitions, channel preferences, reminder deduplication and reminder invalidation after a time change.
+
+## Resend email transport
+
+Resend is the selected primary transactional email provider. The adapter sends only the existing reviewed plain-text subject and body through the Resend Email API. It requires `CBBS_EMAIL_DISPATCH_ENABLED=true`, a Resend Sending access API key, a valid sender name, and a sender address under `catchybrowsbeautystudio.co.za`. The adapter uses the immutable outbox UUID as the Resend `Idempotency-Key` and as the `cbbs_notification_id` tag.
+
+The webhook lives in `supabase/functions/cbbs-resend-webhook`. It verifies the raw request body using the Resend Svix signature headers, rejects timestamps outside a five-minute replay window, and passes only the outbox UUID, hash of the Svix event ID, Resend email ID, normalized event type and event timestamp to the service-role-only database RPC. It never stores the webhook's recipient addresses, subject or raw payload.
+
+Configure `CBBS_RESEND_API_KEY`, `CBBS_RESEND_SENDER_EMAIL`, `CBBS_RESEND_SENDER_NAME` and `CBBS_RESEND_WEBHOOK_SECRET` as Supabase Edge Function secrets only. The Resend API key should be a Sending access key restricted to the CBBS domain. Do not set secrets or enable dispatch as part of a code deployment. Email release still requires the separate owner-approved database channel gate, completed POPIA cross-border assessment, and explicit operational approval. HostAfrica HMail Plus remains responsible for the CBBS human inbox and incoming MX routing.
