@@ -774,14 +774,14 @@ async function listMfaFactors(env: BrokerEnv, session: ProviderSession): Promise
   // The JavaScript Auth client implements listFactors() by reading user.factors.
   const result = await callSupabase(env, session, "/auth/v1/user", "GET");
   if (!result.ok) return providerError(result.status, "factor_list");
-  if (
-    !result.data ||
-    typeof result.data !== "object" ||
-    !Array.isArray((result.data as Record<string, unknown>).factors)
-  ) {
+  if (!result.data || typeof result.data !== "object") {
     return jsonResponse({ error: "factor_list_unavailable" }, 502);
   }
-  return safeFactors(result.data);
+  const factors = (result.data as Record<string, unknown>).factors;
+  if (factors !== undefined && factors !== null && !Array.isArray(factors)) {
+    return jsonResponse({ error: "factor_list_unavailable" }, 502);
+  }
+  return safeFactors({ factors: Array.isArray(factors) ? factors : [] });
 }
 
 async function readBrowserSession(
