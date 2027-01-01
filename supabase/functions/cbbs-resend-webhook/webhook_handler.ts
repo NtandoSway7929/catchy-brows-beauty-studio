@@ -38,6 +38,12 @@ function decodeBase64(value: string): Uint8Array | null {
   }
 }
 
+function toArrayBuffer(value: Uint8Array): ArrayBuffer {
+  const buffer = new ArrayBuffer(value.byteLength);
+  new Uint8Array(buffer).set(value);
+  return buffer;
+}
+
 async function verifySignature(
   rawBody: string,
   secret: string,
@@ -55,7 +61,7 @@ async function verifySignature(
   try {
     key = await crypto.subtle.importKey(
       "raw",
-      secretBytes,
+      toArrayBuffer(secretBytes),
       { name: "HMAC", hash: "SHA-256" },
       false,
       ["verify"],
@@ -71,7 +77,14 @@ async function verifySignature(
     const signature = decodeBase64(candidate.slice(3));
     if (!signature) continue;
     try {
-      if (await crypto.subtle.verify("HMAC", key, signature, signedPayload)) return true;
+      if (
+        await crypto.subtle.verify(
+          "HMAC",
+          key,
+          toArrayBuffer(signature),
+          toArrayBuffer(signedPayload),
+        )
+      ) return true;
     } catch {
       // Continue through any other v1 signature in the header.
     }
