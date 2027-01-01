@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
-import { Header, EnquiryDialog } from "./studio-ui";
-import { Footer } from "./site-footer";
+import { SiteChrome } from "./site-chrome";
 import "./globals.css";
 
 const editorial = localFont({
@@ -27,13 +26,12 @@ export const metadata: Metadata = {
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const whatsapp = (process.env.NEXT_PUBLIC_CBBS_WHATSAPP || "").replace(/\D/g, "");
+  const whatsapp = (process.env.NEXT_PUBLIC_CBBS_WHATSAPP || "").replace(/\\D/g, "");
   const email = process.env.NEXT_PUBLIC_CBBS_EMAIL || "";
   return <html lang="en-ZA" className={`${editorial.variable} ${sans.variable}`}><body>
     <a className="skip-link" href="#main">Skip to content</a>
-    <Header />
-    <main id="main">{children}</main>
-    <Footer />
-    <EnquiryDialog whatsapp={whatsapp} email={email} />
+    <SiteChrome whatsapp={whatsapp} email={email}>
+      <main id="main">{children}</main>
+    </SiteChrome>
   </body></html>;
 }
