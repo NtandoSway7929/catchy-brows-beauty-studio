@@ -363,7 +363,7 @@ export function createHandler(dependencies: DispatcherDependencies) {
         p_lease_token: claim.lease_token,
         p_outcome: accepted ? "sent" : "failed",
         // Keep ambiguous provider outcomes on a short same-key retry cadence
-        // inside Brevo's documented 30-minute idempotency window.
+        // inside Resend's documented 24-hour idempotency window.
         p_retry_at: accepted
           ? null
           : safeErrorCode(result.errorCode) === "provider_timeout"
