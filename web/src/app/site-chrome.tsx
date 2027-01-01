@@ -1,4 +1,4 @@
-"use client";
+ "use client";
 
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -18,8 +18,6 @@ export function SiteChrome({ children, whatsapp, email }: SiteChromeProps) {
     pathname === "/studio/" ||
     pathname.startsWith("/studio/");
 
-  // Studio routes are presented by the separate admin hostname. Do not show
-  // customer-facing navigation, footer links or enquiry controls in the portal.
   if (isStudioRoute) return <>{children}</>;
 
   return (

@@ -115,29 +115,25 @@ export function GalleryBrowser() {
     <div className="gallery-grid gallery-browser">{gallery.filter(item => filter === "All" || item.category === filter).map(item =>
       <figure key={item.title}><div className="gallery-image"><Image src={item.image} alt={item.alt} fill sizes="(max-width: 600px) 90vw, 32vw" /></div><figcaption>{item.title}</figcaption><p>{item.category} inspiration</p></figure>)}</div>
     {["Before and after", "Studio"].includes(filter) && <div className="empty-state">No approved studio photographs have been published in this category yet.</div>}
-    <p className="section-note">Licensed editorial imagery for inspiration. These images do not represent CBBS client work or premises.</p>
+    <p className="section-note">Editorial images are for inspiration only and are not photographs of CBBS clients or premises. No studio photographs were supplied with the onboarding form.</p>
   </>;
 }
 
 const questions = [
-  ["Services", "Which services can I explore?", "The studio menu covers semi-permanent eyebrows, nails, professional makeup and lashes."],
-  ["Prices", "Where can I see prices?", "Visit the service catalogue for approved prices in rand. Some services have a price range."],
-  ["Appointments", "Is my appointment confirmed when I submit a request?", "The studio reviews requests and confirms appointments personally. A request alone does not reserve a time."],
-  ["Deposits", "Do eyebrow services require a deposit?", "Semi-permanent eyebrow services require a 30% deposit. Confirm payment arrangements with the studio."],
-  ["House calls", "Can I request a house call?", "House calls around Matsulu carry a R150 fee. The owner quotes for locations outside Matsulu."],
-  ["Training", "How do I enquire about training?", "Share your interests through the training enquiry form. Course details and dates are confirmed by the studio."],
-  ["Events", "Can the studio assist with event beauty?", "You can enquire about beauty services for a group or celebration. The studio prepares a quote based on your plans."],
-  ["Payments", "How are beauty appointments paid?", "Beauty appointments are cash-only at launch. The owner records cash payments and issues receipts."],
-  ["Cancellations", "Where can I read cancellation information?", "See the draft cancellation and refund policy for the current proposed terms. Final terms await studio approval."],
-  ["Refunds", "How can I ask about a refund?", "Contact the studio to discuss your request. The approved refund policy is still being prepared."],
-  ["Accounts", "Do I need an account to enquire?", "Guests can prepare a request. Customer account access is planned and is not available in this preview."],
-  ["Loyalty", "How will rewards work?", "Points based on spend and referral rewards are planned. Rates and redemption terms await studio approval."],
-  ["Hygiene", "Can I ask about hygiene or suitability?", "Yes. Share your questions with the studio before requesting a service so the owner can advise you."],
+  ["Services", "Which services are available?", "The current menu includes Microblading, Microshading, Combination, Nails, Eyelashes, Facial, Dermaplaning and Make-up."],
+  ["Prices", "Where can I see service prices?", "The website lists the prices supplied by the studio in South African rand. Service inclusions have not yet been provided, so confirm the scope of your selected service with the studio."],
+  ["Locations", "Where does the studio operate?", "Catchy Brows Beauty Studio serves Matsulu and Barberton. The exact appointment venue is confirmed by the studio when it reviews your request."],
+  ["Hours", "What are the operating hours?", "Monday to Saturday, 07:00 to 17:00. The studio is closed on Sundays."],
+  ["Appointments", "How do I request an appointment?", "Use the appointment form on this website. Select your services, preferred area, date and time, then submit the request for owner review."],
+  ["Booking notice", "How far in advance should I book?", "Submit appointment requests at least 24 hours before your preferred time."],
+  ["Confirmation", "Is my appointment confirmed when I submit a request?", "No. The studio owner checks availability and confirms the appointment. Submitting a request does not reserve or confirm a time."],
+  ["Vouchers", "Does the studio accept Daddy’s Deals vouchers?", "Yes. Daddy’s Deals vouchers are accepted. Voucher terms and redemption instructions have not yet been supplied."],
+  ["Promotions", "Are there current promotions?", "There are no current promotions."],
 ];
 export function FAQBrowser() {
   const [query, setQuery] = useState("");
   const filtered = questions.filter(row => row.join(" ").toLowerCase().includes(query.toLowerCase().trim()));
-  return <><label className="field-label">Search questions<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search services, deposits or accounts" /></label>
+  return <><label className="field-label">Search questions<input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search services, prices, locations or hours" /></label>
     <div className="faq-list">{filtered.map(([category, question, answer]) => <details key={question}><summary><span>{category}</span>{question}</summary><p>{answer}</p></details>)}</div>
     {!filtered.length && <p className="empty-state">No matching questions. Try another search.</p>}
   </>;
@@ -149,7 +145,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
   const [imageName, setImageName] = useState("");
   const [referenceImage, setReferenceImage] = useState<File | null>(null);
   const [message, setMessage] = useState("");
-  const [location, setLocation] = useState("Studio");
+  const [location, setLocation] = useState("Matsulu");
   const [body, setBody] = useState("");
   const [requestFields, setRequestFields] = useState<Record<string, string>>({});
   const [submissionBusy, setSubmissionBusy] = useState(false);
@@ -204,7 +200,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       : configuredSupabaseUrl;
     const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
     if (!supabaseUrl || !anonKey || !turnstileSiteKey) {
-      setSubmissionError("Online appointment submission is not configured yet. Use the WhatsApp or email option below instead.");
+      setSubmissionError("Online appointment submission is not available at the moment. Your request has not been sent.");
       return;
     }
     if (!turnstileToken) {
@@ -229,8 +225,8 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       setIdempotencyKey(key);
       const customerMessage = [
         values.Message || "",
-        location === "House call around Matsulu" ? "Location request: House call around Matsulu." : "",
-        location === "Outside Matsulu" ? "Location request: Outside Matsulu; owner quotation required." : "",
+        "Preferred area: " + location + ".",
+        "The studio will confirm the exact appointment venue.",
       ].filter(Boolean).join(String.fromCharCode(10));
 
       const formData = new FormData();
@@ -239,8 +235,8 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         fullName: values.Name,
         contact: values.Contact,
         requestedStartAt: requestedStart.toISOString(),
-        locationType: location === "Studio" ? "studio" : "house_call",
-        address: location === "Studio" ? null : values.Address || null,
+        locationType: "studio",
+        address: null,
         customerMessage: customerMessage || null,
         serviceSlugs,
         idempotencyKey: key,
@@ -395,9 +391,8 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
           <label key={choice.slug}><input type="checkbox" checked={selected.includes(choice.label)} onChange={() => toggle(choice.label)} />{choice.label}</label>
         )}</div></fieldset>
         {field("Preferred date", "Preferred date", "date")}{field("Preferred time", "Preferred time", "time")}
-        <label className="field-label">Appointment location<select value={location} onChange={e => { setLocation(e.target.value); setReview(false); resetSubmission(); }}><option>Studio</option><option>House call around Matsulu</option><option>Outside Matsulu</option></select></label>
-        {location !== "Studio" && field("Address", "House call location")}
-        <p className="form-note">Eyebrow services require a 30% deposit. House calls around Matsulu cost R150. Other locations require a quote. Beauty appointments are cash-only at launch.</p>
+        <label className="field-label">Preferred area<select value={location} onChange={e => { setLocation(e.target.value); setReview(false); resetSubmission(); }}><option>Matsulu</option><option>Barberton</option></select></label>
+        <p className="form-note">The studio serves Matsulu and Barberton. The exact appointment venue is confirmed by the studio. Submit your request at least 24 hours ahead.</p>
         <label className="field-label">Reference image, optional<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const file = e.target.files?.[0] ?? null; setReferenceImage(file); setImageName(file?.name || ""); resetSubmission(); }} /></label>
         {imageName && <p className="form-note">Selected: {imageName}. The image will be sent securely with your appointment request. JPEG, PNG or WebP; maximum 5 MiB.</p>}
       </>}
@@ -422,7 +417,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         <p>Reference: <strong>{submissionReference}</strong></p>
       </div>}
       {kind === "appointment" && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
-      {kind === "appointment" && !onlineIntakeConfigured && <p className="account-error" role="alert">Online booking is not configured yet. Please contact the studio directly.</p>}
+      {kind === "appointment" && !onlineIntakeConfigured && <p className="account-error" role="alert">Online appointment submission is temporarily unavailable. Your details have not been submitted.</p>}
       {kind === "appointment"
         ? <button className="button" type="submit" disabled={!onlineIntakeConfigured || submissionBusy || !turnstileToken || Boolean(submissionReference)}>{submissionBusy ? "Submitting request…" : "Submit appointment request"}</button>
         : <button className="button" type="submit">Review enquiry</button>}
@@ -454,8 +449,8 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
 
 export function AccountPreview() {
   const [tab,setTab] = useState("Appointments");
-  return <><div className="filter-row">{["Appointments","Loyalty","Receipts","Referrals","Settings"].map(item => <button className="filter-chip" key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
-    <div className="empty-state"><h2>{tab}</h2><p>{tab === "Loyalty" ? "Points and reward balances will appear when the programme is active." : tab === "Referrals" ? "Referral details will appear after the programme is activated." : tab === "Settings" ? "Profile preferences will be available when account access is enabled." : `Your ${tab.toLowerCase()} will appear here when account access is enabled.`}</p></div>
-    <div className="inline-links"><Link className="button" href="/appointments">Continue as a guest</Link><Link className="outline-button" href="/information/loyalty">Loyalty programme</Link></div></>;
+  return <><div className="filter-row">{["Appointments","Receipts","Settings"].map(item => <button className="filter-chip" key={item} aria-pressed={tab === item} onClick={() => setTab(item)}>{item}</button>)}</div>
+    <div className="empty-state"><h2>{tab}</h2><p>{tab === "Settings" ? "Profile preferences will be available when account access is enabled." : `Your ${tab.toLowerCase()} will appear here when account access is enabled.`}</p></div>
+    <div className="inline-links"><Link className="button" href="/appointments">Request an appointment</Link></div></>;
 }
 

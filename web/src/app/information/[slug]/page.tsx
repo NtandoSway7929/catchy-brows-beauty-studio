@@ -20,25 +20,22 @@ const content: Record<string, { title: string; intro: string; sections: { title:
   },
   terms: {
     title: "Terms & Conditions",
-    intro: "These draft terms describe the studio’s booking arrangements. Final customer terms require CBBS approval.",
+    intro: "The studio has not yet supplied a complete set of approved customer terms. The information below reflects only the published service menu and booking process.",
     sections: [
-      { title: "Appointment requests", body: "Select your preferred services, date and time when enquiring. The owner reviews the request and confirms availability personally. A request alone does not reserve a time." },
-      { title: "Prices and deposits", body: "Prices are listed in South African rand. Microblading is R800, microshading R1,000 and combination eyebrows R1,300. Semi-permanent eyebrow services require a 30% deposit. Nail, makeup and lash prices are listed on the service menu." },
-      { title: "House calls", body: "A house call around Matsulu carries a R150 fee. For locations outside Matsulu, request an owner quotation before confirming the visit." },
-      { title: "Payment and receipts", body: "Beauty appointments are cash-only at launch. The owner records cash payments and issues receipts. Confirm deposit arrangements with the studio when your appointment is reviewed." },
-      { title: "Training and event beauty", body: "Training is in person at the studio or an alternative venue selected by the owner. Course fees, dates, materials and deposits are confirmed individually. Event beauty is quoted by the owner according to services, group size, travel and venue needs." },
-      { title: "Final balances", body: "Training enrolments and confirmed event bookings require the outstanding balance seven calendar days before the scheduled date. See the cancellation policy for the deadline and late-payment arrangements." },
+      { title: "Services and prices", body: "The current service menu displays the prices provided by Catchy Brows Beauty Studio. Service inclusions have not been supplied. Please confirm what is included in your selected service when the studio reviews your request." },
+      { title: "Appointment requests", body: "Appointments are requested through the website. Requests must be submitted at least 24 hours before the preferred time. The studio owner reviews availability and confirms the appointment. A submitted request is not a confirmed booking." },
+      { title: "Service areas and operating hours", body: "The studio serves Matsulu and Barberton. Operating hours are Monday to Saturday, 07:00 to 17:00. The studio is closed on Sundays. The exact appointment venue is confirmed by the studio." },
+      { title: "Payments and cancellations", body: "Payment methods, deposit requirements and cancellation terms have not been supplied in the onboarding information. The studio should confirm these details directly with the customer before an appointment is finalised." },
+      { title: "Daddy’s Deals vouchers", body: "Daddy’s Deals vouchers are accepted. Voucher conditions and the redemption process have not yet been provided." },
     ],
   },
   cancellations: {
-    title: "Cancellation & Refund Policy",
-    intro: "Draft policy for studio and legal review. The seven-day deadline below applies to training enrolments and confirmed event bookings.",
+    title: "Cancellation & Refund Information",
+    intro: "A cancellation and refund policy has not yet been supplied by the studio. This page does not create or imply additional cancellation fees, refund rights or deadlines.",
     sections: [
-      { title: "Seven-day payment deadline", body: "The outstanding balance must be paid by 23:59 South African time seven calendar days before the scheduled training or event date. For a Saturday event, the deadline is the preceding Saturday." },
-      { title: "Unpaid bookings", body: "At midnight after the deadline, an unpaid enrolment or event booking is cancelled with no grace period. Reserved capacity and calendar time are released. The planned process includes notifying the customer and owner." },
-      { title: "Payment verification", body: "An online payment qualifies when the provider confirms completion by the deadline. For EFT, funds must have cleared and the owner must verify and record them by the deadline." },
-      { title: "Late payments", body: "A payment received after cancellation does not automatically restore the booking. The owner must review availability and confirm any new arrangement separately." },
-      { title: "Cancellation or refund requests", body: "Contact the studio with the booking date, service and reason for your request. The owner reviews the request and records any refund. Refund eligibility, amounts and appointment cancellation terms remain subject to approval." },
+      { title: "Before requesting an appointment", body: "Please ask the studio to explain its cancellation and refund arrangements before you finalise an appointment. The website currently records requests for the owner to review; a request is not a confirmed booking." },
+      { title: "Changes or cancellations", body: "The approved process for changing or cancelling an appointment has not yet been provided. The studio should confirm the applicable process when it approves the appointment." },
+      { title: "Refunds", body: "Refund eligibility, timeframes and payment reversal arrangements have not yet been supplied. The studio must confirm the applicable terms before taking payment." },
     ],
   },
   loyalty: {
@@ -53,11 +50,11 @@ const content: Record<string, { title: string; intro: string; sections: { title:
     ],
   },
   promotions: {
-    title: "Promotions",
-    intro: "Find studio offers and their published dates here.",
+    title: "Daddy’s Deals and Promotions",
+    intro: "Daddy’s Deals vouchers are accepted by Catchy Brows Beauty Studio. There are no current promotions.",
     sections: [
-      { title: "Current offers", body: "No approved promotions are currently published. Browse the service menu for the studio’s approved standard prices." },
-      { title: "Offer details", body: "When an offer is published, its page will identify the eligible services, start and end dates, and any approved conditions. Ask the studio to confirm eligibility when requesting an appointment." },
+      { title: "Daddy’s Deals vouchers", body: "The studio accepts Daddy’s Deals vouchers. Voucher terms, eligibility conditions and redemption instructions have not yet been supplied for publication." },
+      { title: "Current promotions", body: "No current promotions are available. The service menu shows the current prices supplied by the studio." },
     ],
   },
 };

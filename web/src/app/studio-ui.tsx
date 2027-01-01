@@ -18,7 +18,7 @@ export function Header() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
-  const links = <><Link href="/services">Services</Link><Link href="/gallery">Gallery</Link><Link href="/training">Training</Link><Link href="/events">Events</Link><Link href="/about">About</Link><Link href="/account">My account</Link></>;
+  const links = <><Link href="/services">Services</Link><Link href="/gallery">Gallery</Link><Link href="/about">About</Link><Link href="/account">My account</Link></>;
   return <header className="site-header">
     <Link className="brand" href="/" aria-label="Catchy Brows Beauty Studio home">
       <Image className="brand-symbol" src="/cbbs-symbol.png" alt="" width={46} height={46} priority />
@@ -120,7 +120,7 @@ export function EnquiryDialog({ whatsapp, email }: { whatsapp: string; email: st
         <label>Your name<input required value={name} onChange={(event) => setName(event.target.value)} /></label>
         <label>Service<select required value={service} onChange={(event) => setService(event.target.value)}>
           <option value="">Select a service</option>
-          {[...services.map((item) => item.name), "House call", "Training", "Event beauty"].map((item) => <option key={item}>{item}</option>)}
+          {services.flatMap((service) => service.prices.map(([name]) => service.name + ": " + name)).map((item) => <option key={item}>{item}</option>)}
         </select></label>
         <label>Preferred date <span className="optional">Optional</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
         <label>Message <span className="optional">Optional</span><textarea rows={3} value={note} onChange={(event) => setNote(event.target.value)} /></label>
