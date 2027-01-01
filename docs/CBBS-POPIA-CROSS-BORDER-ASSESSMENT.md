@@ -12,7 +12,7 @@ CBBS is a South African business planning to process customer and prospective-cu
 
 The technical design includes useful safeguards: database row-level security, fixed allowlisted authenticated API routes, MFA-gated owner access, server-side session-token storage, EU-jurisdiction Durable Objects in source, and a proposed encrypted off-site backup design. These measures reduce risk; they do not by themselves establish a lawful transfer ground or satisfy all operator-contract duties.
 
-**No section 72 approval is recorded.** The two vendor DPAs reviewed are useful contractual evidence, but whether their terms, contracting parties and onward-transfer protections satisfy section 72(1)(a) for CBBS must be formally determined. A provider's EU region or GDPR claims are not, by themselves, a POPIA transfer basis.
+**No section 72 approval is recorded.** Vendor DPAs and published safeguards are relevant evidence, but their scope, contracting parties and onward-transfer protections must be assessed against each actual CBBS data flow. A provider's EU region or GDPR claims are not, by themselves, a POPIA transfer basis.
 
 ## 2. Provisional party and responsibility map
 
