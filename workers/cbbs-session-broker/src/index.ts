@@ -738,10 +738,12 @@ function safeFactors(value: unknown): SafeFactor[] {
   const source = value as Record<string, unknown>;
   const all = Array.isArray(source.all)
     ? source.all
-    : [
-      ...(Array.isArray(source.totp) ? source.totp : []),
-      ...(Array.isArray(source.phone) ? source.phone : [])
-    ];
+    : Array.isArray(source.factors)
+      ? source.factors
+      : [
+        ...(Array.isArray(source.totp) ? source.totp : []),
+        ...(Array.isArray(source.phone) ? source.phone : [])
+      ];
   const result: SafeFactor[] = [];
   const seen = new Set<string>();
   for (const item of all) {
@@ -768,9 +770,15 @@ function safeFactors(value: unknown): SafeFactor[] {
 }
 
 async function listMfaFactors(env: BrokerEnv, session: ProviderSession): Promise<SafeFactor[] | Response> {
-  const result = await callSupabase(env, session, "/auth/v1/factors", "GET");
+  // Supabase Auth exposes the signed-in user's MFA factors on GET /user.
+  // The JavaScript Auth client implements listFactors() by reading user.factors.
+  const result = await callSupabase(env, session, "/auth/v1/user", "GET");
   if (!result.ok) return providerError(result.status, "factor_list");
-  if (!result.data || typeof result.data !== "object") {
+  if (
+    !result.data ||
+    typeof result.data !== "object" ||
+    !Array.isArray((result.data as Record<string, unknown>).factors)
+  ) {
     return jsonResponse({ error: "factor_list_unavailable" }, 502);
   }
   return safeFactors(result.data);
