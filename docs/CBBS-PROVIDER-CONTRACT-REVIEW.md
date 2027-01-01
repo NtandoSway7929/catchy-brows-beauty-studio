@@ -1,7 +1,7 @@
 # CBBS provider contractual and transfer review
 
-**Public-evidence review date:** 29 December 2026  
-**Scope:** Supabase, Cloudflare and GitHub for the CBBS website and planned application  
+**Public-evidence review date:** 1 January 2027  
+**Scope:** Supabase, Cloudflare, GitHub and Resend for the CBBS website, backend and transactional notifications  
 **Status:** **PUBLIC CONTRACTS REVIEWED — ACCOUNT-SPECIFIC ACCEPTANCE AND POPIA SECTION 72 APPROVAL NOT VERIFIED**
 
 This register distinguishes public vendor contract terms from evidence that the relevant contract has actually been accepted by the correct CBBS legal entity. It is a technical and contractual diligence record, not a legal opinion and not a conclusion that any cross-border transfer is lawful under POPIA.
@@ -13,8 +13,9 @@ This register distinguishes public vendor contract terms from evidence that the 
 | Supabase | Current Data Processing Addendum (DPA), Data Residency and Transfers FAQ, published subprocessor list dated 12 October 2026 | CBBS-linked connector confirms organisation “Catchy Brows Beauty Studio” on Free plan and project “Catchy Brows Beauty Studio Web” in eu-west-1; legal contracting entity and account-level acceptance of Terms/DPA remain unverified. | **Not approved for live CBBS customer information until customer identity, applicable terms, subprocessor scope and POPIA section 72 assessment are verified.** |
 | Cloudflare | DPA version 6.4 effective 3 April 2026, R2/Workers data-localisation documents, Cloudflare service subprocessor list dated 1 October 2025 | CBBS-linked connector authenticates through the dedicated CBBS connection; account details, legal billing profile, subscription/plan, Main Agreement version and DPA acceptance are not verified. | **Not approved for live CBBS customer information until the actual Main Agreement/DPA, legal customer and applicable product/plan terms are verified.** |
 | GitHub | GitHub Data Protection Agreement (DPA), General Privacy Statement effective 27 April 2026, Subprocessor list, GitHub Pages HTTPS guidance and GitHub Actions hosted-runner documentation | The repository is under a personal GitHub User account and is public. No signed or otherwise applicable GitHub Customer Agreement for the CBBS legal entity, or DPA applicability record for this repository/Actions use, has been verified. If enabled, the planned backup job uses a GitHub-hosted VM to process plaintext database exports and Storage object bytes before client-side encryption. The runner's exact geographic region is not pinned by ubuntu-latest. | **Continue public source control/static publication only. Do not store customer Personal Information or secrets in the repository. Do not run the backup job until GitHub runner processing, contract applicability and the POPIA transfer ground are approved. Keep customer password authentication and payment-card transactions off GitHub Pages.** |
+| Resend | Public Data Processing Addendum, GDPR/security and data-location disclosures, published retention information | The Resend integration is deployed in CBBS Supabase. The owner confirmed saving the API key, webhook secret, worker authentication secret and sender configuration. The account-specific executed DPA, customer legal identity and acceptance authority have not been independently verified or reviewed. | **Do not enable transactional dispatch until the executed account DPA, US processing and onward-transfer terms, current subprocessors and a South African POPIA section 72 basis are reviewed and approved.** |
 
-**No vendor has been granted blanket authorisation by this review.** Supabase, Cloudflare and GitHub services are in the architecture, but their exact legal counterparties, contractual status and processing roles must be established against the account-specific agreements.
+**No vendor has been granted blanket authorisation by this review.** Supabase, Cloudflare and GitHub services are in the architecture; Resend is now the integrated transactional email provider, but its customer-specific contract, US processing and POPIA transfer basis remain unapproved. Exact legal counterparties, contractual status and processing roles must be established against the account-specific agreements.
 
 ### Live account and contract-formation verification — 29 December 2026
 
@@ -256,7 +257,37 @@ Before treating GitHub as a contracted processor for CBBS, retain:
 
 **GitHub conclusion:** the existing public personal-user repository is a source/publication platform, not a private customer-data store. Until a CBBS legal-entity agreement/DPA is verified, treat GitHub's public privacy statement as controller-side terms for the GitHub account and GitHub's DPA as a public contractual template whose applicability to this repository is unconfirmed.
 
-## 6. POPIA section 72 implications
+## 6. Resend transactional email
+
+### 6.1 Actual integration and release state — 1 January 2027
+
+The repository's Resend adapter, notification dispatcher and Resend webhook receiver are deployed to the live CBBS Supabase project. The owner confirmed that the Resend API key, webhook signing secret, worker authentication secret, sender address and sender display name were saved. The sender is configured as `hello@catchybrowsbeautystudio.co.za`. The owner also confirmed that the GitHub workflow dispatch variable remains false and the Supabase email dispatch setting remains false.
+
+The live `app_private.notification_channel_release_gates` records show both email and WhatsApp in `review_required`, with no approval metadata and zero reviewed items. The live notification outbox and delivery-event tables each contained zero rows at the time of review. No customer email has been authorised or sent by this integration. Secret values are not exposed by the connected tools and were not read back.
+
+### 6.2 Data sent and processing locations
+
+If later enabled, the Resend adapter sends transactional email to the recipient address with message metadata and plain-text content. Depending on the event, the content may include a customer name and limited appointment, training or event details. The adapter uses reviewed templates and does not attach reference images. The webhook reconciliation design stores limited provider event identifiers, event type and timestamps in the CBBS ledger rather than a raw webhook payload or email body.
+
+Resend states that customer data, including message content, delivery logs, webhook payloads and account records, is stored in the United States. The sending region selected for a domain controls where email is routed and sent from; it does not determine where stored data resides. Resend states that email and log data is retained for 30 days on Free, Pro and Scale plans. The public DPA says customer data is deleted within 90 days after account termination, subject to its terms and legal exceptions.
+
+**Transfer finding:** the US is a foreign processing/storage location for CBBS email data. Do not describe an EU sending region as EU data residency. Email addresses, message content, delivery metadata and related logs must be treated as personal information where they identify or relate to a customer.
+
+### 6.3 Contract and DPA evidence
+
+Resend's public Data Processing Addendum identifies Plus Five Five, Inc. as the provider and contains processing instructions, confidentiality, security measures, subprocessor flow-down obligations, data-subject-request assistance and breach notification without undue delay. Resend says the DPA becomes binding on acceptance of the underlying Agreement or execution, and that the executed account copy is available from the dashboard.
+
+The DPA's defined Data Protection Laws list the CCPA, EU GDPR, Swiss law and UK law. Its express Standard Contractual Clause transfer mechanisms cover EEA, UK and Swiss transfer scenarios. The published DPA does not expressly refer to POPIA or establish that the account-specific contract satisfies the two statutory limbs in section 72(1)(a), especially the requirements for substantially similar lawful-processing principles and further-transfer provisions. Resend's EU-U.S. Data Privacy Framework statement is expressly tied to personal data received from the EU and UK and should not be represented as a South African section 72 mechanism.
+
+**Account evidence still required:** download and retain the executed DPA from the CBBS Resend account; verify the exact customer legal name and country, the account's accepted Terms and DPA effective date, and that the person who accepted them had authority to bind CBBS; obtain and date the current subprocessor list and its change-notice mechanism; confirm account-level retention/deletion settings and support/security contact details. No Resend dashboard document or signed account DPA was available through the connected tools for independent verification.
+
+### 6.4 South African transfer decision
+
+The public DPA and published security measures are relevant evidence, but **they do not close POPIA section 72 for CBBS**. The responsible party/Information Officer and South African legal adviser must document the transfer condition for each intended type of email. Section 72(1)(c) may be assessed for specific transactional notifications where the transfer is genuinely necessary to perform a contract with the data subject or to implement pre-contractual measures taken in response to that person's request. It should not be assumed for every message or for unrelated provider/operational data. Section 72(1)(b) consent, where relied on, must be informed and specific to the transfer; a generic privacy notice checkbox must not be used as a substitute for the complete assessment. Direct marketing requires separate lawful-basis and section 69 review.
+
+**Decision:** Resend is technically integrated but is not approved for live customer dispatch. Keep the provider and worker dispatch switches false, keep the database release gate in `review_required`, and do not send real customer messages until the account-specific contract, POPIA transfer ground, privacy notice, retention and owner approval are recorded.
+
+## 7. POPIA section 72 implications
 
 The three providers publish different combinations of controller/processor terms, international-transfer provisions, locations and subprocessors. Those mechanisms are drafted around several privacy regimes, especially GDPR and US privacy laws. A GDPR statement, EU region, Standard Contractual Clause, Data Privacy Framework certification, encryption setting or account nickname is **not by itself** a legal finding that POPIA section 72(1)(a) has been met.
 
@@ -270,7 +301,7 @@ Before CBBS uses any of these services to process live customer Personal Informa
 
 Do not use a blanket privacy-notice consent checkbox as a substitute for this assessment. The legal sufficiency of each binding DPA and its onward-transfer terms under section 72 remains for a South African legal determination.
 
-## 7. Consolidated action register
+## 8. Consolidated action register
 
 | Priority | Action | Owner / evidence required | Release effect |
 |---|---|---|---|
@@ -283,13 +314,14 @@ Do not use a blanket privacy-notice consent checkbox as a substitute for this as
 | P0 | Confirm Cloudflare subprocessor scope and notice routing | Dated product/service-specific list; subscribe to update notices and calendar ten-day objection period | Blocks section 72 approval |
 | P0 | Resolve whether Workers Regional Services is available and needed | Cloudflare entitlement record and final Worker hostname/routing diagram | No EU-only Worker ingress claim before evidence |
 | P0 | Decide the GitHub contractual role and public-repository posture, and assess whether an entity account/Customer Agreement is needed | Account owner/legal entity and executed/accepted agreement evidence if applicable; confirm that no customer data or secrets are committed | Blocks treating GitHub as an approved processor; public content remains visible/forkable |
-| P0 | Complete a South African section 72 legal determination for each actual foreign transfer | Written legal/Information Officer assessment citing the particular statutory ground and onward-transfer analysis | Blocks production launch with live Personal Information |
+| P0 | Complete the Resend account-specific DPA and US-transfer review | Executed account DPA, correct CBBS legal customer and authorised signatory confirmed, dated subprocessor list and retention/deletion details | Blocks live transactional email dispatch |
+| P0 | Complete a South African section 72 legal determination for each actual foreign transfer, including Resend | Written legal/Information Officer assessment citing the particular statutory ground and onward-transfer analysis | Blocks production launch with live Personal Information |
 | P0 | Keep GitHub Pages password/card processing disabled until a secure backend topology is deployed and tested | Architecture approval plus browser-level request tests | Blocks account authentication/payment activation |
 | P1 | Subscribe to vendor contract/subprocessor change notices and assign monitored contacts | Supabase, Cloudflare and GitHub notification settings/records | Operational contract monitoring |
 | P1 | Ensure all vendor incident notices reach CBBS's responsible party immediately and retain the response clock | Verified customer contact details, escalation procedure and tabletop test | Production incident readiness |
 | P1 | Reconcile vendor deletion/return commitments with CBBS retention and backup schedule | Approved data-retention register and tested deletion/restore procedure | Production deletion readiness |
 
-## 8. Contractual evidence log
+## 9. Contractual evidence log
 
 | Provider | Public evidence reviewed on 29 December 2026 | Important date/version stated by provider |
 |---|---|---|
@@ -309,7 +341,10 @@ Do not use a blanket privacy-notice consent checkbox as a substitute for this as
 | GitHub General Privacy Statement | https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement | Effective 27 April 2026 |
 | GitHub subprocessors | https://docs.github.com/en/site-policy/privacy-policies/github-subprocessors | Published list described as covering Enterprise services governed by the DPA |
 | GitHub Pages HTTPS/sensitive transaction guidance | https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https | Current GitHub Pages guidance |
+| Resend Data Processing Addendum | https://resend.com/legal/dpa/ | Public DPA last updated 31 December 2025; account-specific execution/acceptance must be verified |
+| Resend GDPR and data-location disclosure | https://resend.com/security/gdpr | Reviewed 1 January 2027; provider states US storage and 30-day standard-plan email/log retention |
+| Resend account quotas and limits | https://resend.com/docs/knowledge-base/account-quotas-and-limits | Reviewed 1 January 2027; email and log data retained for 30 days on Free, Pro and Scale plans |
 
 **Re-review trigger:** update this register when the provider changes its agreement, DPA, subprocessor list, account legal entity, product plan, region, service configuration or data flow.
 
-**Decision:** Public provider contract review is complete at the document level. Account-specific acceptance and service mapping remain unverified; POPIA section 72 approval remains open. No production data processing, vendor activation or deployment is authorised by this register.
+**Decision:** Public provider contract review is complete at the document level. Resend is integrated and deployed but customer dispatch is disabled. Account-specific acceptance and service mapping remain unverified; POPIA section 72 approval remains open. No customer email dispatch is authorised by this register.
