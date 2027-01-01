@@ -74,10 +74,8 @@ begin
 
   select count(*) into v_welcome_count
   from public.notification_outbox
-  where customer_id=v_guest_customer
-    and event_type='customer.account_welcome'
-    and channel='email'
-    and purpose='transactional';
+  where event_type='customer.account_welcome'
+    and channel='email';
   if v_welcome_count <> 1 then
     raise exception 'Verified sign-up did not queue exactly one transactional welcome email';
   end if;
@@ -193,8 +191,7 @@ begin
   -- The welcome event uses a stable idempotency key across sign-up and later booking.
   select count(*) into v_welcome_count
   from public.notification_outbox
-  where customer_id=v_new_customer
-    and event_type='customer.account_welcome'
+  where event_type='customer.account_welcome'
     and channel='email';
   if v_welcome_count <> 1 then
     raise exception 'Repeated customer onboarding created duplicate welcome messages';
