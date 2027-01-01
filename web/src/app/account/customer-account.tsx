@@ -38,6 +38,8 @@ export function CustomerAccount() {
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [session, setSession] = useState<Session | null>(null);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [busy, setBusy] = useState(false);
@@ -56,6 +58,18 @@ export function CustomerAccount() {
   useEffect(() => {
     let active = true;
     (async () => {
+      // Customer account API routes are served by the first-party session broker
+      // on the admin hostname. The public website sends customers there before
+      // checking a session or issuing any account API requests.
+      const hostname = window.location.hostname.toLowerCase();
+      if (hostname === "catchybrowsbeautystudio.co.za" || hostname === "www.catchybrowsbeautystudio.co.za") {
+        const destination = new URL(window.location.href);
+        destination.protocol = "https:";
+        destination.hostname = "admin.catchybrowsbeautystudio.co.za";
+        destination.port = "";
+        window.location.replace(destination.toString());
+        return;
+      }
       if (!configured()) { setReady(true); return; }
       const saved = await currentSession();
       if (!active) return;
@@ -74,9 +88,9 @@ export function CustomerAccount() {
     try {
       if (!configured()) throw new Error("Customer account access is not configured yet. Please contact the studio.");
       if (mode === "signup") {
-        await registerCustomerWithBroker(email.trim(), password);
-        setMessage("Registration received. Check your email and confirm your address before signing in. The studio must then link your verified account to your existing customer record.");
-        setMode("signin"); setPassword("");
+        await registerCustomerWithBroker(email.trim(), password, fullName.trim(), phone.trim());
+        setMessage("Registration received. Confirm your email address, then sign in. Your verified account will be linked to your customer record automatically; owner action is only needed if the studio has duplicate or conflicting records.");
+        setMode("signin"); setPassword(""); setFullName(""); setPhone("");
       } else {
         const next = await signInWithBroker(email.trim(), password);
         clearCustomerSession(); setSession(next); setPassword("");
@@ -148,13 +162,15 @@ export function CustomerAccount() {
           <button className="outline-button" type="button" disabled={rescheduleBusy === item.appointment_id || !rescheduleStart[item.appointment_id]} onClick={() => requestReschedule(item)}>{rescheduleBusy === item.appointment_id ? "Sending…" : "Send reschedule request"}</button>
           <p className="account-muted">Requests must be made at least 24 hours before the proposed time. The existing booking stays confirmed unless the studio approves your request. Appointment length is preserved.</p>
         </div>}
-      </article>)}</div> : <p className="account-muted">No appointments are currently linked to this account. If you already have a studio booking, contact CBBS and ask the owner to link your verified account to your customer record.</p>}
+      </article>)}</div> : <p className="account-muted">No appointments are currently linked to this account. New requests submitted with this verified email address will appear here after the studio has received them. Existing guest bookings are linked automatically when the email is verified, unless duplicate records need owner review.</p>}
       <p className="account-muted">Appointment changes are reviewed by the studio. Your original booking remains in place until the studio approves a reschedule.</p>
     </section> : <section className="account-panel">
       <p className="eyebrow">Customer access</p><h2>{mode === "signin" ? "Sign in to your account" : "Create your account"}</h2>
-      <p className="account-muted">{mode === "signin" ? "View appointments associated with your verified customer account." : "Register with the same email address you have given the studio. Email confirmation is required."}</p>
+      <p className="account-muted">{mode === "signin" ? "View appointments associated with your verified customer account." : "Create a customer profile with the same email address you use for bookings. Confirm your email to activate and link the account."}</p>
       <form className="account-form" onSubmit={submit}>
+        {mode === "signup" && <label className="field-label">Full name<input type="text" autoComplete="name" minLength={2} maxLength={160} required value={fullName} onChange={e => setFullName(e.target.value)} /></label>}
         <label className="field-label">Email address<input type="email" autoComplete="email" required value={email} onChange={e => setEmail(e.target.value)} /></label>
+        {mode === "signup" && <label className="field-label">Phone number (optional)<input type="tel" autoComplete="tel" maxLength={24} value={phone} onChange={e => setPhone(e.target.value)} /></label>}
         <label className="field-label">Password<input type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} required value={password} onChange={e => setPassword(e.target.value)} /></label>
         <button className="button" type="submit" disabled={busy || !configured()}>{busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}</button>
       </form>
