@@ -294,7 +294,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       setIdempotencyKey(key);
       const customerMessage = [
         requestFields["Services by person"] ? "Services by person: " + requestFields["Services by person"] : "",
-        values.Message || "",
+        requestFields.Message || "",
       ].filter(Boolean).join(String.fromCharCode(10));
 
       const response = await fetch(`${supabaseUrl}/functions/v1/cbbs-public-event-enquiry?forceFunctionRegion=eu-west-1`, {
@@ -303,8 +303,8 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         body: JSON.stringify({
           turnstileToken,
           request: {
-            fullName: values.Name,
-            contact: values.Contact,
+            fullName: requestFields.Name,
+            contact: requestFields.Contact,
             eventType: requestFields["Event type"],
             eventDate: requestFields["Event date"],
             venueName: requestFields.Venue || null,
@@ -359,8 +359,8 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         body: JSON.stringify({
           turnstileToken,
           request: {
-            fullName: values.Name,
-            contact: values.Contact,
+            fullName: requestFields.Name,
+            contact: requestFields.Contact,
             trainingInterest: requestFields["Training interest"],
             preferredDate: requestFields["Preferred date"] || null,
             customerMessage: requestFields.Message || null,
@@ -417,7 +417,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       {message && <p role="alert">{message}</p>}
       {kind === "appointment" && onlineIntakeConfigured && !submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_appointment_request" onToken={setTurnstileToken} />}
       {kind === "appointment" && submissionReference && <div className="account-message" role="status">
-        **Appointment request received.**
+        <strong>Appointment request received.</strong>
         <p>Your request is now recorded for the studio owner to review. This is not a confirmed appointment; the studio will check availability and confirm the booking.</p>
         <p>Reference: <strong>{submissionReference}</strong></p>
       </div>}
