@@ -16,8 +16,16 @@ do $$
 declare visible_count integer;
 begin
   select count(*) into visible_count from public.service_categories;
-  if visible_count <> 1 then
-    raise exception 'anon should see exactly one published category; saw %', visible_count;
+  if visible_count <> 6 then
+    raise exception 'anon should see the five published onboarding categories plus the isolated CI fixture category; saw %', visible_count;
+  end if;
+
+  if (
+    select count(*)
+    from public.service_categories
+    where slug in ('semi-permanent-eyebrows','nails','eyelashes','professional-makeup','skin-treatments')
+  ) <> 5 then
+    raise exception 'anon cannot read the complete published onboarding category set';
   end if;
 end;
 $$;
