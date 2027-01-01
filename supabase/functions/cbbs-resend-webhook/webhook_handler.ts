@@ -52,7 +52,7 @@ async function verifySignature(
   signatureHeader: string,
 ): Promise<boolean> {
   if (!secret.startsWith("whsec_") || secret.length > 256) return false;
-  if (!SVIX_ID.test(messageId) || !/^\\d{1,12}$/.test(timestamp)) return false;
+  if (!SVIX_ID.test(messageId) || !/^\d{1,12}$/.test(timestamp)) return false;
 
   const secretBytes = decodeBase64(secret.slice("whsec_".length));
   if (!secretBytes || secretBytes.length < 16) return false;
@@ -71,7 +71,7 @@ async function verifySignature(
   }
 
   const signedPayload = new TextEncoder().encode(`${messageId}.${timestamp}.${rawBody}`);
-  const candidates = signatureHeader.trim().split(/\\s+/);
+  const candidates = signatureHeader.trim().split(/\s+/);
   for (const candidate of candidates) {
     if (!candidate.startsWith("v1,")) continue;
     const signature = decodeBase64(candidate.slice(3));
@@ -136,7 +136,7 @@ export function createResendWebhookHandler(dependencies: WebhookDependencies) {
     const nowSeconds = Math.floor((dependencies.now ?? Date.now)() / 1000);
     if (
       !SVIX_ID.test(messageId)
-      || !/^\\d{1,12}$/.test(timestamp)
+      || !/^\d{1,12}$/.test(timestamp)
       || !Number.isSafeInteger(timestampSeconds)
       || Math.abs(nowSeconds - timestampSeconds) > REPLAY_TOLERANCE_SECONDS
     ) {
