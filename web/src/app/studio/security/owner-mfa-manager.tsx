@@ -411,7 +411,7 @@ export function OwnerMfaManager() {
     </section> : <section className="account-panel">
       <p className="eyebrow">Restricted studio access</p>
       <h2>Owner sign in</h2>
-      <p className="account-muted">Sign in with the account intended for studio administration. Complete authenticator setup before an administrator assigns the owner role.</p>
+      <p className="account-muted">Sign in with the CBBS owner account. If this account has not enrolled an authenticator, the portal will guide you through setup before studio access is granted.</p>
       <form className="account-form" onSubmit={signIn}>
         <label className="field-label">Account email
           <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} />

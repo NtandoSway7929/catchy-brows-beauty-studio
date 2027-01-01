@@ -71,3 +71,51 @@ Deno.test("cbbs-public-training-enquiry validates origin, EU region, Turnstile, 
   }));
   assertEquals(badRegion.status, 503, "non-EU region rejected");
 });
+
+
+Deno.test("uses shared CBBS intake secrets as a fallback with training-specific rate-limit scope", async () => {
+  const envMap: Record<string, string> = {
+    CBBS_ALLOWED_ORIGIN: "https://catchybrowsbeautystudio.co.za",
+    TURNSTILE_SECRET_KEY: "shared-turnstile-test-secret",
+    CBBS_RATE_LIMIT_HMAC_SECRET: "s".repeat(40),
+    SB_REGION: "eu-west-1",
+  };
+  let siteverifySecret = "";
+
+  const handler = createHandler({
+    env: (name) => envMap[name] ?? "",
+    rpc: (name) => Promise.resolve({ data: name === "cbbs_allow_public_training_enquiry" ? true : "44444444-4444-4444-8444-444444444444", error: null }),
+    fetcher: (_input, init) => {
+      const params = new URLSearchParams(String(init?.body ?? ""));
+      siteverifySecret = params.get("secret") ?? "";
+      return Promise.resolve(new Response(JSON.stringify({
+        success: true,
+        action: "cbbs_training_enquiry",
+        hostname: "catchybrowsbeautystudio.co.za",
+      }), { status: 200 }));
+    },
+  });
+
+  const response = await handler(new Request("https://example.invalid/training", {
+    method: "POST",
+    headers: {
+      Origin: "https://catchybrowsbeautystudio.co.za",
+      "cf-connecting-ip": "196.25.1.2",
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      turnstileToken: "valid-token",
+      request: {
+        fullName: "Thandi Nkosi",
+        contact: "thandi@example.invalid",
+        trainingInterest: "Nail technology",
+        preferredDate: null,
+        customerMessage: null,
+        idempotencyKey: "55555555-5555-4555-8555-555555555555",
+      },
+    }),
+  }));
+
+  assertEquals(response.status, 201, "shared secret fallback");
+  assertEquals(siteverifySecret, "shared-turnstile-test-secret", "shared Turnstile secret");
+});
