@@ -44,9 +44,11 @@ jobs:
           GITHUB_PAGES: "1"
           NEXT_PUBLIC_SITE_URL: https://catchybrowsbeautystudio.co.za
           GITHUB_PAGES_BASE_PATH: ""
-          NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
-          NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+          # These are intentionally public browser settings. The Supabase
+          # publishable key is safe for client-side use; never put a service-role key here.
+          NEXT_PUBLIC_SUPABASE_URL: https://bvqelwkeoqfzdacaoerp.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_KypCfnOGJjn4j-sF1Z-xjQ_JRmRmJHq
+          NEXT_PUBLIC_TURNSTILE_SITE_KEY: 0x4AAAAAAHMrKSHCGI_Ky3Il
         run: |
           npm run build
           node scripts/pages-export.mjs
