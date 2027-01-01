@@ -6,6 +6,8 @@
 
 This register distinguishes public vendor contract terms from evidence that the relevant contract has actually been accepted by the correct CBBS legal entity. It is a technical and contractual diligence record, not a legal opinion and not a conclusion that any cross-border transfer is lawful under POPIA.
 
+**CBBS legal-entity status — owner-confirmed 1 January 2027:** the owner confirms that Catchy Brows Beauty Studio is registered as a separate legal entity/company, not a sole proprietorship. The exact CIPC-registered legal name, company registration number, registered address and authorised signatory have not yet been supplied or independently verified. The separate entity must be named as the Responsible Party in the CBBS–Swayphics agreement; do not substitute a trading name or assume that the studio's brand name is its registered company name.
+
 ## 1. Executive decision
 
 | Provider | Public contract evidence reviewed | Account-specific agreement / DPA status | Current decision |
