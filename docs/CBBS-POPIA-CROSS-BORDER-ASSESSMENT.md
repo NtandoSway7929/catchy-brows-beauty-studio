@@ -1,6 +1,6 @@
 # CBBS preliminary POPIA cross-border processing assessment
 
-**Assessment date:** 29 December 2026  
+**Assessment date:** 1 January 2027  
 **Scope:** Catchy Brows Beauty Studio (CBBS) website, backend, authentication, notifications and backup architecture  
 **Status:** **PRELIMINARY — NOT LEGAL SIGN-OFF; PRODUCTION RELEASE GATE REMAINS OPEN**
 
@@ -23,7 +23,7 @@ The technical design includes useful safeguards: database row-level security, fi
 | Supabase | Processor/operator for database, Auth and Storage services | Which CBBS legal entity is the customer under the account/Agreement; evidence the applicable DPA is in force; current subprocessor list and transfer terms |
 | Cloudflare | Processor/operator for R2, and in future Workers/Durable Objects and network services | Which legal entity is the customer under the account/Main Agreement; evidence the DPA is in force; current subprocessor list and transfer terms |
 | GitHub | Git-hosting and static-site provider; precise role depends on the data it receives and its account terms | Whether any personal data is sent to or retained by GitHub beyond ordinary site traffic/operational logs; applicable privacy terms and processing locations |
-| Brevo | Candidate transactional email provider only; not activated | Do not treat as appointed. Review its DPA, subprocessors, transfer locations, sender account and retention before enabling |
+| Resend (Plus Five Five, Inc.) | Transactional email provider integrated in the CBBS notification dispatcher and webhook; credentials and sender configuration saved by the owner, but dispatch remains disabled | Review the account-specific executed DPA, customer legal identity, processing/transfer terms, current subprocessors, retention, and the POPIA section 72 basis before authorising any customer email |
 | PayFast / Yoco | Potential payment providers; no live integration established | Review each provider's terms, hosted-checkout design, card-data boundary, webhook data and transfer basis before activation |
 
 The connected product nicknames “CBBS” and “Primary” distinguish Cloudflare workspaces; they do not prove the legal identity of the contracting customer. The Cloudflare DPA says a person accepting it for a customer warrants that they have legal authority to bind that customer. The legal entity named in each service agreement must therefore be checked rather than inferred from an account nickname or email address.
@@ -110,9 +110,19 @@ Cloudflare's [Turnstile documentation](https://developers.cloudflare.com/turnsti
 
 **Operational status and release control:** No backup export, runner execution or R2 upload has been performed. The workflow now requires both `CBBS_BACKUP_ENABLED=true` and a separate `CBBS_BACKUP_GITHUB_RUNNER_APPROVED=true` repository variable on the default branch. Keep both absent or false until the responsible party/Information Officer and legal adviser approve this data path, confirm the applicable GitHub agreement/DPA and decide whether the runner's location is acceptable. The second gate is an operational safeguard, not legal approval. If GitHub-hosted processing is not approved, redesign the backup execution environment before enabling the job; do not attach a persistent self-hosted runner to this public repository without a separate isolation/security design.
 
-### 4.6 Brevo, payment providers and other integrations
+### 4.6 Resend transactional email
 
-Brevo is a candidate transactional email provider in the project notes, not an active provider. No Brevo credentials, authenticated sender domain, delivery webhook secret or customer message delivery is configured. Before enabling it, verify its current DPA, subprocessors, exact processing/storage locations, deletion terms, incident notice commitments and the categories of information in message content and delivery events.
+**Purpose and data:** CBBS has integrated the Resend adapter into `cbbs-notification-dispatch` and deployed both that dispatcher and `cbbs-resend-webhook` to the live Supabase project. On 1 January 2027 the owner confirmed saving the Resend API key, webhook signing secret, worker authentication secret, sender email/name and the disabled dispatch settings in the relevant dashboards. Secret values were not inspected through the connected service tools. The configured sender is `hello@catchybrowsbeautystudio.co.za`. The GitHub workflow is configured by owner report to remain disabled, and the database email and WhatsApp release gates remain `review_required`. Live checks on 1 January 2027 found zero notification outbox rows and zero delivery-event rows. No live customer email has been authorised by this integration.
+
+When dispatch is authorised in the future, Resend will receive the destination email address, message metadata and message content; content may include a recipient name and limited appointment, training or event details. The CBBS adapter uses reviewed plain-text templates, does not attach uploaded reference images and stores only minimised delivery-event identifiers/status metadata in the CBBS delivery ledger. Do not place health details, allergy information, identity documents, payment-card information or unnecessary free-text notes in email payloads.
+
+**Location and retention:** Resend states that customer data, including message content, delivery logs, webhook payloads and account records, is stored in the United States. A selected EU sending region only controls where email is routed and sent from; it does not move stored data out of the United States. Resend states that email and log data is retained for 30 days on Free, Pro and Scale plans. On account termination, the DPA states that customer data is deleted within 90 days, subject to the applicable terms and exceptions.
+
+**Contract evidence:** Resend's public DPA identifies Plus Five Five, Inc. as the provider, describes Resend as processor for customer service data in the general processing provisions, contains security and confidentiality obligations, requires written data-protection terms with authorised subprocessors, and requires breach notification without undue delay. Resend states that the DPA becomes binding upon acceptance of its Agreement or execution and that an executed copy is available in the account dashboard. The DPA's express Standard Contractual Clause transfer mechanisms are framed for EEA, UK and Swiss transfers; its Data Protection Laws definition lists CCPA, GDPR, Swiss and UK laws, not POPIA. Its public material does not establish that the DPA, as accepted for the correct CBBS legal entity, meets both limbs of POPIA section 72(1)(a), especially onward-transfer protection. The account-specific executed DPA, contracting entity, authorisation of the person accepting it and current subprocessor list must be retained and reviewed.
+
+**Section 72 conclusion:** Treat Resend as a United States recipient of CBBS email personal information. Do not claim the EU sending region, GDPR compliance, EU SCCs or encryption alone establish POPIA compliance. A South African legal/Information Officer determination must identify the actual statutory ground for each data flow. Section 72(1)(c) may be considered only for specific transactional messages where the transfer is genuinely necessary to perform a contract with the data subject or to implement pre-contractual measures requested by that person; that ground must not be assumed for all emails or marketing. Direct marketing requires its own lawful-basis, consent and section 69 assessment. Keep dispatch disabled pending this review.
+
+### 4.7 Payment providers and other integrations
 
 PayFast and Yoco are the intended payment-provider direction, but no live payment integration or provider account has been activated in this project. Before activation, map hosted-checkout redirects, payment references, payer contact details, webhook payloads, refunds/reversals and any card-data handling. Keep full card numbers and security codes out of CBBS systems; confirm each provider's contract, PCI responsibility split and transfer arrangements.
 
@@ -142,8 +152,8 @@ The following controls are useful evidence of risk reduction, not legal sign-off
 - RLS is enabled on all 30 public application tables and all six app_private tables in the live project. Direct anon execution of public functions has been removed; owner operations require the owner/AAL2 boundary.
 - Authenticated browser routes use a fixed allowlist through the proposed same-origin Worker. The browser is not intended to receive Supabase access or refresh tokens. The Worker source encrypts server-held token material and uses EU-restricted Durable Object namespaces for session and rate-limit state.
 - The backup design encrypts database archives before upload, encrypts Storage object names and contents client-side, keeps crypt keys separate from the R2 access key, checks archive completeness and file-content round trips, and is intended to use a private R2 bucket.
-- Email and WhatsApp dispatch gates are disabled. No external customer message should be sent until provider contracts, consent rules, sender configuration and operational controls are approved.
-- The project has not provisioned an owner identity or customer accounts, deployed the Worker or Edge Functions, activated payment providers, or enabled the backup workflow.
+- The Resend dispatcher and webhook are deployed and configured, but automated email dispatch remains disabled, the GitHub dispatch switch is reported false, and both database channel release gates remain review_required. No customer notification has been authorised; live outbox and delivery-event counts are zero.
+- The project has not provisioned an owner identity or customer accounts, deployed the Cloudflare session-broker Worker, activated payment providers, or enabled the backup workflow. The appointment-intake, lifecycle-maintenance, notification-dispatch and Resend-webhook Supabase Edge Functions are deployed; the email dispatch path remains gated and has not sent customer messages.
 
 Outstanding safeguards include deployed end-to-end tests, monitoring, final session policy approval, backup restore rehearsal, operational access review, a verified deletion process across primary data and backups, and a documented breach-response procedure.
 
@@ -174,7 +184,8 @@ A companion [data retention and deletion decision register](CBBS-DATA-RETENTION-
 | P1 | Approve retention and deletion periods for each data set | Data retention schedule covering appointments, enquiries, accounts, audit data, notifications, logs, backups and vendor copies |
 | P1 | Complete backup and disaster-recovery rehearsal | Successful encrypted export, off-site upload, isolated restore, integrity checks, key recovery and documented retention |
 | P1 | Approve incident response and vendor escalation | Internal incident playbook, vendor contacts, escalation targets and a procedure to assess section 22 notices without delay |
-| P2 | Assess Brevo, WhatsApp/Meta, PayFast and Yoco individually before activation | Provider-specific contracts, locations, transfer ground, data map, consent/notice and tested controls |
+| P0 | Complete the Resend account-specific DPA and US-transfer review, and approve a POPIA section 72 ground for each intended notification flow | Executed DPA downloaded from the Resend dashboard, correct CBBS legal customer and authorised signatory verified, dated subprocessor list, transfer assessment and Information Officer/legal approval | Blocks any live transactional email dispatch |
+| P2 | Assess WhatsApp/Meta, PayFast and Yoco individually before activation | Provider-specific contracts, locations, transfer ground, data map, consent/notice and tested controls |
 
 **Do not enable live customer registration, owner sign-in, external notifications, payment collection or scheduled backup upload until the P0 gates relevant to that flow are closed.** The absence of current customer accounts does not remove the need to complete the assessment before launch.
 
@@ -196,12 +207,14 @@ A companion [data retention and deletion decision register](CBBS-DATA-RETENTION-
 
 1. **Protection of Personal Information Act 4 of 2013**, especially sections 19–22 and 72: https://www.justice.gov.za/legislation/acts/2013-004.pdf
 2. **Information Regulator privacy notice**, section on transborder flows: https://inforegulator.org.za/privacy-notice/
-3. **Supabase Data Processing Addendum:** https://supabase.com/legal/customer-resources/data-processing-addendum
-4. **Supabase Data Residency and Transfers FAQ**, version 1 dated 6 October 2026: https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq
-5. **Cloudflare Data Processing Addendum**, version 6.4 effective 3 April 2026: https://www.cloudflare.com/cloudflare-customer-dpa/
-6. **Cloudflare R2 data location and jurisdiction restrictions**, documentation last updated 8 December 2026: https://developers.cloudflare.com/r2/reference/data-location/
-7. **Cloudflare Durable Objects data location**, including jurisdiction scope and ID logging: https://developers.cloudflare.com/durable-objects/reference/data-location/
-8. **Cloudflare Workers Regional Services guidance:** https://developers.cloudflare.com/data-localization/how-to/workers/
-9. **GitHub Pages HTTPS and sensitive-transaction guidance:** https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https
+3. **Resend security and GDPR disclosures:** https://resend.com/security/gdpr (US data storage, 30-day standard-plan email/log retention and DPA availability).
+4. **Resend Data Processing Addendum:** https://resend.com/legal/dpa/ (public DPA; account-specific acceptance still to be verified).
+5. **Supabase Data Processing Addendum:** https://supabase.com/legal/customer-resources/data-processing-addendum
+6. **Supabase Data Residency and Transfers FAQ**, version 1 dated 6 October 2026: https://supabase.com/legal/privacy-resources/data-residency-and-transfers-faq
+7. **Cloudflare Data Processing Addendum**, version 6.4 effective 3 April 2026: https://www.cloudflare.com/cloudflare-customer-dpa/
+8. **Cloudflare R2 data location and jurisdiction restrictions**, documentation last updated 8 December 2026: https://developers.cloudflare.com/r2/reference/data-location/
+9. **Cloudflare Durable Objects data location**, including jurisdiction scope and ID logging: https://developers.cloudflare.com/durable-objects/reference/data-location/
+10. **Cloudflare Workers Regional Services guidance:** https://developers.cloudflare.com/data-localization/how-to/workers/
+11. **GitHub Pages HTTPS and sensitive-transaction guidance:** https://docs.github.com/en/pages/getting-started-with-github-pages/securing-your-github-pages-site-with-https
 
 The vendor pages and subprocessor lists can change. Re-check the live terms and location disclosures immediately before the responsible party signs off.
