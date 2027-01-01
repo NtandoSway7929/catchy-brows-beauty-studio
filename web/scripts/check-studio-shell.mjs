@@ -10,26 +10,29 @@ const siteChrome = fs.readFileSync(path.join(root, "site-chrome.tsx"), "utf8");
 const studioShell = fs.readFileSync(path.join(root, "studio/studio-shell.tsx"), "utf8");
 const css = fs.readFileSync(path.join(root, "globals.css"), "utf8");
 
-// Public navigation and enquiry UI must not be rendered inside the owner portal.
-assert.match(rootLayout, /<SiteChrome\\b/);
-assert.match(siteChrome, /pathname\\.startsWith\\("\/studio\/"\\)/);
-assert.match(siteChrome, /<Header \/>/);
-assert.match(siteChrome, /<Footer \/>/);
-assert.match(siteChrome, /<EnquiryDialog whatsapp=\{whatsapp\} email=\{email\} \/>/);
+// Public customer-facing chrome must not be rendered inside the owner portal.
+assert.ok(rootLayout.includes("<SiteChrome whatsapp={whatsapp} email={email}>"));
+assert.ok(siteChrome.includes('pathname.startsWith("/studio/")'));
+assert.ok(siteChrome.includes("<Header />"));
+assert.ok(siteChrome.includes("<Footer />"));
+assert.ok(siteChrome.includes("<EnquiryDialog whatsapp={whatsapp} email={email} />"));
 
-// Every admin workspace must be available from the persistent navigation shell.
-assert.match(studioLayout, /<StudioShell>/);
-assert.match(studioLayout, /<StudioAuthGate>/);
-assert.match(studioShell, /STUDIO_WORKSPACE_GROUPS/);
-assert.match(studioShell, /aria-current=\{active \? "page" : undefined\}/);
-assert.match(studioShell, /signOutWithBroker\(\)/);
-assert.match(studioShell, /https:\/\/catchybrowsbeautystudio\\.co\\.za\//);
+// Every owner workspace must remain behind the auth gate and available in navigation.
+assert.ok(studioLayout.includes("<StudioShell>"));
+assert.ok(studioLayout.includes("<StudioAuthGate>"));
+assert.ok(studioShell.includes("STUDIO_WORKSPACE_GROUPS"));
+assert.ok(studioShell.includes('aria-current={active ? "page" : undefined}'));
+assert.ok(studioShell.includes("signOutWithBroker()"));
+assert.ok(studioShell.includes("https://catchybrowsbeautystudio.co.za/"));
+assert.ok(studioShell.includes('aria-controls="studio-admin-navigation"'));
+assert.ok(studioShell.includes('id="studio-admin-navigation"'));
+assert.ok(studioShell.includes('event.key === "Escape"'));
+assert.ok(studioShell.includes('window.location.assign("/studio/security/")'));
 
-// Mobile navigation and responsive layout must exist, and remain keyboard operable.
-assert.match(studioShell, /aria-expanded=\{mobileOpen\}/);
-assert.match(studioShell, /event\.key === "Escape"/);
-assert.match(css, /\.studio-admin-sidebar\[data-open="true"\]/);
-assert.match(css, /\.studio-admin-backdrop/);
-assert.match(css, /@media \\(max-width: 860px\\)/);
+// Responsive and reduced-motion states are part of the portal contract.
+assert.ok(css.includes('.studio-admin-sidebar[data-open="true"]'));
+assert.ok(css.includes(".studio-admin-backdrop"));
+assert.ok(css.includes("@media (max-width: 860px)"));
+assert.ok(css.includes("@media (prefers-reduced-motion: reduce)"));
 
-console.log("CBBS admin portal shell, navigation, public-site separation and responsive checks passed.");
+console.log("CBBS admin portal shell, route separation, navigation and responsive checks passed.");
