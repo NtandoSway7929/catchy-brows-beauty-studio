@@ -1,6 +1,60 @@
 -- Automatically provision and link customer accounts only after Supabase verifies the email.
 -- Booking requests continue to enter the owner approval queue as status='requested'.
 
+create or replace function app_private.cbbs_queue_customer_account_welcome_on_link()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'pg_catalog'
+as $function$
+declare
+  v_email_confirmed_at timestamptz;
+  v_full_name text;
+begin
+  if new.auth_user_id is null then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' then
+    if old.auth_user_id is not distinct from new.auth_user_id then
+      return new;
+    end if;
+  end if;
+
+  select u.email_confirmed_at into v_email_confirmed_at
+  from auth.users u
+  where u.id = new.auth_user_id;
+
+  if v_email_confirmed_at is null then
+    return new;
+  end if;
+
+  select c.full_name into v_full_name
+  from public.customers c
+  where c.id = new.id;
+
+  insert into public.user_roles(user_id,role)
+  values(new.auth_user_id,'customer')
+  on conflict (user_id) do nothing;
+
+  perform app_private.cbbs_enqueue_customer_transactional_message(
+    new.id,
+    'customer.account_welcome',
+    'customer:' || new.id::text || ':account-welcome',
+    jsonb_build_object('customer_id',new.id,'full_name',coalesce(v_full_name,'CBBS Customer'))
+  );
+
+  return new;
+end;
+$function$;
+
+revoke all on function app_private.cbbs_queue_customer_account_welcome_on_link() from public, anon, authenticated;
+
+drop trigger if exists cbbs_customer_account_welcome_on_link on public.customers;
+create trigger cbbs_customer_account_welcome_on_link
+after insert or update of auth_user_id
+on public.customers
+for each row execute function app_private.cbbs_queue_customer_account_welcome_on_link();
+
 create or replace function app_private.cbbs_sync_verified_customer_account_on_signup()
 returns trigger
 language plpgsql
@@ -23,10 +77,11 @@ begin
   -- Run once when a new customer identity is verified, not on ordinary
   -- metadata updates after sign-in. An email change is processed only after
   -- Supabase confirms the replacement address.
-  if tg_op = 'UPDATE'
-     and old.email_confirmed_at is not null
-     and old.email is not distinct from new.email then
-    return new;
+  if tg_op = 'UPDATE' then
+    if old.email_confirmed_at is not null
+       and old.email is not distinct from new.email then
+      return new;
+    end if;
   end if;
 
   perform pg_advisory_xact_lock(
