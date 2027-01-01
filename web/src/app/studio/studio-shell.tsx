@@ -9,7 +9,7 @@ import { signOutWithBroker } from "@/lib/cbbs-api";
 import { STUDIO_WORKSPACE_GROUPS } from "./studio-overview-model";
 
 function normalisePath(pathname: string) {
-  return pathname.replace(/\\/+$/, "") || "/";
+  return pathname.replace(/\/+$/, "") || "/";
 }
 
 export function StudioShell({ children }: { children: React.ReactNode }) {
