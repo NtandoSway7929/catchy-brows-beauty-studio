@@ -432,7 +432,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         {kind === "appointment" && onlineIntakeConfigured
           ? <>
               {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_appointment_request" onToken={setTurnstileToken} />}
-              {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitAppointmentRequest}>{submissionBusy ? "Submitting…" : "Submit appointment request"}</button>}
+              {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={() => submitAppointmentRequest(requestFields)}>{submissionBusy ? "Submitting…" : "Submit appointment request"}</button>}
             </>
           : kind === "event" && onlineEventIntakeConfigured
             ? <>
