@@ -1,4 +1,4 @@
-// Server-side owner AAL2 refund reconciliation handler.
+// Server-side owner-authorized refund reconciliation handler.
 // Strictly follows Yoco's documented APIs and auth scopes:
 // 1. Checkout GET (GET https://payments.yoco.com/api/checkouts/:id, CBBS_YOCO_SECRET_KEY)
 //    verifies original checkout id, currency, amount, and paymentId.
@@ -35,7 +35,7 @@ export type OwnerAuthResult =
 
 export type RefundReconcileDependencies = {
   env: (name: string) => string;
-  verifyOwnerAal2: (request: Request) => Promise<OwnerAuthResult>;
+  verifyOwnerAccess: (request: Request) => Promise<OwnerAuthResult>;
   rpc: (name: RpcName, args: Record<string, unknown>) => Promise<RpcResult>;
   fetcher?: typeof fetch;
   now?: () => number;
@@ -370,7 +370,7 @@ export function createHandler(dependencies: RefundReconcileDependencies) {
       return jsonResponse(405, { code: "method_not_allowed" });
     }
 
-    const ownerAuth = await dependencies.verifyOwnerAal2(request);
+    const ownerAuth = await dependencies.verifyOwnerAccess(request);
     if (!ownerAuth.ok) {
       return jsonResponse(ownerAuth.status, { code: ownerAuth.code });
     }
