@@ -35,6 +35,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0
 const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_MULTIPART_BYTES = MAX_IMAGE_BYTES + 96 * 1024;
+const TURNSTILE_EXPECTED_HOSTNAME = "catchybrowsbeautystudio.co.za";
 
 type ParsedBody = {
   body: unknown;
@@ -170,17 +171,50 @@ function trustedClientIp(request: Request): string | null {
   return value.toLowerCase();
 }
 
-async function hmacFingerprint(ip: string, secret: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
+function getSupabaseServerSecretKey(env: (name: string) => string): string {
+  // Supabase injects server-only API keys into Edge Functions. Prefer the
+  // current named secret-key map; retain legacy fallbacks for older projects.
+  try {
+    const parsed: unknown = JSON.parse(env("SUPABASE_SECRET_KEYS"));
+    if (isRecord(parsed) && typeof parsed.default === "string" && parsed.default.length >= 32) {
+      return parsed.default;
+    }
+  } catch {
+    // Fall through to the legacy environment variables.
+  }
+
+  const legacyKey = env("SUPABASE_SERVICE_ROLE_KEY");
+  if (legacyKey.length >= 32) return legacyKey;
+  const singleKey = env("SUPABASE_SECRET_KEY");
+  return singleKey.length >= 32 ? singleKey : "";
+}
+
+async function hmacFingerprint(ip: string, serverSecret: string): Promise<string> {
+  // Derive a purpose-specific HMAC key from Supabase's server-only key. This
+  // avoids storing a second manually managed secret while keeping the rate
+  // limit fingerprint key cryptographically separated from API-key use.
+  const masterKey = await crypto.subtle.importKey(
     "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
+    new TextEncoder().encode(serverSecret),
+    "HKDF",
+    false,
+    ["deriveKey"],
+  );
+  const signingKey = await crypto.subtle.deriveKey(
+    {
+      name: "HKDF",
+      hash: "SHA-256",
+      salt: new TextEncoder().encode("cbbs-public-appointment-intake"),
+      info: new TextEncoder().encode("rate-limit-fingerprint:v1"),
+    },
+    masterKey,
+    { name: "HMAC", hash: "SHA-256", length: 256 },
     false,
     ["sign"],
   );
   const signature = await crypto.subtle.sign(
     "HMAC",
-    key,
+    signingKey,
     new TextEncoder().encode(ip),
   );
   return Array.from(new Uint8Array(signature))
@@ -265,9 +299,8 @@ export function createHandler(dependencies: IntakeDependencies) {
     }
 
     const turnstileSecret = dependencies.env("TURNSTILE_SECRET_KEY");
-    const expectedHostname = dependencies.env("CBBS_TURNSTILE_EXPECTED_HOSTNAME").toLowerCase();
-    const hmacSecret = dependencies.env("CBBS_RATE_LIMIT_HMAC_SECRET");
-    if (!turnstileSecret || !expectedHostname || hmacSecret.length < 32) {
+    const supabaseServerSecret = getSupabaseServerSecretKey(dependencies.env);
+    if (!turnstileSecret || !supabaseServerSecret) {
       return jsonResponse(origin, { message: "Appointment submission is temporarily unavailable." }, 503);
     }
 
@@ -304,7 +337,7 @@ export function createHandler(dependencies: IntakeDependencies) {
         | null;
       if (
         verification?.success !== true
-        || verification.hostname?.toLowerCase() !== expectedHostname
+        || verification.hostname?.toLowerCase() !== TURNSTILE_EXPECTED_HOSTNAME
         || verification.action !== APPOINTMENT_ACTION
       ) {
         return jsonResponse(origin, { message: "The security check expired or could not be verified. Please complete it again." }, 403);
@@ -312,7 +345,7 @@ export function createHandler(dependencies: IntakeDependencies) {
 
       // Count only requests that have passed single-use Turnstile verification.
       // This prevents callers with fake tokens from exhausting a shared IP limit.
-      const fingerprint = await hmacFingerprint(clientIp, hmacSecret);
+      const fingerprint = await hmacFingerprint(clientIp, supabaseServerSecret);
       const rateResult = await dependencies.rpc(
         "cbbs_allow_public_appointment_intake",
         { p_request_fingerprint: fingerprint },

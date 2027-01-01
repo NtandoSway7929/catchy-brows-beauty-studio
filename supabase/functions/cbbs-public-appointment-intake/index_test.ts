@@ -2,6 +2,7 @@ import { createHandler, type IntakeDependencies, type RpcName, type RpcResult } 
 
 const allowedOrigin = "https://catchybrowsbeautystudio.co.za";
 const expectedHostname = "catchybrowsbeautystudio.co.za";
+const supabaseServerSecret = "test-supabase-server-secret-key-with-at-least-32-characters";
 const appointmentId = "8c69b02f-1c18-4d74-9a8c-3f1d9a61b3c0";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -35,14 +36,17 @@ function harness(options: {
   forwardedIp?: string;
   duplicateImage?: boolean;
   uploadFails?: boolean;
+  turnstileSecret?: string;
+  supabaseSecret?: string | null;
 } = {}) {
   const events: string[] = [];
   const dependencies: IntakeDependencies = {
     env: (name) => ({
       SB_REGION: options.region ?? "eu-west-1",
-      CBBS_TURNSTILE_EXPECTED_HOSTNAME: expectedHostname,
-      TURNSTILE_SECRET_KEY: "test-secret",
-      CBBS_RATE_LIMIT_HMAC_SECRET: "test-rate-limit-secret-with-at-least-32-characters",
+      TURNSTILE_SECRET_KEY: options.turnstileSecret ?? "test-secret",
+      SUPABASE_SECRET_KEYS: options.supabaseSecret === null
+        ? ""
+        : JSON.stringify({ default: options.supabaseSecret ?? supabaseServerSecret }),
     }[name] ?? ""),
     rpc: async (name: RpcName, _args: Record<string, unknown>): Promise<RpcResult> => {
       events.push("rpc:" + name);
@@ -137,6 +141,20 @@ Deno.test("answers the canonical production-origin preflight without calling ser
   assert(response.status === 204, "Preflight did not return 204");
   assert(response.headers.get("Access-Control-Allow-Origin") === allowedOrigin, "Wrong CORS origin");
   assert(test.events.length === 0, "Preflight called a downstream service");
+});
+
+Deno.test("fails closed when the Turnstile verification secret is missing", async () => {
+  const test = harness({ turnstileSecret: "" });
+  const response = await test.handler(test.request());
+  assert(response.status === 503, "Missing Turnstile secret did not fail closed");
+  assert(test.events.length === 0, "Missing Turnstile secret reached a downstream service");
+});
+
+Deno.test("fails closed when the Supabase server-only key is unavailable", async () => {
+  const test = harness({ supabaseSecret: null });
+  const response = await test.handler(test.request());
+  assert(response.status === 503, "Missing Supabase server key did not fail closed");
+  assert(test.events.length === 0, "Missing Supabase server key reached a downstream service");
 });
 
 Deno.test("fails closed when the trusted edge IP header is absent", async () => {
