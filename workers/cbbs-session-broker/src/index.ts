@@ -1422,8 +1422,18 @@ async function customerSignUp(
   const body = await readJsonLimited(request);
   const email = typeof body?.email === "string" ? body.email.trim() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  if (!email || email.length > 254 || !email.includes("@") ||
-      password.length < 8 || password.length > 4096) {
+  const fullName = typeof body?.fullName === "string" ? body.fullName.trim() : "";
+  const phone = typeof body?.phone === "string" ? body.phone.trim() : "";
+  const phoneDigits = phone.replace(/[^0-9]/g, "");
+  if (
+    !email || email.length > 254 || !email.includes("@") ||
+    password.length < 8 || password.length > 4096 ||
+    fullName.length < 2 || fullName.length > 160 ||
+    (phone.length > 0 && (
+      !/^[+0-9(). -]{7,24}$/.test(phone) ||
+      phoneDigits.length < 7 || phoneDigits.length > 15
+    ))
+  ) {
     return jsonResponse({ error: "invalid_registration" }, 400);
   }
 
@@ -1453,7 +1463,14 @@ async function customerSignUp(
       body: JSON.stringify({
         email,
         password,
-        options: { emailRedirectTo: new URL("/account", env.APP_ORIGIN).toString() }
+        options: {
+          emailRedirectTo: new URL("/account", env.APP_ORIGIN).toString(),
+          data: {
+            cbbs_customer_signup: true,
+            full_name: fullName,
+            phone: phone || null,
+          },
+        }
       }),
       signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
       redirect: "error"
