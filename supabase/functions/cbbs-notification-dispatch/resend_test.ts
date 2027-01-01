@@ -46,8 +46,10 @@ Deno.test("Resend stays disabled without explicit enablement", async () => {
 
 Deno.test("Resend stays disabled when sender settings or API credentials are invalid", () => {
   const invalidSender = createResendTransport(env({ CBBS_RESEND_SENDER_EMAIL: "not-an-email" }));
+  const wrongDomain = createResendTransport(env({ CBBS_RESEND_SENDER_EMAIL: "booking@example.com" }));
   const missingKey = createResendTransport(env({ CBBS_RESEND_API_KEY: "" }));
   assert(invalidSender.readyChannels.length === 0, "Invalid sender enabled email dispatch");
+  assert(wrongDomain.readyChannels.length === 0, "Non-CBBS sender domain enabled email dispatch");
   assert(missingKey.readyChannels.length === 0, "Missing API key enabled email dispatch");
 });
 
