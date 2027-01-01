@@ -595,8 +595,8 @@ describe("CBBS first-party session broker", () => {
       return Response.json({
         is_owner: true,
         current_aal: "aal1",
-        required_aal: "aal2",
-        access_granted: false
+        required_aal: "aal1",
+        access_granted: true
       });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -1093,7 +1093,7 @@ describe("CBBS first-party session broker", () => {
 });
 
 describe("CBBS allowlisted application API", () => {
-  it("forwards an owner RPC only after the cookie session and AAL2 owner status are verified", async () => {
+  it("forwards an owner RPC for a password-authenticated owner session", async () => {
     const { response: login } = await signIn({ email: "owner@example.test" });
     const sid = cookieValue(login);
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
@@ -1101,8 +1101,8 @@ describe("CBBS allowlisted application API", () => {
       if (url.includes("/rest/v1/rpc/cbbs_owner_mfa_status")) {
         return Response.json({
           is_owner: true,
-          current_aal: "aal2",
-          required_aal: "aal2",
+          current_aal: "aal1",
+          required_aal: "aal1",
           access_granted: true
         });
       }
@@ -1132,15 +1132,15 @@ describe("CBBS allowlisted application API", () => {
     expect(String(fetchMock.mock.calls[1][0])).toContain("/rest/v1/rpc/cbbs_owner_confirm_appointment");
   });
 
-  it("blocks owner RPC execution for AAL1 even when the account has the owner role", async () => {
+  it("blocks owner RPC execution when the session is not the assigned owner", async () => {
     const { response: login } = await signIn({ email: "owner-aal1@example.test" });
     const sid = cookieValue(login);
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       expect(String(input)).toContain("/rest/v1/rpc/cbbs_owner_mfa_status");
       return Response.json({
-        is_owner: true,
+        is_owner: false,
         current_aal: "aal1",
-        required_aal: "aal2",
+        required_aal: "aal1",
         access_granted: false
       });
     });
@@ -1160,7 +1160,7 @@ describe("CBBS allowlisted application API", () => {
     );
 
     expect(response.status).toBe(403);
-    expect(await response.json()).toEqual({ error: "owner_aal2_required" });
+    expect(await response.json()).toEqual({ error: "owner_access_required" });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -1263,19 +1263,19 @@ describe("CBBS allowlisted application API", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("invokes cbbs-refund-reconcile for an AAL2 owner and blocks non-owner or AAL1 callers", async () => {
+  it("invokes cbbs-refund-reconcile for a password-authenticated owner and blocks non-owners", async () => {
     const refundId = "77777777-7777-4777-8777-777777777777";
     const { response: ownerLogin } = await signIn({ email: "owner@example.test" });
     const ownerSid = cookieValue(ownerLogin);
 
     let edgeFunctionCalled = false;
-    const aal1FetchMock = vi.fn(async (input: RequestInfo | URL) => {
+    const nonOwnerFetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/rest/v1/rpc/cbbs_owner_mfa_status")) {
         return Response.json({
-          is_owner: true,
+          is_owner: false,
           current_aal: "aal1",
-          required_aal: "aal2",
+          required_aal: "aal1",
           access_granted: false
         });
       }
@@ -1297,16 +1297,16 @@ describe("CBBS allowlisted application API", () => {
       makeContext()
     );
     expect(blocked.status).toBe(403);
-    expect(await blocked.json()).toEqual({ error: "owner_aal2_required" });
+    expect(await blocked.json()).toEqual({ error: "owner_access_required" });
     expect(edgeFunctionCalled).toBe(false);
 
-    const aal2FetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const ownerFetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       if (url.includes("/rest/v1/rpc/cbbs_owner_mfa_status")) {
         return Response.json({
           is_owner: true,
-          current_aal: "aal2",
-          required_aal: "aal2",
+          current_aal: "aal1",
+          required_aal: "aal1",
           access_granted: true
         });
       }
