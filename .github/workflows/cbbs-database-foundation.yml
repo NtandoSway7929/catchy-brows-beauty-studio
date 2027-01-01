@@ -251,6 +251,8 @@ jobs:
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_customer_self_service_tests.sql
       - name: Verify owner customer account-linking queue and verified-email linking
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_customer_account_linking_tests.sql
+      - name: Verify verified customer sign-up and appointment booking auto-link
+        run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_customer_signup_booking_autolink_tests.sql
       - name: Verify owner customer directory search and appointment history
         run: psql -v ON_ERROR_STOP=1 -f supabase/tests/database/phase2_owner_customer_directory_tests.sql
       - name: Verify owner customer profile updates and audit trail

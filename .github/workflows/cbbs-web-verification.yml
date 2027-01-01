@@ -34,6 +34,8 @@ jobs:
         run: node scripts/check-first-party-api-boundary.mjs
       - name: Verify public intake privacy disclosure
         run: node scripts/check-public-intake-privacy.mjs
+      - name: Verify customer account and appointment integration
+        run: node scripts/check-customer-booking-integration.mjs
       - name: Verify owner payments reconciliation UI contract
         run: node scripts/check-owner-payments-ui.mjs
       - name: Verify studio overview dashboard UI contract

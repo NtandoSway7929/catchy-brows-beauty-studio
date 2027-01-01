@@ -71,10 +71,31 @@ Deno.test("Resend sends reviewed plain text with bearer auth, tag correlation an
   assert(captured.body?.from === "Catchy Brows Beauty Studio <bookings@catchybrowsbeautystudio.co.za>", "Sender identity was not formatted");
   assert(JSON.stringify(captured.body?.to) === JSON.stringify(["customer@example.invalid"]), "Recipient missing");
   assert(captured.body?.text === message.content.text, "Plain text template not included");
-  assert(!("html" in (captured.body ?? {})), "Adapter unexpectedly sent HTML");
+  assert(typeof captured.body?.html === "string", "Branded HTML was not included");
+  assert(String(captured.body?.html).includes("Catchy Brows"), "Branded wordmark was not included");
+  assert(String(captured.body?.html).includes("#7b3fb3"), "CBBS brand colour was not applied");
   const tags = captured.body?.tags as Array<Record<string, string>>;
   assert(tags[0]?.name === "cbbs_notification_id" && tags[0]?.value === id, "Outbox correlation tag missing");
   assert(result.accepted && result.providerReference === id, "Provider acceptance/reference not parsed");
+});
+
+Deno.test("Resend escapes message text before inserting it into branded HTML", async () => {
+  const hostileMessage: DeliveryMessage = {
+    ...message,
+    content: {
+      ...message.content,
+      text: "Hello <img src=x onerror=alert(1)>",
+    },
+  };
+  let html = "";
+  const transport = createResendTransport(env(), async (_input, init) => {
+    const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+    html = String(body.html ?? "");
+    return Response.json({ id }, { status: 200 });
+  });
+  await transport.send(hostileMessage);
+  assert(html.includes("&lt;img"), "Untrusted text was not HTML-escaped");
+  assert(!html.includes("<img"), "Untrusted text became a live HTML element");
 });
 
 Deno.test("Resend rejects malformed provider message references", async () => {

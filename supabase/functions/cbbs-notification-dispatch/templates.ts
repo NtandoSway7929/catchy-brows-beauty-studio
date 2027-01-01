@@ -613,7 +613,7 @@ function renderAppointmentEvent(
 /**
  * Render only event types and channel combinations that have an inspected,
  * versioned template. Unknown or malformed payloads fail closed with null.
- * All customer-facing output is plain text; arbitrary payload copy is ignored.
+ * Template copy stays plain text and is fixed here; the Resend adapter applies a branded, escaped HTML wrapper.
  */
 export function renderNotification(
   eventType: string,
@@ -622,6 +622,31 @@ export function renderNotification(
 ): RenderedNotification | null {
   if (!isRecord(payloadValue)) return null;
   if (channel !== "email" && channel !== "whatsapp" && channel !== "internal") return null;
+
+  if (eventType === "customer.account_welcome") {
+    if (channel !== "email") return null;
+    const customerId = requiredUuid(payloadValue, "customer_id");
+    const fullName = requiredText(payloadValue, "full_name", 160);
+    if (!customerId || !fullName) return null;
+    return customer(
+      "customer-account-welcome-v1",
+      "email",
+      "Welcome to Catchy Brows Beauty Studio",
+      [
+        `Hello ${fullName},`,
+        "",
+        "Your email address has been verified and your CBBS customer account is ready.",
+        "Your customer account is linked to your studio customer record. Appointment requests made with this verified email address can now appear in your account.",
+        "Appointment requests are not confirmed until the studio has checked availability and approved the booking.",
+        "",
+        "Sign in to your account:",
+        "https://admin.catchybrowsbeautystudio.co.za/account",
+        "",
+        "Catchy Brows Beauty Studio",
+        "Matsulu, Mpumalanga",
+      ].join("\n"),
+    );
+  }
 
   if (eventType === "training.payment_obligation_missing" || eventType === "event.payment_obligation_missing") {
     return renderObligationMissing(eventType, channel, payloadValue);

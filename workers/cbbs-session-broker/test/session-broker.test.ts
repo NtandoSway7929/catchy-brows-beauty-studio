@@ -1233,12 +1233,17 @@ describe("CBBS allowlisted application API", () => {
       const body = JSON.parse(String(init?.body)) as {
         email: string;
         password: string;
-        options: { emailRedirectTo: string };
+        options: { emailRedirectTo: string; data: { cbbs_customer_signup: boolean; full_name: string; phone: string | null } };
       };
       expect(body.email).toBe("new-customer@example.test");
       expect(body.password).toBe("synthetic-password");
-      expect(body.options.emailRedirectTo).toBe(new URL("/account", testEnv.APP_ORIGIN).toString());
+      expect(body.options.emailRedirectTo).toBe(new URL("/account", testEnv.ASSET_ORIGIN).toString());
       expect(body.options.emailRedirectTo).not.toBe("https://attacker.example/steal-session");
+      expect(body.options.data).toEqual({
+        cbbs_customer_signup: true,
+        full_name: "New Customer",
+        phone: "+27821234567",
+      });
       return Response.json({ user: { id: "customer-signup-id" } });
     });
     vi.stubGlobal("fetch", fetchMock);
@@ -1250,6 +1255,8 @@ describe("CBBS allowlisted application API", () => {
         body: JSON.stringify({
           email: "new-customer@example.test",
           password: "synthetic-password",
+          fullName: "New Customer",
+          phone: "+27821234567",
           emailRedirectTo: "https://attacker.example/steal-session"
         })
       }),

@@ -175,7 +175,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
     setSelected(old => old.includes(value) ? old.filter(item => item !== value) : [...old,value]);
     setReview(false); resetSubmission();
   };
-  const submit = (e: React.FormEvent<HTMLFormElement>) => {
+  const submit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if ((kind === "appointment" || kind === "event") && !selected.length) { setMessage("Select at least one service."); return; }
     const data = new FormData(e.currentTarget);
@@ -185,10 +185,19 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
     const entries = Object.entries(values).filter(([, value]) => value.trim()).map(([key, value]) => `${key}: ${value}`);
     setRequestFields(values);
     setBody([`Catchy Brows Beauty Studio: ${kind} enquiry`, ...entries, selected.length ? `Services: ${selected.join(", ")}` : "", kind === "appointment" ? `Location: ${location}` : ""].filter(Boolean).join("\n"));
-    setMessage(""); setSubmissionError(""); setSubmissionReference(""); setIdempotencyKey(""); setReview(true);
+    setMessage("");
+    setSubmissionError("");
+    if (kind === "appointment") {
+      setReview(false);
+      await submitAppointmentRequest(values);
+      return;
+    }
+    setSubmissionReference("");
+    setIdempotencyKey("");
+    setReview(true);
   };
 
-  async function submitAppointmentRequest() {
+  async function submitAppointmentRequest(values: Record<string, string>) {
     const configuredSupabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
     const supabaseUrl = configuredSupabaseUrl.endsWith("/")
       ? configuredSupabaseUrl.slice(0, -1)
@@ -212,14 +221,14 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
 
     setSubmissionBusy(true); setSubmissionError("");
     try {
-      const localStart = `${requestFields["Preferred date"]}T${requestFields["Preferred time"]}:00+02:00`;
+      const localStart = `${values["Preferred date"]}T${values["Preferred time"]}:00+02:00`;
       const requestedStart = new Date(localStart);
       if (!Number.isFinite(requestedStart.getTime())) throw new Error("Enter a valid preferred date and time.");
 
       const key = idempotencyKey || crypto.randomUUID();
       setIdempotencyKey(key);
       const customerMessage = [
-        requestFields.Message || "",
+        values.Message || "",
         location === "House call around Matsulu" ? "Location request: House call around Matsulu." : "",
         location === "Outside Matsulu" ? "Location request: Outside Matsulu; owner quotation required." : "",
       ].filter(Boolean).join(String.fromCharCode(10));
@@ -227,11 +236,11 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       const formData = new FormData();
       formData.set("turnstileToken", turnstileToken);
       formData.set("request", JSON.stringify({
-        fullName: requestFields.Name,
-        contact: requestFields.Contact,
+        fullName: values.Name,
+        contact: values.Contact,
         requestedStartAt: requestedStart.toISOString(),
         locationType: location === "Studio" ? "studio" : "house_call",
-        address: location === "Studio" ? null : requestFields.Address || null,
+        address: location === "Studio" ? null : values.Address || null,
         customerMessage: customerMessage || null,
         serviceSlugs,
         idempotencyKey: key,
@@ -377,7 +386,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
 
   const destination = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(body)}` : email ? `mailto:${email}?subject=${encodeURIComponent("Studio enquiry")}&body=${encodeURIComponent(body)}` : "";
   return <div className="form-panel">
-    <p className="form-note">{kind === "event" ? "This is an event enquiry, not a booking. The studio will review the details and prepare a quote; no date or services are reserved by submitting this form." : "Requests are reviewed by the studio. A preferred date does not confirm availability."}</p>
+    <p className="form-note">{kind === "event" ? "This is an event enquiry, not a booking. The studio will review the details and prepare a quote; no date or services are reserved by submitting this form." : kind === "appointment" ? "Submit your appointment request directly to the studio. It is recorded in the admin dashboard for owner review; the requested date and time are not confirmed until the studio approves them." : "Requests are reviewed by the studio. A preferred date does not confirm availability."}</p>
     <form onSubmit={submit} onChange={() => { setReview(false); resetSubmission(); }} className="request-form">
       <p className="form-note">We use the details you provide to respond to this enquiry and, where relevant, manage the resulting booking or service. Read the <Link href="/information/privacy">draft Privacy Policy</Link> for information about how details are handled. Please do not include passwords, payment-card details or sensitive personal information. Sending this form does not enrol you in marketing or give permission to publish feedback or photographs.</p>
       {field("Name", "Your name")}{field("Contact", "Your contact number or email")}
@@ -406,31 +415,38 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
       {kind === "feedback" && <><label className="field-label">Your feedback<textarea name="Feedback" required rows={4} /></label><label className="consent-label"><input type="checkbox" name="Publication permission" value="I agree to be contacted about publishing this feedback" /> I agree to be contacted about publishing this feedback.</label></>}
       {kind !== "feedback" && <label className="field-label">Additional details<textarea name="Message" rows={4} /></label>}
       {message && <p role="alert">{message}</p>}
-      <button className="button" type="submit">Review enquiry</button>
+      {kind === "appointment" && onlineIntakeConfigured && !submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_appointment_request" onToken={setTurnstileToken} />}
+      {kind === "appointment" && submissionReference && <div className="account-message" role="status">
+        <strong>Appointment request received.</strong>
+        <p>Your request is now recorded for the studio owner to review. This is not a confirmed appointment; the studio will check availability and confirm the booking.</p>
+        <p>Reference: <strong>{submissionReference}</strong></p>
+      </div>}
+      {kind === "appointment" && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
+      {kind === "appointment" && !onlineIntakeConfigured && <p className="account-error" role="alert">Online booking is not configured yet. Please contact the studio directly.</p>}
+      {kind === "appointment"
+        ? <button className="button" type="submit" disabled={!onlineIntakeConfigured || submissionBusy || !turnstileToken || Boolean(submissionReference)}>{submissionBusy ? "Submitting request…" : "Submit appointment request"}</button>
+        : <button className="button" type="submit">Review enquiry</button>}
     </form>
-    {review && <div className="review-panel" role="status"><h2>Review your enquiry</h2><pre>{body}</pre>
-      {(kind === "appointment" || kind === "event" || kind === "training") && submissionReference ? <p className="account-message">{kind === "event" ? "Your event enquiry has been received. The studio will review it and prepare a quote; this is not a booking or reservation." : kind === "training" ? "Your training enquiry has been received. The studio will review requirements and send a quotation." : "Your request has been received. The studio must still review availability and confirm the appointment."} Reference: <strong>{submissionReference}</strong>.</p> : <>
-        {kind === "appointment" && onlineIntakeConfigured
-          ? <>
-              {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_appointment_request" onToken={setTurnstileToken} />}
-              {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitAppointmentRequest}>{submissionBusy ? "Submitting…" : "Submit appointment request"}</button>}
-            </>
-          : kind === "event" && onlineEventIntakeConfigured
-            ? <>
-                {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_event_enquiry" onToken={setTurnstileToken} />}
-                {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitEventRequest}>{submissionBusy ? "Submitting…" : "Submit event enquiry"}</button>}
-              </>
-          : kind === "training" && onlineIntakeConfigured
-            ? <>
-                {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_training_enquiry" onToken={setTurnstileToken} />}
-                {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitTrainingRequest}>{submissionBusy ? "Submitting…" : "Submit training enquiry"}</button>}
-              </>
-            : destination
-              ? <><p className="form-note">Online submission is not configured yet. You can still send the reviewed details directly.</p><a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a></>
-              : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
-        {(kind === "appointment" || kind === "event" || kind === "training") && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
-        {(kind === "appointment" || kind === "event" || kind === "training") && destination && !submissionReference && <p className="form-note">Prefer direct contact or having trouble with the security check? <a className="text-link" href={destination}>Send these details through {whatsapp ? "WhatsApp" : "email"}</a>.</p>}
-      </>}
+    {review && kind !== "appointment" && <div className="review-panel" role="status"><h2>Review your enquiry</h2><pre>{body}</pre>
+      {(kind === "event" || kind === "training") && submissionReference
+        ? <p className="account-message">{kind === "event" ? "Your event enquiry has been received. The studio will review it and prepare a quote; this is not a booking or reservation." : "Your training enquiry has been received. The studio will review requirements and send a quotation."} Reference: <strong>{submissionReference}</strong>.</p>
+        : <>
+            {kind === "event" && onlineEventIntakeConfigured
+              ? <>
+                  {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_event_enquiry" onToken={setTurnstileToken} />}
+                  {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitEventRequest}>{submissionBusy ? "Submitting…" : "Submit event enquiry"}</button>}
+                </>
+              : kind === "training" && onlineIntakeConfigured
+                ? <>
+                    {!submissionReference && <TurnstileChallenge key={turnstileReset} siteKey={turnstileSiteKey} action="cbbs_training_enquiry" onToken={setTurnstileToken} />}
+                    {!submissionReference && <button className="button" type="button" disabled={submissionBusy || !turnstileToken} onClick={submitTrainingRequest}>{submissionBusy ? "Submitting…" : "Submit training enquiry"}</button>}
+                  </>
+                : destination
+                  ? <><p className="form-note">Online submission is not configured yet. You can still send the reviewed details directly.</p><a className="button" href={destination}>Open {whatsapp ? "WhatsApp" : "email"} to send</a></>
+                  : <p>The studio contact is awaiting confirmation. This preview has not sent or saved your enquiry.</p>}
+            {(kind === "event" || kind === "training") && submissionError && <p className="account-error" role="alert">{submissionError}</p>}
+            {(kind === "event" || kind === "training") && destination && !submissionReference && <p className="form-note">Prefer direct contact or having trouble with the security check? <a className="text-link" href={destination}>Send these details through {whatsapp ? "WhatsApp" : "email"}</a>.</p>}
+        </>}
       <button className="outline-button" onClick={() => setReview(false)}>Edit details</button>
     </div>}
   </div>;

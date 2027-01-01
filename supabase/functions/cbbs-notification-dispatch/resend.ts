@@ -16,6 +16,55 @@ function validEmail(value: string): boolean {
   return value.length <= 254 && EMAIL.test(value);
 }
 
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function brandedHtml(subject: string, text: string): string {
+  const accountUrl = "https://admin.catchybrowsbeautystudio.co.za/account";
+  const paragraphs = text.split(/\n\s*\n/).map((paragraph) => {
+    const safe = escapeHtml(paragraph).replaceAll(
+      escapeHtml(accountUrl),
+      `<a href="${accountUrl}" style="color:#7b3fb3;font-weight:700;text-decoration:underline;">Open your account</a>`,
+    );
+    return safe
+      ? `<p style="margin:0 0 16px;color:#39313f;font:15px/1.7 Arial,Helvetica,sans-serif;">${safe.replace(/\n/g, "<br>")}</p>`
+      : `<div style="height:8px;line-height:8px;font-size:8px;">&nbsp;</div>`;
+  }).join("");
+
+  return `<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:28px 12px;background:#f5f2f8;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;">
+    <tr><td align="center">
+      <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;border-collapse:collapse;background:#ffffff;border-top:5px solid #7b3fb3;">
+        <tr><td style="padding:28px 32px 22px;border-bottom:1px solid #ded8e7;">
+          <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+            <td width="46" height="46" align="center" valign="middle" style="width:46px;height:46px;background:#7b3fb3;color:#ffffff;font:bold 18px Georgia,serif;">CB</td>
+            <td style="padding-left:14px;color:#7b3fb3;font:bold 21px/1.15 Arial,Helvetica,sans-serif;">Catchy Brows<br><span style="color:#625b6a;font-size:11px;font-weight:700;letter-spacing:2px;">BEAUTY STUDIO</span></td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:30px 32px 22px;">
+          <h1 style="margin:0 0 22px;color:#211a2a;font:700 24px/1.25 Arial,Helvetica,sans-serif;">${escapeHtml(subject)}</h1>
+          ${paragraphs}
+        </td></tr>
+        <tr><td style="padding:18px 32px 24px;border-top:1px solid #ded8e7;color:#625b6a;font:12px/1.6 Arial,Helvetica,sans-serif;">
+          Catchy Brows Beauty Studio · Matsulu, Mpumalanga<br>
+          <a href="https://catchybrowsbeautystudio.co.za" style="color:#7b3fb3;text-decoration:underline;">catchybrowsbeautystudio.co.za</a>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+}
+
 /** Resend adapter. It is inert unless the explicit enable switch and all config exist. */
 export function createResendTransport(env: Environment, fetcher: Fetcher = fetch): NotificationTransport {
   const enabled = env("CBBS_EMAIL_DISPATCH_ENABLED").trim().toLowerCase() === "true";
@@ -58,6 +107,7 @@ export function createResendTransport(env: Environment, fetcher: Fetcher = fetch
         to: [message.recipientEmail.trim()],
         subject: message.content.subject,
         text: message.content.text,
+        html: brandedHtml(message.content.subject, message.content.text),
         // Correlation is limited to the opaque outbox UUID. The webhook handler
         // deliberately ignores Resend's recipient, subject and message content.
         tags: [{ name: "cbbs_notification_id", value: message.notificationId }],
