@@ -3,7 +3,7 @@ import { createHandler } from "./handler.ts";
 
 export default {
   fetch: withSupabase({ auth: "required" }, async (request, context) => {
-    const verifyOwnerAal2 = async () => {
+    const verifyOwnerAccess = async () => {
       const result = await context.supabase.rpc("cbbs_owner_mfa_status");
       const status = Array.isArray(result.data) ? result.data[0] : result.data;
       const userId = context.user?.id ?? "";
@@ -20,7 +20,7 @@ export default {
     };
 
     return createHandler({
-      verifyOwnerAal2,
+      verifyOwnerAccess,
       readMetadata: async (appointmentId) => {
         const result = await context.supabaseAdmin
           .from("appointment_reference_images")
