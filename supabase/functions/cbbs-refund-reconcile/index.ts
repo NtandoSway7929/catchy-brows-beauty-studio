@@ -12,10 +12,9 @@ export default {
         || !status
         || status.is_owner !== true
         || status.access_granted !== true
-        || status.current_aal !== "aal2"
         || !userId
       ) {
-        return { ok: false, status: 403, code: "owner_aal2_required" };
+        return { ok: false, status: 403, code: "owner_access_required" };
       }
       return { ok: true, userId };
     };
