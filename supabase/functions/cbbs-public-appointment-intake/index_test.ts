@@ -1,7 +1,7 @@
 import { createHandler, type IntakeDependencies, type RpcName, type RpcResult } from "./handler.ts";
 
-const allowedOrigin = "https://ntandosway7929.github.io";
-const expectedHostname = "ntandosway7929.github.io";
+const allowedOrigin = "https://catchybrowsbeautystudio.co.za";
+const expectedHostname = "catchybrowsbeautystudio.co.za";
 const appointmentId = "8c69b02f-1c18-4d74-9a8c-3f1d9a61b3c0";
 
 function assert(condition: unknown, message: string): asserts condition {
@@ -40,7 +40,6 @@ function harness(options: {
   const dependencies: IntakeDependencies = {
     env: (name) => ({
       SB_REGION: options.region ?? "eu-west-1",
-      CBBS_ALLOWED_ORIGIN: allowedOrigin,
       CBBS_TURNSTILE_EXPECTED_HOSTNAME: expectedHostname,
       TURNSTILE_SECRET_KEY: "test-secret",
       CBBS_RATE_LIMIT_HMAC_SECRET: "test-rate-limit-secret-with-at-least-32-characters",
@@ -119,14 +118,20 @@ Deno.test("rejects business processing outside the configured EU region", async 
   assert(test.events.length === 0, "A non-EU invocation reached Turnstile or the database");
 });
 
-Deno.test("allows only the configured website origin", async () => {
-  const test = harness({ origin: "https://attacker.example" });
-  const response = await test.handler(test.request());
-  assert(response.status === 403, "Unexpected origin was accepted");
-  assert(test.events.length === 0, "Rejected origin reached a downstream service");
+Deno.test("rejects the retired GitHub Pages origin and unrelated websites", async () => {
+  for (const origin of [
+    "https://ntandosway7929.github.io",
+    "https://attacker.example",
+    "https://catchybrowsbeautystudio.co.za.attacker.example",
+  ]) {
+    const test = harness({ origin });
+    const response = await test.handler(test.request());
+    assert(response.status === 403, `Unexpected origin was accepted: ${origin}`);
+    assert(test.events.length === 0, `Rejected origin reached a downstream service: ${origin}`);
+  }
 });
 
-Deno.test("answers the configured browser preflight without calling services", async () => {
+Deno.test("answers the canonical production-origin preflight without calling services", async () => {
   const test = harness();
   const response = await test.handler(test.request(undefined, "OPTIONS"));
   assert(response.status === 204, "Preflight did not return 204");
