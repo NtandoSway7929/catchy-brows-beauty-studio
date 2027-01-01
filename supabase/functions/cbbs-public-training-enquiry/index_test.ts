@@ -84,7 +84,7 @@ Deno.test("uses shared CBBS intake secrets as a fallback with training-specific 
 
   const handler = createHandler({
     env: (name) => envMap[name] ?? "",
-    rpc: () => Promise.resolve({ data: name === "cbbs_allow_public_training_enquiry" ? true : "44444444-4444-4444-8444-444444444444", error: null }),
+    rpc: (name) => Promise.resolve({ data: name === "cbbs_allow_public_training_enquiry" ? true : "44444444-4444-4444-8444-444444444444", error: null }),
     fetcher: (_input, init) => {
       const params = new URLSearchParams(String(init?.body ?? ""));
       siteverifySecret = params.get("secret") ?? "";
