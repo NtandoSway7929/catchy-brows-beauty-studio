@@ -27,13 +27,13 @@ function escapeHtml(value: string): string {
 
 function brandedHtml(subject: string, text: string): string {
   const accountUrl = "https://admin.catchybrowsbeautystudio.co.za/account";
-  const paragraphs = text.split(/\\n\\s*\\n/).map((paragraph) => {
+  const paragraphs = text.split(/\n\s*\n/).map((paragraph) => {
     const safe = escapeHtml(paragraph).replaceAll(
       escapeHtml(accountUrl),
       `<a href="${accountUrl}" style="color:#7b3fb3;font-weight:700;text-decoration:underline;">Open your account</a>`,
     );
     return safe
-      ? `<p style="margin:0 0 16px;color:#39313f;font:15px/1.7 Arial,Helvetica,sans-serif;">${safe.replace(/\\n/g, "<br>")}</p>`
+      ? `<p style="margin:0 0 16px;color:#39313f;font:15px/1.7 Arial,Helvetica,sans-serif;">${safe.replace(/\n/g, "<br>")}</p>`
       : `<div style="height:8px;line-height:8px;font-size:8px;">&nbsp;</div>`;
   }).join("");
 
