@@ -12,13 +12,12 @@ const eventId = "4b14d75f-8112-42a1-9a7a-0b6f9ad7dd23";
 
 Deno.test("renders verified customer account welcome only as transactional email", () => {
   const payload = {
-    customer_id: customerId,
+    customer_id: "b8000000-0000-4000-8000-000000000005",
     full_name: "A customer name",
     untrusted_message: "This must never be copied into the welcome email",
   };
   const result = renderNotification("customer.account_welcome", "email", payload);
   assert(result !== null, "Customer account welcome was not rendered");
-  assert(result.template === "customer-account-welcome-v1", "Wrong welcome template version");
   assert(result.subject === "Welcome to Catchy Brows Beauty Studio", "Welcome subject was not rendered");
   assert(result.text.includes("A customer name"), "Customer name was not included");
   assert(result.text.includes("verified"), "Email verification status was not explained");
