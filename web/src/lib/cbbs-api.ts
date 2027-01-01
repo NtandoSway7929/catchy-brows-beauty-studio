@@ -151,10 +151,17 @@ export function signOutWithBroker(): Promise<void> {
   return brokerRequest<void>("/api/session", "DELETE");
 }
 
-export function registerCustomerWithBroker(email: string, password: string): Promise<{ registered: true }> {
+export function registerCustomerWithBroker(
+  email: string,
+  password: string,
+  fullName: string,
+  phone?: string,
+): Promise<{ registered: true }> {
   return brokerRequest<{ registered: true }>("/api/customer/register", "POST", {
     email: email.trim(),
     password,
+    fullName: fullName.trim(),
+    phone: phone?.trim() || null,
   });
 }
 
