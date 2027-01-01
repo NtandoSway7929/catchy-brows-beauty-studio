@@ -178,6 +178,6 @@ export function CustomerAccount() {
     </section>}
     {message && <p className="account-message" role="status">{message}</p>}
     {error && <p className="account-error" role="alert">{error}</p>}
-    <p className="account-footnote">Your account only displays appointments linked to your signed-in identity. The studio controls customer-record linking and appointment approvals.</p>
+    <p className="account-footnote">Your account only displays appointments linked to your verified email identity. Duplicate or conflicting customer records are reviewed by the studio; appointment requests still require owner approval.</p>
   </div>;
 }
