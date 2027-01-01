@@ -622,8 +622,11 @@ describe("CBBS first-party session broker", () => {
   it("lists only safe TOTP factor fields and strips provider-only properties", async () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
-    const fetchMock = vi.fn(async () => Response.json({
-      all: [
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/auth/v1/user");
+      expect(init?.method).toBe("GET");
+      return Response.json({
+      factors: [
         {
           id: "10000000-0000-4000-8000-000000000001",
           factor_type: "totp",
@@ -639,7 +642,8 @@ describe("CBBS first-party session broker", () => {
           secret: "ignored"
         }
       ]
-    }));
+      });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await worker.fetch(
@@ -860,9 +864,9 @@ describe("CBBS first-party session broker", () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).endsWith("/auth/v1/factors")) {
+      if (String(input).endsWith("/auth/v1/user")) {
         return Response.json({
-          all: [{
+          factors: [{
             id: "10000000-0000-4000-8000-000000000006",
             factor_type: "totp",
             status: "unverified"
