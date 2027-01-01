@@ -8,7 +8,7 @@
 
 ## 1. Parties and status
 
-This Agreement is made between:
+This Agreement is made between two separate legal entities. The owner confirms that Catchy Brows Beauty Studio is registered as a company in its own right and is not a sole proprietorship. Its exact registered company name and registration number must be completed from its CIPC records before signature. Swayphics (Pty) Ltd is a separate company and must be identified by its own CIPC registration particulars.
 
 ### 1.1 Responsible Party
 
