@@ -1233,7 +1233,7 @@ describe("CBBS allowlisted application API", () => {
       const body = JSON.parse(String(init?.body)) as {
         email: string;
         password: string;
-        options: { emailRedirectTo: string };
+        options: { emailRedirectTo: string; data: { cbbs_customer_signup: boolean; full_name: string; phone: string | null } };
       };
       expect(body.email).toBe("new-customer@example.test");
       expect(body.password).toBe("synthetic-password");
