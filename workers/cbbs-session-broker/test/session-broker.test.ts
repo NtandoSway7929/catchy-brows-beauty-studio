@@ -1237,7 +1237,7 @@ describe("CBBS allowlisted application API", () => {
       };
       expect(body.email).toBe("new-customer@example.test");
       expect(body.password).toBe("synthetic-password");
-      expect(body.options.emailRedirectTo).toBe(new URL("/account", testEnv.APP_ORIGIN).toString());
+      expect(body.options.emailRedirectTo).toBe(new URL("/account", testEnv.ASSET_ORIGIN).toString());
       expect(body.options.emailRedirectTo).not.toBe("https://attacker.example/steal-session");
       expect(body.options.data).toEqual({
         cbbs_customer_signup: true,
