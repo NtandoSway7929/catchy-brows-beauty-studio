@@ -52,9 +52,9 @@ verify_jwt = false
 verify_jwt = false
 
 [functions.cbbs-refund-reconcile]
-# Owner AAL2-verified server-side refund reconciliation against payment provider APIs.
+# Authenticated CBBS owner-only server-side refund reconciliation against payment provider APIs.
 verify_jwt = true
 
 [functions.cbbs-owner-appointment-reference-image]
-# Private reference images are signed only after the authenticated owner passes AAL2 verification.
+# Private reference images are signed only after the authenticated owner role is verified.
 verify_jwt = true
