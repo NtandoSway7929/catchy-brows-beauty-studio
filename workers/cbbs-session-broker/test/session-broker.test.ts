@@ -663,6 +663,30 @@ describe("CBBS first-party session broker", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it("returns an empty factor list for an owner with no enrolled factors", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/auth/v1/user");
+      expect(init?.method).toBe("GET");
+      return Response.json({ id: "owner-user-id" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ all: [] });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("enrols only TOTP and returns setup material without returning Supabase tokens", async () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
