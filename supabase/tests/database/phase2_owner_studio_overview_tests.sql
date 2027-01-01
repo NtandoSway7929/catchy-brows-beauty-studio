@@ -1,5 +1,5 @@
 -- CBBS PostgreSQL 17 tests for cbbs_owner_studio_overview():
--- - Owner-only + AAL2 enforcement (anon, non-owner, and owner AAL1 rejected)
+-- - Owner-role enforcement (password-authenticated AAL1 owner accepted; anon and non-owner rejected)
 -- - Zero-data baseline
 -- - Accurate gross, successful refunds, net retained, and outstanding balances after partial & full refunds
 -- - Accurate attention, today/upcoming operations, and customer/loyalty counts
@@ -43,20 +43,19 @@ begin
   exception when sqlstate '42501' then null;
   end;
 
-  -- Owner AAL1 rejected
+  -- Owner AAL1 password session succeeds on empty/baseline state.
   perform set_config('request.jwt.claim.sub', v_owner::text, true);
   perform set_config('request.jwt.claim.aal', 'aal1', true);
-  begin
-    perform public.cbbs_owner_studio_overview();
-    raise exception 'Owner AAL1 must be rejected from cbbs_owner_studio_overview';
-  exception when sqlstate '42501' then null;
-  end;
+  v_overview := public.cbbs_owner_studio_overview();
+  if (v_overview->'financial'->>'currency') <> 'ZAR' then
+    raise exception 'Expected ZAR currency in AAL1 studio overview: %', v_overview;
+  end if;
 
-  -- Owner AAL2 succeeds on empty/baseline state
+  -- AAL2 remains accepted, but it is not required.
   perform set_config('request.jwt.claim.aal', 'aal2', true);
   v_overview := public.cbbs_owner_studio_overview();
   if (v_overview->'financial'->>'currency') <> 'ZAR' then
-    raise exception 'Expected ZAR currency in studio overview: %', v_overview;
+    raise exception 'Expected ZAR currency in AAL2 studio overview: %', v_overview;
   end if;
   reset role;
 
@@ -124,10 +123,10 @@ begin
     'refund.succeeded', 100.00, 'ZAR', 999.00, v_sha, clock_timestamp() - interval '30 minutes'
   );
 
-  -- Query overview as owner AAL2
+  -- Query overview as the password-authenticated owner (AAL1).
   set local role authenticated;
   perform set_config('request.jwt.claim.sub', v_owner::text, true);
-  perform set_config('request.jwt.claim.aal', 'aal2', true);
+  perform set_config('request.jwt.claim.aal', 'aal1', true);
   v_overview := public.cbbs_owner_studio_overview();
   reset role;
 
