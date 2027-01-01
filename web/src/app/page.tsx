@@ -53,9 +53,9 @@ export default function Home() {
 
     <section className="section home-section" id="locations-hours">
       <div className="home-section-head"><div><p className="eyebrow">Find the studio</p><h2>Service areas and hours</h2></div></div>
-      <div className="feature-grid">
-        <article className="feature-card"><div className="feature-body"><h3>Service areas</h3><p>{businessProfile.serviceAreas.join(" and ")}</p><p>The exact appointment venue is confirmed by the studio when your request is reviewed.</p></div></article>
-        <article className="feature-card"><div className="feature-body"><h3>Operating hours</h3><p>{businessProfile.operatingHours.label}</p><Link className="card-button" href="/appointments">Request an appointment</Link></div></article>
+      <div className="service-grid">
+        <article className="service-card"><div className="service-body"><h3>Service areas</h3><p>{businessProfile.serviceAreas.join(" and ")}</p><p>The exact appointment venue is confirmed by the studio when your request is reviewed.</p></div></article>
+        <article className="service-card"><div className="service-body"><h3>Operating hours</h3><p>{businessProfile.operatingHours.label}</p><Link className="card-button" href="/appointments">Request an appointment</Link></div></article>
       </div>
     </section>
 

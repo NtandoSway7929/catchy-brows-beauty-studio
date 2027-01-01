@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { SiteChrome } from "./site-chrome";
-import { businessProfile } from "./business-profile";
 import "./globals.css";
 
 const editorial = localFont({
