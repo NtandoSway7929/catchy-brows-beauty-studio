@@ -240,7 +240,7 @@ export function RequestForm({ kind, whatsapp, email }: { kind: "appointment" | "
         contact: values.Contact,
         requestedStartAt: requestedStart.toISOString(),
         locationType: location === "Studio" ? "studio" : "house_call",
-        address: location === "Studio" ? null : requestFields.Address || null,
+        address: location === "Studio" ? null : values.Address || null,
         customerMessage: customerMessage || null,
         serviceSlugs,
         idempotencyKey: key,
