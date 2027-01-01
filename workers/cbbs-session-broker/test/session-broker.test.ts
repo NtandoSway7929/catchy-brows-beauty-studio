@@ -626,22 +626,22 @@ describe("CBBS first-party session broker", () => {
       expect(String(input)).toContain("/auth/v1/user");
       expect(init?.method).toBe("GET");
       return Response.json({
-      factors: [
-        {
-          id: "10000000-0000-4000-8000-000000000001",
-          factor_type: "totp",
-          status: "unverified",
-          friendly_name: "CBBS owner",
-          secret: "must-never-leak",
-          phone: "+27123456789"
-        },
-        {
-          id: "not-a-valid-id",
-          factor_type: "totp",
-          status: "verified",
-          secret: "ignored"
-        }
-      ]
+        factors: [
+          {
+            id: "10000000-0000-4000-8000-000000000001",
+            factor_type: "totp",
+            status: "unverified",
+            friendly_name: "CBBS owner",
+            secret: "must-never-leak",
+            phone: "+27123456789"
+          },
+          {
+            id: "not-a-valid-id",
+            factor_type: "totp",
+            status: "verified",
+            secret: "ignored"
+          }
+        ]
       });
     });
     vi.stubGlobal("fetch", fetchMock);
