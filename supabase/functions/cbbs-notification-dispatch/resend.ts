@@ -28,6 +28,7 @@ export function createResendTransport(env: Environment, fetcher: Fetcher = fetch
     && apiKey.length <= 512
     && !/[\r\n]/.test(apiKey)
     && validEmail(senderEmail)
+    && senderEmail.toLowerCase().endsWith("@catchybrowsbeautystudio.co.za")
     && senderName.length >= 1
     && senderName.length <= 70
     && !/[\r\n<>]/.test(senderName);
