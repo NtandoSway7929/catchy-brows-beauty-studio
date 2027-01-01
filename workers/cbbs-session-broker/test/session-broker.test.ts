@@ -846,13 +846,17 @@ describe("CBBS first-party session broker", () => {
   it("does not allow deletion of verified factors and rejects cross-origin MFA writes", async () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
-    const fetchMock = vi.fn(async () => Response.json({
-      all: [{
-        id: "10000000-0000-4000-8000-000000000005",
-        factor_type: "totp",
-        status: "verified"
-      }]
-    }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/auth/v1/user");
+      expect(init?.method).toBe("GET");
+      return Response.json({
+        factors: [{
+          id: "10000000-0000-4000-8000-000000000005",
+          factor_type: "totp",
+          status: "verified"
+        }]
+      });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const verifiedRemoval = await worker.fetch(
