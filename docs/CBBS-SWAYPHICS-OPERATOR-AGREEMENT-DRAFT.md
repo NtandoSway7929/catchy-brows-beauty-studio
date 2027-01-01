@@ -8,13 +8,13 @@
 
 ## 1. Parties and status
 
-This Agreement is made between:
+This Agreement is made between two separate legal entities. The owner confirms that Catchy Brows Beauty Studio is registered as a company in its own right and is not a sole proprietorship. Its exact registered company name and registration number must be completed from its CIPC records before signature. Swayphics (Pty) Ltd is a separate company and must be identified by its own CIPC registration particulars.
 
 ### 1.1 Responsible Party
 
-- Legal name: **[insert Catchy Brows Beauty Studio's exact registered/legal name]**
-- Registration or identity number, if applicable: **[insert]**
-- Legal form: **[company / sole proprietor / other — confirm]**
+- Legal name: **[insert CBBS's exact CIPC-registered legal name]**
+- Company registration number: **[insert CIPC registration number]**
+- Legal form: **Company — owner confirms CBBS is registered as a separate legal entity; the CIPC certificate and exact registered particulars have not yet been inspected in this review.**
 - Physical address: **[insert]**
 - Notice email: **[insert]**
 - Information Officer / privacy contact: **[insert name, role and contact details]**
@@ -23,7 +23,7 @@ This Agreement is made between:
 
 ### 1.2 Operator
 
-- Legal name: **[insert Swayphics' exact registered legal name]**
+- Legal name: **Swayphics (Pty) Ltd** *(owner-confirmed CIPC registered name; verify against the certificate before signature)*
 - Registration number: **[insert]**
 - Physical address: **[insert]**
 - Notice email: **[insert]**
@@ -213,7 +213,7 @@ Each activity remains subject to its own documented release approval and applica
 | Cloudflare (contracting entity to be verified from applicable agreement) | R2 and, if deployed, Workers/Durable Objects/network services | R2 bucket is recorded as EU-jurisdiction and private. Proposed Durable Object namespaces specify EU jurisdiction, but this does not establish EU-only Worker ingress/execution or EU-only account/control-plane processing. | Bucket/resource configuration is recorded; no live backup upload or deployed CBBS Worker was verified. DPA/customer identity and section 72 assessment remain open. Production processing is not approved. |
 | GitHub (contracting entity to be verified from applicable terms) | Source-code repository and static-site publication | Source and static assets are hosted by GitHub. The Pages sensitive-transaction warning must be resolved before credentials or other sensitive transactions are routed through the site. | Repository and Pages are used as the frontend source of truth. Do not commit Personal Information or secrets. No approval for sensitive transactions on the current Pages origin. |
 
-9.4 **Not authorised at this stage.** Brevo, Meta WhatsApp Business Platform, PayFast, Yoco and any other messaging/payment provider are not authorised Sub-operators under this draft. Each requires a provider-specific review, written approval and the appropriate integration/release gate before receiving Personal Information.
+9.4 **Resend is integrated but not approved for production Personal Information.** The owner reports that the Resend billing profile displays “Swayphics”; the owner-confirmed registered name is Swayphics (Pty) Ltd, but the CIPC certificate and the legal Customer named in Resend's accepted Terms have not yet been independently reconciled. Resend (Plus Five Five, Inc.) must not receive live CBBS Personal Information until CBBS has approved it in writing as a Sub-operator, the Swayphics–CBBS operator agreement is executed, Resend's account/processor role and onward-transfer safeguards are confirmed, and the POPIA section 72 assessment and release gates are closed. Meta WhatsApp Business Platform, PayFast, Yoco and any other unapproved messaging/payment provider are not authorised under this draft. Each requires its own provider-specific review, written approval and release gate.
 
 9.5 If CBBS contracts directly with a provider, the Parties must document whether that provider acts as an operator to CBBS, an independent responsible party, or a Sub-operator in a chain. The Operator must not assume responsibility for a provider's independent processing merely because it administers technical settings, but it must comply with CBBS instructions concerning provider access that it controls.
 
@@ -335,7 +335,7 @@ The signatories warrant that they are authorised to bind the relevant legal enti
 
 **For Swayphics — Operator**
 
-- Legal name: **[insert exact registered legal name]**
+- Legal name: **Swayphics (Pty) Ltd** *(owner-confirmed CIPC registered name; verify against the certificate before signature)*
 - Signatory name: **[insert]**
 - Capacity: **[director / authorised representative]**
 - Signature: **[sign]**
@@ -348,7 +348,7 @@ The signatories warrant that they are authorised to bind the relevant legal enti
 | Item | Agreed particulars |
 |---|---|
 | Responsible Party | CBBS legal entity to be confirmed |
-| Operator | Swayphics legal entity to be confirmed |
+| Operator | Swayphics (Pty) Ltd (owner-confirmed name; registration number and address to be verified) |
 | Processing subject matter | Website and application administration, security, approved support and recovery |
 | Duration | Services Agreement term plus approved transition/return/deletion period |
 | Nature of processing | Hosting/configuration support, access, retrieval, transmission, storage, security, backup/recovery and deletion as instructed |
@@ -372,7 +372,7 @@ The companion [CBBS provider contractual and transfer review](CBBS-PROVIDER-CONT
 | Supabase — exact contracting entity: [verify] | Database, Auth and potential Storage | Project eu-west-1 (Ireland); support, account data, telemetry and service-wide subprocessors may involve other locations | DPA supplements the Customer Agreement; 30-day proposed subprocessor notice with a five-day objection window; confirmed Security Incident notice without undue delay/where feasible within 48 hours; deletion after project/account Deletion Event within 30 days, with specified log retention up to 365 days | Customer legal entity, DPA applicability/acceptance and project-specific subprocessor scope not verified; section 72 ground requires legal approval | [Pending] |
 | Cloudflare — exact contracting entity: [verify] | R2, optional Turnstile anti-bot checks and, if deployed, Workers/Durable Objects/network services | R2 and proposed Durable Object EU jurisdiction; Worker ingress/execution and Turnstile signal processing locations must be assessed separately | DPA v6.4 effective 3 April 2026 only if signed or otherwise agreed under Main Agreement; 30-day subprocessor notice and ten-day objection window; incident notice without undue delay. Self-Serve terms restrict card-data collection/processing on Internet Properties receiving Free Services. Turnstile may process IP, TLS fingerprint, User-Agent, site key and origin signals when enabled; Cloudflare says it is a processor for website security and a separate controller for Turnstile improvement, and does not access form entries | Customer legal entity, Main Agreement and DPA acceptance not verified; Turnstile activation, processor/controller role and purposes, service locations, product plan/Regional Services entitlement, property-level card-data restriction and section 72 ground require evidence | [Pending] |
 | GitHub — exact contracting entity: [verify] | Public source repository and GitHub Pages publication | GitHub and subprocessors may process data in the US and other countries; repository and Pages content are public | DPA is framed for a legal entity's Online Services under a written/executed Customer Agreement; DPA and enterprise subprocessor-list applicability must be confirmed; Pages warning against password/card transactions applies. Current ToS D.4 grants GitHub/affiliates a service-development/AI-training licence for repository content; J.3 opt-out does not remove D.4 rights | Repository is currently public and owned by a personal User account; no CBBS legal-entity Customer Agreement/DPA acceptance verified; section 72 role/ground requires review. No customer data or secrets may be committed | [Pending] |
-| Brevo | Candidate transactional email | Not authorised; provider and processing locations to be reviewed | Not appointed; DPA and subprocessors not reviewed for CBBS | Not assessed for approval | Not authorised |
+| Resend (Plus Five Five, Inc.) | Transactional email delivery through the CBBS dispatcher and webhook; intended as a further processor/sub-operator engaged through Swayphics if that is the confirmed contracting path | United States storage and processing disclosed by Resend; selected EU sending region does not relocate stored customer data | Account-downloaded DPA copy reviewed; Resend signature dated 14 January 2026; customer fields blank; DPA says binding on acceptance of underlying Terms or execution; written subprocessor flow-down and 14-day change notice described | Resend billing profile reportedly displays Swayphics; owner confirms registered name Swayphics (Pty) Ltd, but underlying Terms customer/acceptance and authority remain to be verified; South African recipient coverage, actual API/webhook subprocessor chain, onward transfers and POPIA section 72 determination remain open | Not authorised; CBBS written approval and all P0 transfer/release gates required |
 | Meta WhatsApp Business Platform | Candidate messaging | Not authorised; provider and processing locations to be reviewed | Not appointed; provider terms and subprocessors not reviewed for CBBS | Not assessed for approval | Not authorised |
 | PayFast / Yoco | Candidate payment processing | Not authorised; provider and processing locations to be reviewed | Not appointed; provider terms and subprocessors not reviewed for CBBS | Not assessed for approval | Not authorised |
 
@@ -415,8 +415,8 @@ Use a separate record for each material instruction or approval.
 
 ## Completion checklist before signature
 
-- [ ] Confirm CBBS's exact legal entity, company/owner details, address and signatory authority.
-- [ ] Confirm Swayphics' exact registered legal name, registration number, address and signatory authority.
+- [ ] Verify CBBS's exact CIPC-registered company name, registration number, registered/physical address, Information Officer details and signatory authority from its CIPC certificate.
+- [ ] Verify Swayphics (Pty) Ltd's legal name against the CIPC certificate and insert its registration number, registered/physical address and signatory authority.
 - [ ] Confirm this Agreement matches the actual Services Agreement and who directly contracts with Supabase, Cloudflare and GitHub.
 - [ ] Confirm the Information Officer and security/incident contacts for both Parties.
 - [ ] Complete the services, support, fees and liability provisions with legal counsel.
