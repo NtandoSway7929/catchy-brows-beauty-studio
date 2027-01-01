@@ -13,7 +13,7 @@ export type SignedUrlResult = {
 };
 
 export type OwnerReferenceImageDependencies = {
-  verifyOwnerAal2: () => Promise<OwnerAuthResult>;
+  verifyOwnerAccess: () => Promise<OwnerAuthResult>;
   readMetadata: (appointmentId: string) => Promise<ImageMetadataResult>;
   createSignedUrl: (bucketId: string, objectPath: string, expiresInSeconds: number) => Promise<SignedUrlResult>;
 };
@@ -41,7 +41,7 @@ export function createHandler(dependencies: OwnerReferenceImageDependencies) {
       return jsonResponse(405, { code: "method_not_allowed" });
     }
 
-    const auth = await dependencies.verifyOwnerAal2();
+    const auth = await dependencies.verifyOwnerAccess();
     if (!auth.ok) return jsonResponse(auth.status, { code: auth.code });
 
     if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {

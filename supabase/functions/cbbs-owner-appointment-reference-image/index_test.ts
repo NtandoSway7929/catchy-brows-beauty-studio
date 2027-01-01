@@ -10,7 +10,7 @@ const objectPath = appointmentId + "/reference.webp";
 function harness(overrides: Partial<OwnerReferenceImageDependencies> = {}) {
   const calls: unknown[][] = [];
   const dependencies: OwnerReferenceImageDependencies = {
-    verifyOwnerAal2: async () => ({ ok: true, userId: "owner-user-id" }),
+    verifyOwnerAccess: async () => ({ ok: true, userId: "owner-user-id" }),
     readMetadata: async (id) => {
       calls.push(["readMetadata", id]);
       return {
@@ -35,12 +35,12 @@ function request(id: string = appointmentId) {
   });
 }
 
-Deno.test("rejects requests without owner AAL2 before looking up image metadata", async () => {
+Deno.test("rejects requests without the assigned owner role before looking up image metadata", async () => {
   const test = harness({
-    verifyOwnerAal2: async () => ({ ok: false, status: 403, code: "owner_aal2_required" }),
+    verifyOwnerAccess: async () => ({ ok: false, status: 403, code: "owner_access_required" }),
   });
   const response = await test.handler(request());
-  assert(response.status === 403, "non-owner or non-AAL2 caller was accepted");
+  assert(response.status === 403, "non-owner caller was accepted");
   assert(test.calls.length === 0, "metadata was queried before owner authorization");
 });
 
@@ -68,7 +68,7 @@ Deno.test("does not sign pending, wrong-bucket or mismatched-path metadata", asy
 
 Deno.test("does not reveal whether an image exists to a non-owner", async () => {
   const test = harness({
-    verifyOwnerAal2: async () => ({ ok: false, status: 403, code: "owner_aal2_required" }),
+    verifyOwnerAccess: async () => ({ ok: false, status: 403, code: "owner_access_required" }),
   });
   const response = await test.handler(request("123e4567-e89b-42d3-a456-426614174001"));
   assert(response.status === 403, "unauthorized caller learned image existence");

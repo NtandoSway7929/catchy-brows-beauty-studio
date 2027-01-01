@@ -30,21 +30,21 @@ The public Pages build uses `GITHUB_PAGES_BASE_PATH=""` because the apex domain 
 - \`POST /api/session\`: password sign-in with per-client-IP and per-account token-bucket limits.
 - \`GET /api/session\`: inspect the current session and rotate Supabase tokens server-side when required.
 - \`DELETE /api/session\`: destroy the local session and make a best-effort Supabase logout request.
-- \`GET /api/session/mfa/status\`: read the signed-in caller's minimal owner/MFA status through the dedicated self-status RPC.
+- \`GET /api/session/mfa/status\`: read the signed-in caller's minimal owner access status through the dedicated self-status RPC.
 - \`GET /api/session/mfa/factors\`: list sanitised factor identifiers, types, statuses and friendly names.
 - \`POST /api/session/mfa/factors\`: enrol TOTP only and return one-time setup details to the authenticated user.
 - \`POST /api/session/mfa/factors/:id/challenge\`: create an MFA challenge with session and account/factor limits.
 - \`POST /api/session/mfa/factors/:id/verify\`: verify a six-digit code, replace the encrypted server-side token pair, then re-check the database owner/MFA status.
 - \`DELETE /api/session/mfa/factors/:id\`: remove only an unverified TOTP factor after checking the caller's factor list.
 
-These are fixed handlers, not a generic Auth, REST, PostgREST or RPC proxy. Owner-only database operations remain protected by Supabase RLS and \`cbbs_owner_mfa_status()\`; a password sign-in or TOTP enrolment does not assign the owner role.
+These are fixed handlers, not a generic Auth, REST, PostgREST or RPC proxy. Owner-only database operations remain protected by Supabase RLS and \`cbbs_owner_mfa_status()\`; password sign-in still requires the assigned owner role; TOTP is not required for owner access.
 
 ## Implemented authenticated application API
 
 The frontend uses the following same-origin routes in source:
 
-- `GET /api/owner/appointments/pending`: fixed appointment-queue projection for an authenticated AAL2 owner.
-- `POST /api/owner/rpc/:name`: the Worker accepts only the exact `cbbs_owner_*` functions in `OWNER_RPC_ALLOWLIST`, checks the caller's current database owner/AAL2 status, and forwards the fixed RPC through the server-held user session.
+- `GET /api/owner/appointments/pending`: fixed appointment-queue projection for an authenticated owner account.
+- `POST /api/owner/rpc/:name`: the Worker accepts only the exact `cbbs_owner_*` functions in `OWNER_RPC_ALLOWLIST`, checks the caller's current database owner-role/access status, and forwards the fixed RPC through the server-held user session.
 - `POST /api/customer/rpc/:name`: the Worker accepts only the customer-scoped functions in `CUSTOMER_RPC_ALLOWLIST`; the database RLS policies continue to scope reads/mutations to the authenticated customer.
 - `POST /api/customer/register`: server-side Supabase Auth registration with a fixed `/account` confirmation return URL, generic failure messages, origin checks and signup rate limits. It returns no access/refresh token and does not create a session cookie.
 - The browser API helper only calls same-origin `/api/*` paths, uses the HttpOnly cookie and never attaches a bearer token or Supabase API key.
@@ -114,8 +114,8 @@ No hostname, custom domain, Worker route, cron trigger, \`workers.dev\` URL, DNS
 3. Review token-bucket thresholds under synthetic load and real operational assumptions; add structured monitoring/alerts for 429/503 outcomes without logging identifiers or credentials.
 4. Complete threat modelling, security review, dependency/lockfile policy, key rotation and recovery procedures, operational alerting, backups/restore and incident response.
 5. Activate the CBBS Cloudflare zone only after preserving and verifying every existing HostAfrica service record; attach the Worker custom domain `admin.catchybrowsbeautystudio.co.za` and deploy it with the production bindings above. The Worker serves static admin pages/assets from the apex Pages origin and handles `/api/*` itself. The Studio security page, access gate and authenticated owner/customer screens already use the allowlisted broker API in source; they will remain unavailable until this route is connected.
-6. Complete deployed browser-level tests for the existing owner/customer allowlisted routes, cookie scope/expiry, sign-in, refresh-token rotation, TOTP, sign-out, CSRF/origin rejection and owner/customer isolation. Do not add a generic Supabase/PostgREST/RPC proxy or direct-browser fallback.
-7. Preserve \`cbbs_owner_mfa_status()\`, AAL2 and database RLS as the authoritative owner-access boundary before enabling owner-only handlers.
+6. Complete deployed browser-level tests for the existing owner/customer allowlisted routes, cookie scope/expiry, sign-in, refresh-token rotation, sign-out, CSRF/origin rejection and owner/customer isolation. Do not add a generic Supabase/PostgREST/RPC proxy or direct-browser fallback.
+7. Preserve \`cbbs_owner_mfa_status()\`, the assigned owner role and database RLS as the authoritative owner-access boundary before enabling owner-only handlers.
 8. Implement customer/owner separation, verified-email linking, session revocation and expiry behavior end to end.
 9. Validate concurrency and refresh-token rotation under real load, plus browser-level cookie, CSRF, XSS, account takeover and session fixation tests.
 10. Verify GitHub Pages' sensitive-transaction warning against the final topology and obtain an explicit security acceptance decision before transmitting passwords through this architecture.

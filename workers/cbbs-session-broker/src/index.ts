@@ -1096,7 +1096,7 @@ async function mfaRequest(
 
 // Every browser-callable owner RPC has a stable route name and a fixed
 // upstream target. The client cannot choose a schema, URL, HTTP method, or
-// arbitrary function name. Database RLS/AAL2 checks remain authoritative.
+// arbitrary function name. Database RLS and owner-role checks remain authoritative.
 const OWNER_RPC_ALLOWLIST = new Set([
   "cbbs_owner_set_appointment_schedule",
   "cbbs_owner_confirm_appointment",
@@ -1173,12 +1173,12 @@ function safeUpstreamFailure(status: number, operation: string): Response {
   return jsonResponse({ error: operation + "_unavailable" }, 502);
 }
 
-async function requireOwnerAal2(
+async function requireOwnerAccess(
   env: BrokerEnv,
   session: ProviderSession
 ): Promise<OwnerMfaStatus | null> {
   const status = await readOwnerMfaStatus(env, session);
-  return status && status.is_owner && status.access_granted && status.current_aal === "aal2"
+  return status && status.is_owner && status.access_granted
     ? status
     : null;
 }
@@ -1205,8 +1205,8 @@ async function ownerRpcRequest(
     env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
   );
   if (ownerLimit) return ownerLimit;
-  if (!await requireOwnerAal2(env, loaded.value.session)) {
-    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  if (!await requireOwnerAccess(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_access_required" }, 403);
   }
   const contentTypeError = requireJson(request);
   if (contentTypeError) return contentTypeError;
@@ -1236,8 +1236,8 @@ async function ownerPendingAppointments(
     env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
   );
   if (limited) return limited;
-  if (!await requireOwnerAal2(env, loaded.value.session)) {
-    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  if (!await requireOwnerAccess(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_access_required" }, 403);
   }
 
   const query = new URLSearchParams({
@@ -1276,8 +1276,8 @@ async function ownerAppointmentReferenceImage(
     env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
   );
   if (ownerLimit) return ownerLimit;
-  if (!await requireOwnerAal2(env, loaded.value.session)) {
-    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  if (!await requireOwnerAccess(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_access_required" }, 403);
   }
 
   const result = await callSupabase(
@@ -1327,8 +1327,8 @@ async function ownerReconcileRefund(
     env, ctx, resolveRateGate, "owner:api", loaded.value.session.user.id, RATE_POLICIES.ownerApi
   );
   if (ownerLimit) return ownerLimit;
-  if (!await requireOwnerAal2(env, loaded.value.session)) {
-    return jsonResponse({ error: "owner_aal2_required" }, 403);
+  if (!await requireOwnerAccess(env, loaded.value.session)) {
+    return jsonResponse({ error: "owner_access_required" }, 403);
   }
   const contentTypeError = requireJson(request);
   if (contentTypeError) return contentTypeError;

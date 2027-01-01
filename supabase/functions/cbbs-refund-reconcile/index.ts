@@ -3,7 +3,7 @@ import { createHandler, type OwnerAuthResult, type RpcName, type RpcResult } fro
 
 export default {
   fetch: withSupabase({ auth: "required" }, async (request, context) => {
-    const verifyOwnerAal2 = async (): Promise<OwnerAuthResult> => {
+    const verifyOwnerAccess = async (): Promise<OwnerAuthResult> => {
       const mfaRes = await context.supabase.rpc("cbbs_owner_mfa_status");
       const status = Array.isArray(mfaRes.data) ? mfaRes.data[0] : mfaRes.data;
       const userId = context.user?.id ?? "";
@@ -12,10 +12,9 @@ export default {
         || !status
         || status.is_owner !== true
         || status.access_granted !== true
-        || status.current_aal !== "aal2"
         || !userId
       ) {
-        return { ok: false, status: 403, code: "owner_aal2_required" };
+        return { ok: false, status: 403, code: "owner_access_required" };
       }
       return { ok: true, userId };
     };
@@ -35,7 +34,7 @@ export default {
 
     return createHandler({
       env: (name) => Deno.env.get(name) ?? "",
-      verifyOwnerAal2,
+      verifyOwnerAccess,
       rpc,
     })(request);
   }),

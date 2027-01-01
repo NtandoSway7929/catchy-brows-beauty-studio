@@ -58,7 +58,7 @@ export function StudioAuthGate({ children }: { children: ReactNode }) {
 
         const status = await getOwnerMfaStatus();
         if (!active) return;
-        if (status.is_owner && status.access_granted && status.current_aal === "aal2") {
+        if (status.is_owner && status.access_granted) {
           setState({ phase: "allowed", path });
         } else {
           setState({ phase: "blocked", path, status });
@@ -91,9 +91,9 @@ export function StudioAuthGate({ children }: { children: ReactNode }) {
       <section className="account-panel">
         <p className="eyebrow">Restricted studio access</p>
         <h2>Owner sign-in required</h2>
-        <p className="account-muted">Sign in through Studio security and complete authenticator verification before opening appointment, customer, calendar, training or notification workspaces.</p>
+        <p className="account-muted">Sign in through Owner access using the assigned CBBS owner email and password before opening appointment, customer, calendar, training or notification workspaces.</p>
         <div className="inline-links">
-          <Link className="button" href="/studio/security">Open Studio security</Link>
+          <Link className="button" href="/studio/security">Open Owner access</Link>
         </div>
       </section>
     </div>;
@@ -103,12 +103,10 @@ export function StudioAuthGate({ children }: { children: ReactNode }) {
     const { status } = state;
     const title = !status.is_owner
       ? "Owner role not assigned"
-      : status.current_aal === "aal2"
-        ? "Owner access could not be confirmed"
-        : "Authenticator verification required";
+      : "Owner access could not be confirmed";
     const description = !status.is_owner
       ? "This account does not currently have the studio owner role. An authorised administrator must assign it separately; signing in or enrolling an authenticator does not grant owner privileges."
-      : "Your password sign-in is not enough to open studio operations. Verify your authenticator in Studio security first. The database will continue blocking owner data until the session reaches AAL2.";
+      : "This session could not be verified as an active CBBS owner. Return to Owner access and sign in again.";
     return <div className="account-shell">
       <section className="account-panel">
         <p className="eyebrow">Restricted studio access</p>
@@ -116,7 +114,7 @@ export function StudioAuthGate({ children }: { children: ReactNode }) {
         <p className="account-muted">{description}</p>
         <p className="account-footnote">Current session: {status.current_aal.toUpperCase()} · Required: {status.required_aal.toUpperCase()}</p>
         <div className="inline-links">
-          <Link className="button" href="/studio/security">Continue to Studio security</Link>
+          <Link className="button" href="/studio/security">Continue to Owner access</Link>
           <Link className="outline-button" href="/">Return to website</Link>
         </div>
       </section>

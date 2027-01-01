@@ -75,7 +75,7 @@ function makeDeps(overrides: Partial<RefundReconcileDependencies> = {}): {
       if (name === "CBBS_YOCO_REFUNDS_JWT") return "eyJ_business_orders_read_jwt";
       return "";
     },
-    verifyOwnerAal2: () => Promise.resolve({ ok: true, userId: OWNER_ID }),
+    verifyOwnerAccess: () => Promise.resolve({ ok: true, userId: OWNER_ID }),
     now: () => NOW_MS,
     rpc: (name, args) => {
       rpcCalls.push({ name, args });
@@ -100,9 +100,9 @@ function post(body: Record<string, unknown>): Request {
   });
 }
 
-Deno.test("non-owner or AAL1 caller is rejected before any lookup", async () => {
+Deno.test("non-owner caller is rejected before any lookup", async () => {
   const { deps, rpcCalls } = makeDeps({
-    verifyOwnerAal2: () => Promise.resolve({ ok: false, status: 403, code: "owner_aal2_required" }),
+    verifyOwnerAccess: () => Promise.resolve({ ok: false, status: 403, code: "owner_access_required" }),
   });
   const res = await createHandler(deps)(post({ refundId: REFUND_ID }));
   assertEquals(res.status, 403);

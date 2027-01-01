@@ -22,10 +22,10 @@ import {
 
 type Session = CbbsSession;
 
-async function assertOwnerAal2() {
+async function assertOwnerAccess() {
   const status = await getOwnerMfaStatus();
-  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
-    throw new Error("This account does not currently have verified studio owner access.");
+  if (!status.is_owner || !status.access_granted) {
+    throw new Error("This account does not have CBBS owner access.");
   }
 }
 
@@ -60,7 +60,7 @@ export function StudioOperationalDashboard() {
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
-    await assertOwnerAal2();
+    await assertOwnerAccess();
     const raw = await ownerRpc<unknown>("cbbs_owner_studio_overview", {});
     const parsed = parseStudioOverview(raw);
     setOverview(parsed);
@@ -110,7 +110,7 @@ export function StudioOperationalDashboard() {
     setError("");
     try {
       const next = await signInWithBroker(email.trim(), password);
-      await assertOwnerAal2();
+      await assertOwnerAccess();
       clearOwnerSession();
       await refresh();
       setSession(next);
@@ -160,7 +160,7 @@ export function StudioOperationalDashboard() {
         <p className="eyebrow">Owner access</p>
         <h2>Sign in to studio overview</h2>
         <p className="account-muted">
-          Sign in with the studio owner account and verified authenticator to review daily operations, financial
+          Sign in with the assigned studio owner account to review daily operations, financial
           totals, customer activity and pending queues.
         </p>
         {error && <p className="account-error" role="alert">{error}</p>}
