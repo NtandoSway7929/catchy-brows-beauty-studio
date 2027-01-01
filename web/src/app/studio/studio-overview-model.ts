@@ -51,52 +51,58 @@ export type WorkspaceGroup = {
 export const STUDIO_WORKSPACE_GROUPS: WorkspaceGroup[] = [
   {
     id: "bookings",
-    title: "Bookings and schedule",
+    title: "Bookings",
     links: [
-      { label: "Upcoming schedule", href: "/studio/schedule", description: "Confirmed appointments agenda" },
-      { label: "Studio calendar", href: "/studio/calendar", description: "Weekly schedule and blocked times" },
-      { label: "Appointment requests", href: "/studio/appointments", description: "Review, approve or decline requests" },
-      { label: "Reschedule requests", href: "/studio/reschedule-requests", description: "Customer-proposed time changes" },
+      { label: "Appointment requests", href: "/studio/appointments", description: "Review, confirm or decline new requests" },
+      { label: "Upcoming appointments", href: "/studio/schedule", description: "Confirmed bookings in time order" },
+      { label: "Calendar", href: "/studio/calendar", description: "Weekly view and blocked-off times" },
+      { label: "Reschedule requests", href: "/studio/reschedule-requests", description: "Requests to change a booking time" },
     ],
   },
   {
     id: "customers",
-    title: "Customers and loyalty",
+    title: "Customers",
     links: [
-      { label: "Customer directory", href: "/studio/customers", description: "Profiles, booking history and consent" },
-      { label: "Customer accounts", href: "/studio/customer-accounts", description: "Verified account linking queue" },
-      { label: "Loyalty ledger", href: "/studio/loyalty", description: "Points earned, redeemed and expiry" },
+      { label: "Customer directory", href: "/studio/customers", description: "Contact details, visit history and notes" },
+      { label: "Customer accounts", href: "/studio/customer-accounts", description: "Link verified customer accounts" },
+      { label: "Loyalty", href: "/studio/loyalty", description: "Reward points earned and redeemed" },
     ],
   },
   {
     id: "training-events",
     title: "Training and events",
     links: [
-      { label: "Training management", href: "/studio/training", description: "Enquiries, programmes, sessions and enrolments" },
-      { label: "Event enquiries and quotes", href: "/studio/events", description: "Quotation workflow and event confirmations" },
+      { label: "Training", href: "/studio/training", description: "Enquiries, courses, sessions and seats" },
+      { label: "Event enquiries and quotes", href: "/studio/events", description: "Group requests, quotes and bookings" },
     ],
   },
   {
     id: "payments",
-    title: "Payments and financial records",
+    title: "Money",
     links: [
-      { label: "Payments and refunds", href: "/studio/payments", description: "Obligations, manual payments and refund reconciliation" },
+      { label: "Payments and refunds", href: "/studio/payments", description: "Payments still due, cash or EFT, and refunds" },
     ],
   },
   {
     id: "services",
-    title: "Services and pricing",
+    title: "Services",
     links: [
-      { label: "Services catalogue", href: "/studio/services", description: "Treatment descriptions, pricing and availability" },
+      { label: "Services and pricing", href: "/studio/services", description: "Treatments, prices and menu visibility" },
     ],
   },
   {
-    id: "governance",
-    title: "Notifications, audit and security",
+    id: "messages",
+    title: "Messages",
     links: [
-      { label: "Owner notifications", href: "/studio/notifications", description: "Operational alerts, backlog and channels" },
-      { label: "Audit and settings", href: "/studio/audit", description: "Audit log and studio configuration" },
-      { label: "Studio security", href: "/studio/security", description: "Authenticator MFA and AAL2 verification" },
+      { label: "Notifications", href: "/studio/notifications", description: "Booking, training and payment alerts" },
+    ],
+  },
+  {
+    id: "settings",
+    title: "Studio settings",
+    links: [
+      { label: "Business settings and history", href: "/studio/audit", description: "Studio rules and activity history" },
+      { label: "Owner access", href: "/studio/security", description: "Sign in and manage owner access" },
     ],
   },
 ];

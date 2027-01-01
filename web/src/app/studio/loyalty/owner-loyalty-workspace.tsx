@@ -82,18 +82,18 @@ export function OwnerLoyaltyWorkspace() {
   return (
     <div className="studio-dashboard">
       <div className="studio-dashboard-controls">
-        <p className="account-muted">All loyalty points are derived from append-only transactions.</p>
+        <p className="account-muted">Customer reward points are tracked automatically from each recorded entry.</p>
         <button className="outline-button" type="button" onClick={() => void load()} disabled={loading}>
-          {loading ? "Loading…" : "Refresh accounts"}
+          {loading ? "Loading…" : "Refresh points"}
         </button>
       </div>
       {error && <p className="account-error" role="alert">{error}</p>}
       {status && <p className="account-message" role="status">{status}</p>}
 
       <form className="account-panel account-form" onSubmit={recordEntry}>
-        <h2>Record loyalty ledger entry</h2>
-        <label className="field-label">Customer UUID
-          <input type="text" value={customerId} onChange={(e) => setCustomerId(e.target.value)} placeholder="Customer ID from Customer directory" required />
+        <h2>Add or redeem reward points</h2>
+        <label className="field-label">Customer ID
+          <input type="text" value={customerId} onChange={(e) => setCustomerId(e.target.value)} placeholder="Select a customer below or paste from Customer directory" required />
         </label>
         <label className="field-label">Transaction type
           <select value={txType} onChange={(e) => setTxType(e.target.value as "earn" | "redeem" | "adjust")}>

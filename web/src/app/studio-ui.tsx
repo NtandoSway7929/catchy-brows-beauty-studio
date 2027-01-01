@@ -18,22 +18,48 @@ export function Header() {
     window.addEventListener("keydown", close);
     return () => window.removeEventListener("keydown", close);
   }, []);
-  const links = <><Link href="/services">Services</Link><Link href="/gallery">Gallery</Link><Link href="/about">About</Link><Link href="/account">My account</Link></>;
-  return <header className="site-header">
-    <Link className="brand" href="/" aria-label="Catchy Brows Beauty Studio home">
-      <Image className="brand-symbol" src="/cbbs-symbol.png" alt="" width={46} height={46} priority />
-      <span className="brand-type"><strong>Catchy Brows</strong><small>Beauty Studio</small></span>
-    </Link>
-    <nav className="desktop-nav" aria-label="Main navigation">{links}</nav>
-    <Link className="button header-button" href="/appointments">Request appointment</Link>
-    <details className="mobile-menu" ref={menu}>
-      <summary>Menu</summary>
-      <nav aria-label="Mobile navigation" onClick={() => { if (menu.current) menu.current.open = false; }}>
-        {links}
-        <Link href="/appointments">Request appointment</Link><Link href="/contact">Contact</Link>
-      </nav>
-    </details>
-  </header>;
+  const links = (
+    <>
+      <Link href="/services">Services</Link>
+      <Link href="/gallery">Gallery</Link>
+      <Link href="/about">About</Link>
+      <Link href="/account">My account</Link>
+    </>
+  );
+  return (
+    <header className="site-header">
+      <div className="cbbs-header-inner">
+        <Link className="brand" href="/" aria-label="Catchy Brows Beauty Studio home">
+          <Image className="brand-symbol" src="/cbbs-symbol.png" alt="" width={42} height={42} priority />
+          <span className="brand-type">
+            <strong>Catchy Brows</strong>
+            <small>Beauty Studio</small>
+          </span>
+        </Link>
+        <nav className="desktop-nav" aria-label="Main navigation">
+          {links}
+        </nav>
+        <Link className="button header-button" href="/appointments">
+          Request appointment
+        </Link>
+        <details className="mobile-menu" ref={menu}>
+          <summary aria-label="Open menu">Menu</summary>
+          <nav
+            aria-label="Mobile navigation"
+            onClick={() => {
+              if (menu.current) menu.current.open = false;
+            }}
+          >
+            {links}
+            <Link href="/contact">Contact</Link>
+            <Link className="button mobile-menu-cta" href="/appointments">
+              Request appointment
+            </Link>
+          </nav>
+        </details>
+      </div>
+    </header>
+  );
 }
 
 export function EnquiryButton({ service = "", label = "Make an enquiry", className = "button" }: {

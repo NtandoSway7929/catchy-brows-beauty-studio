@@ -7,9 +7,9 @@ export default function StudioWorkspacePage() {
   return (
     <section className="section content-page studio-page">
       <StudioPageHeading
-        label="Studio operations"
-        title="Studio overview"
-        intro="Operational summary across appointments, training, events, payments, customers and security. Detailed actions remain in their dedicated workspaces."
+        label="Home"
+        title="Welcome back"
+        intro="See what needs your attention, what is booked today and how your studio is doing."
       />
       <StudioOperationalDashboard />
     </section>

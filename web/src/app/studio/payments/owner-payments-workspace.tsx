@@ -239,7 +239,9 @@ export function OwnerPaymentsWorkspace() {
       {selectedObligation && (
         <form className="account-panel account-form" onSubmit={recordPayment}>
           <h2>Record manual payment</h2>
-          <p className="account-muted">{selectedObligation.description} — Outstanding: R{Number(selectedObligation.outstanding_amount).toFixed(2)}</p>
+          <p className="account-muted">
+            {selectedObligation.description} · Still due: R{Number(selectedObligation.outstanding_amount).toFixed(2)}
+          </p>
           <label className="field-label">Payment method
             <select value={method} onChange={(e) => setMethod(e.target.value as "cash" | "eft" | "other_manual")}>
               {selectedObligation.obligation_type === "appointment" && <option value="cash">Cash (appointments only)</option>}
@@ -263,9 +265,9 @@ export function OwnerPaymentsWorkspace() {
         </form>
       )}
 
-      <h2>Payment obligations ({data.obligations.length})</h2>
+      <h2>Payments still due ({data.obligations.length})</h2>
       {!data.obligations.length ? (
-        <p className="empty-state">No payment obligations recorded yet.</p>
+        <p className="empty-state">No payment balances recorded yet.</p>
       ) : (
         <div className="studio-dashboard-grid">
           {data.obligations.map((ob) => (
@@ -299,7 +301,7 @@ export function OwnerPaymentsWorkspace() {
         </div>
       )}
 
-      <h2>Recent payment transactions ({data.transactions.length})</h2>
+      <h2>Recent payments ({data.transactions.length})</h2>
       {!data.transactions.length ? (
         <p className="empty-state">No payment transactions recorded yet.</p>
       ) : (
@@ -350,7 +352,7 @@ export function OwnerPaymentsWorkspace() {
         </>
       )}
 
-      <h2>Refund ledger ({data.refunds.length})</h2>
+      <h2>Refund history ({data.refunds.length})</h2>
       {!data.refunds.length ? (
         <p className="empty-state">No payment refunds recorded.</p>
       ) : (
