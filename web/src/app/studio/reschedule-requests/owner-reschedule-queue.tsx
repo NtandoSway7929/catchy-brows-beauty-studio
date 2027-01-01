@@ -30,7 +30,7 @@ async function getCurrentSession(): Promise<Session | null> {
 }
 async function assertOwner(_session: Session) {
   const status = await getOwnerMfaStatus();
-  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
+  if (!status.is_owner || !status.access_granted) {
     throw new Error("This account does not currently have verified studio owner access.");
   }
 }
