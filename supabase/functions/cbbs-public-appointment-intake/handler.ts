@@ -238,10 +238,13 @@ export function createHandler(dependencies: IntakeDependencies) {
   const fetcher = dependencies.fetcher ?? fetch;
 
   return async (request: Request): Promise<Response> => {
-    const allowedOrigin = dependencies.env("CBBS_ALLOWED_ORIGIN");
+    // The public website has a single canonical production origin. Keep this
+    // exact allowlist in code so a stale Edge Function secret cannot block
+    // bookings after a domain migration. Do not accept wildcard/subdomain origins.
     const origin = request.headers.get("origin");
+    const allowedOrigins = new Set(["https://catchybrowsbeautystudio.co.za"]);
 
-    if (!allowedOrigin || !origin || origin !== allowedOrigin) {
+    if (!origin || !allowedOrigins.has(origin)) {
       return new Response(JSON.stringify({ message: "This request origin is not allowed." }), {
         status: 403,
         headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
