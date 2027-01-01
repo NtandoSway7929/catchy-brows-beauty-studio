@@ -7,9 +7,9 @@ export default function StudioSecurityPage() {
   return (
     <section className="section content-page studio-page">
       <StudioPageHeading
-        label="Restricted studio access"
+        label="Studio settings"
         title="Owner access"
-        intro="Sign in with the assigned owner account. Studio access is protected by owner-role checks and authenticated server-side requests."
+        intro="Sign in with your Catchy Brows owner email and password to access your studio dashboard."
       />
       <OwnerAccessManager />
     </section>

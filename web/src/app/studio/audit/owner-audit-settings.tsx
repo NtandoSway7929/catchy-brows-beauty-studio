@@ -73,9 +73,9 @@ export function OwnerAuditSettings() {
   return (
     <div className="studio-dashboard">
       <div className="studio-dashboard-controls">
-        <label className="field-label">Filter by module
+        <label className="field-label">Filter activity by area
           <select value={entityFilter} onChange={(e) => setEntityFilter(e.target.value)}>
-            <option value="">All modules</option>
+            <option value="">All activity</option>
             <option value="appointment">Appointments</option>
             <option value="training_enquiry">Training enquiries</option>
             <option value="event_enquiry">Event enquiries</option>
@@ -102,9 +102,9 @@ export function OwnerAuditSettings() {
         ))}
       </div>
 
-      <h2>Audit events (last 12 months)</h2>
+      <h2>Activity history (last 12 months)</h2>
       {!events.length ? (
-        <p className="empty-state">No audit events recorded for this filter yet.</p>
+        <p className="empty-state">No activity recorded for this filter yet.</p>
       ) : (
         <div className="studio-dashboard-grid">
           {events.map((ev) => (

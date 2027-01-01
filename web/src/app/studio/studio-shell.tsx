@@ -50,7 +50,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
       setSignOutError(
         cause instanceof Error
           ? cause.message
-          : "The secure session could not be ended. Please try again.",
+          : "Could not sign out right now. Please try again.",
       );
       setSigningOut(false);
     }
@@ -72,19 +72,35 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
         data-open={mobileOpen ? "true" : "false"}
         aria-label="Studio navigation"
       >
-        <Link className="studio-admin-brand" href="/studio" aria-label="CBBS studio overview">
-          <Image src="/cbbs-symbol.png" alt="" width={42} height={42} priority />
-          <span>
-            <strong>Catchy Brows</strong>
-            <small>OWNER PORTAL</small>
-          </span>
-        </Link>
+        <div className="studio-admin-sidebar-top">
+          <Link
+            className="studio-admin-brand"
+            href="/studio"
+            aria-label="Catchy Brows Beauty Studio overview"
+            onClick={() => setMobileOpen(false)}
+          >
+            <Image src="/cbbs-symbol.png" alt="" width={38} height={38} priority />
+            <span>
+              <strong>Catchy Brows</strong>
+              <small>Studio owner</small>
+            </span>
+          </Link>
+          <button
+            className="studio-admin-mobile-close"
+            type="button"
+            aria-label="Close menu"
+            onClick={() => setMobileOpen(false)}
+          >
+            Close
+          </button>
+        </div>
 
         <nav id="studio-admin-navigation" className="studio-admin-nav" aria-label="Studio workspaces">
           <Link
             className="studio-admin-nav-overview"
             href="/studio"
             aria-current={pathname === "/studio" ? "page" : undefined}
+            onClick={() => setMobileOpen(false)}
           >
             Overview
           </Link>
@@ -101,6 +117,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
                         href={item.href}
                         aria-current={active ? "page" : undefined}
                         title={item.description}
+                        onClick={() => setMobileOpen(false)}
                       >
                         {item.label}
                       </Link>
@@ -140,14 +157,29 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
             {mobileOpen ? "Close menu" : "Menu"}
           </button>
           <div className="studio-admin-page-title">
-            <span>CBBS / OWNER WORKSPACE</span>
             <strong>{pageTitle}</strong>
+            {activeWorkspace?.description && (
+              <span>{activeWorkspace.description}</span>
+            )}
           </div>
-          <span className="studio-admin-topbar-mark">Studio operations</span>
+          <div className="studio-admin-topbar-actions">
+            {pathname !== "/studio" && (
+              <Link className="studio-admin-topbar-link" href="/studio">
+                Back to overview
+              </Link>
+            )}
+            <Link className="studio-admin-topbar-link" href="/studio/notifications">
+              Notifications
+            </Link>
+          </div>
         </header>
 
         <div className="studio-admin-content" id="studio-main">
-          {signOutError && <p className="account-error" role="alert">{signOutError}</p>}
+          {signOutError && (
+            <p className="account-error" role="alert">
+              {signOutError}
+            </p>
+          )}
           {children}
         </div>
       </div>
