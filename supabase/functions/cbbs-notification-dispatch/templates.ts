@@ -644,7 +644,7 @@ export function renderNotification(
         "",
         "Catchy Brows Beauty Studio",
         "Matsulu, Mpumalanga",
-      ].join("\\n"),
+      ].join("\n"),
     );
   }
 
