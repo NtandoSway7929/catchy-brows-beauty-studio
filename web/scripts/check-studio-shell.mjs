@@ -27,7 +27,8 @@ assert.ok(studioShell.includes("https://catchybrowsbeautystudio.co.za/"));
 assert.ok(studioShell.includes('aria-controls="studio-admin-navigation"'));
 assert.ok(studioShell.includes('id="studio-admin-navigation"'));
 assert.ok(studioShell.includes('event.key === "Escape"'));
-assert.ok(studioShell.includes('window.location.assign("/studio/security/")'));
+assert.ok(studioShell.includes("onClick={() => setMobileOpen(false)}"));
+assert.ok(studioShell.includes('router.push("/studio/security/")'));
 
 // Responsive and reduced-motion states are part of the portal contract.
 assert.ok(css.includes('.studio-admin-sidebar[data-open="true"]'));
