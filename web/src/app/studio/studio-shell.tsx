@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { clearOwnerSession } from "@/lib/browser-session";
 import { signOutWithBroker } from "@/lib/cbbs-api";
@@ -14,13 +14,10 @@ function normalisePath(pathname: string) {
 
 export function StudioShell({ children }: { children: React.ReactNode }) {
   const pathname = normalisePath(usePathname() || "/studio");
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState("");
-
-  useEffect(() => {
-    setMobileOpen(false);
-  }, [pathname]);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -48,7 +45,7 @@ export function StudioShell({ children }: { children: React.ReactNode }) {
     try {
       await signOutWithBroker();
       clearOwnerSession();
-      window.location.assign("/studio/security/");
+      router.push("/studio/security/");
     } catch (cause) {
       setSignOutError(
         cause instanceof Error
