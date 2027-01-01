@@ -132,9 +132,8 @@ function jsonResponse(status: number, body: Record<string, unknown>): Response {
 function safeProviderReference(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const cleaned = value.trim();
-  if (/^[a-z0-9._:-]{1,200}$/i.test(cleaned)) return cleaned;
-  // Brevo returns a message-id in angle-bracketed email-address form.
-  return /^<[a-z0-9._+-]{1,150}@[a-z0-9.-]{1,80}>$/i.test(cleaned) ? cleaned : null;
+  if (/^[a-z0-9._:@+-]{1,200}$/i.test(cleaned)) return cleaned;
+  return null;
 }
 
 function safeErrorCode(value: unknown): string {
