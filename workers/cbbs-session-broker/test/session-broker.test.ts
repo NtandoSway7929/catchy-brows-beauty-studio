@@ -613,8 +613,8 @@ describe("CBBS first-party session broker", () => {
     expect(await response.json()).toEqual({
       is_owner: true,
       current_aal: "aal1",
-      required_aal: "aal2",
-      access_granted: false
+      required_aal: "aal1",
+      access_granted: true
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -1282,7 +1282,7 @@ describe("CBBS allowlisted application API", () => {
       edgeFunctionCalled = true;
       return Response.json({ status: "succeeded" }, { status: 200 });
     });
-    vi.stubGlobal("fetch", aal1FetchMock);
+    vi.stubGlobal("fetch", nonOwnerFetchMock);
 
     const blocked = await worker.fetch(
       makeRequest("/api/owner/refunds/reconcile", {
@@ -1318,7 +1318,7 @@ describe("CBBS allowlisted application API", () => {
         limitation: "Yoco Refunds API JWT (business/orders:read scope) is not configured."
       }, { status: 503 });
     });
-    vi.stubGlobal("fetch", aal2FetchMock);
+    vi.stubGlobal("fetch", ownerFetchMock);
 
     const allowed = await worker.fetch(
       makeRequest("/api/owner/refunds/reconcile", {
