@@ -1464,7 +1464,7 @@ async function customerSignUp(
         email,
         password,
         options: {
-          emailRedirectTo: new URL("/account", env.APP_ORIGIN).toString(),
+          emailRedirectTo: new URL("/account", env.ASSET_ORIGIN).toString(),
           data: {
             cbbs_customer_signup: true,
             full_name: fullName,
