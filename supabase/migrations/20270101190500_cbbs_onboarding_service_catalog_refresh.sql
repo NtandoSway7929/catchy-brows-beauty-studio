@@ -95,6 +95,13 @@ where slug in (
   'individual-eyelashes', 'professional-make-up', 'facial', 'dermaplaning'
 );
 
+-- This onboarding form does not list add-ons or house calls. Retire the previously
+-- seeded Matsulu house-call add-on without deleting its historical pricing.
+update public.service_addons
+set is_active = false,
+    updated_at = clock_timestamp()
+where slug = 'house-call-matsulu';
+
 -- Close only currently open versions for the services being repriced.
 update public.service_price_versions pv
 set valid_until = date '2026-12-31'
@@ -125,11 +132,11 @@ from (values
   ('dermaplaning', 'R280', 280::numeric)
 ) as v(slug, price_label, amount)
 join public.services s on s.slug = v.slug
-where not exists (
-  select 1
-  from public.service_price_versions existing
-  where existing.service_id = s.id
-    and existing.valid_from = date '2027-01-01'
-);
+on conflict (service_id, valid_from) do update
+set price_label = excluded.price_label,
+    minimum_amount = excluded.minimum_amount,
+    maximum_amount = excluded.maximum_amount,
+    currency = excluded.currency,
+    source_note = excluded.source_note;
 
 commit;

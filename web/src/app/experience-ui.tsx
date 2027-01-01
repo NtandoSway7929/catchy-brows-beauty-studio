@@ -104,13 +104,13 @@ const gallery = [
   { category: "Nails", image: "/beauty/16041437.jpg", alt: "A manicure in progress", title: "Manicure detail" },
   { category: "Nails", image: "/beauty/34671620.jpg", alt: "Hands during a pink manicure", title: "Nail care" },
   { category: "Nails", image: "/beauty/36166206.jpg", alt: "Red manicure on a dark-skinned hand", title: "Red manicure" },
-  { category: "Events", image: "/beauty/6479597.jpg", alt: "Flowers on a wedding table", title: "Event inspiration" },
+  { category: "Make-up", image: "/beauty/4960067.jpg", alt: "Make-up brushes and powder in daylight", title: "Make-up detail" },
 ];
 
 export function GalleryBrowser() {
   const [filter, setFilter] = useState("All");
   return <>
-    <div className="filter-row" aria-label="Filter gallery">{["All", "Nails", "Events"].map(item =>
+    <div className="filter-row" aria-label="Filter gallery">{["All", "Nails", "Make-up"].map(item =>
       <button className="filter-chip" key={item} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item}</button>)}</div>
     <div className="gallery-grid gallery-browser">{gallery.filter(item => filter === "All" || item.category === filter).map(item =>
       <figure key={item.title}><div className="gallery-image"><Image src={item.image} alt={item.alt} fill sizes="(max-width: 600px) 90vw, 32vw" /></div><figcaption>{item.title}</figcaption><p>{item.category} inspiration</p></figure>)}</div>

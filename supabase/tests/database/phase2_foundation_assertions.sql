@@ -37,32 +37,58 @@ begin
   select count(*) into price_count
   from public.service_price_versions;
 
-  if price_count <> 11 then
-    raise exception 'Expected 11 approved flyer service prices; found %', price_count;
+  if price_count < 13 then
+    raise exception 'Expected the current onboarding prices plus retained price history; found %', price_count;
   end if;
 
-  if not exists (
-    select 1
-    from public.service_addons a
-    join public.service_addon_price_versions p on p.addon_id = a.id
-    where a.slug = 'house-call-matsulu'
-      and p.minimum_amount = 150
-      and p.maximum_amount = 150
+  if exists (
+    select 1 from public.service_addons
+    where slug = 'house-call-matsulu' and is_active
   ) then
-    raise exception 'Approved R150 Matsulu house-call fee was not seeded correctly';
+    raise exception 'House-call add-on must not remain active because it is absent from the onboarding form';
   end if;
 
-  if exists (select 1 from public.service_categories where is_published) then
-    raise exception 'Seed categories must remain unpublished pending owner approval';
+  if exists (
+    select 1
+    from public.service_categories
+    where slug in ('semi-permanent-eyebrows','nails','eyelashes','professional-makeup','skin-treatments')
+      and not is_published
+  ) then
+    raise exception 'The onboarding service categories must be published';
   end if;
 
   if exists (
     select 1
     from public.services
-    where slug in ('microblading','microshading','combination')
-      and (not requires_deposit or deposit_percentage <> 30)
+    where slug in ('microblading','microshading','combination','nails','individual-eyelashes','professional-make-up','facial','dermaplaning')
+      and (requires_deposit or deposit_percentage is not null)
   ) then
-    raise exception 'Semi-permanent eyebrow services must carry the approved 30%% deposit setting';
+    raise exception 'The onboarding form does not specify any service deposit requirements';
+  end if;
+
+  if (
+    select count(*)
+    from (values
+      ('microblading', 'R800', 800::numeric),
+      ('microshading', 'R1,000', 1000::numeric),
+      ('combination', 'R2,000', 2000::numeric),
+      ('nails', 'R180', 180::numeric),
+      ('individual-eyelashes', 'R120', 120::numeric),
+      ('professional-make-up', 'R300', 300::numeric),
+      ('facial', 'R300', 300::numeric),
+      ('dermaplaning', 'R280', 280::numeric)
+    ) as expected(slug, price_label, amount)
+    join public.services s on s.slug = expected.slug and s.is_active
+    join public.service_categories c on c.id = s.category_id and c.is_published
+    join public.service_price_versions p
+      on p.service_id = s.id
+     and p.valid_from = date '2027-01-01'
+     and p.valid_until is null
+     and p.price_label = expected.price_label
+     and p.minimum_amount = expected.amount
+     and p.maximum_amount = expected.amount
+  ) <> 8 then
+    raise exception 'The current eight-service onboarding price list is incomplete or inconsistent';
   end if;
 
   if not exists (
