@@ -16,17 +16,17 @@ const sans = localFont({ src: "./fonts/plus-jakarta-sans.ttf", weight: "200 800"
 
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3100"),
-  title: { default: "Catchy Brows Beauty Studio | Matsulu", template: "%s | Catchy Brows Beauty Studio" },
-  description: "Explore semi-permanent eyebrows, nails, professional makeup and lashes at Catchy Brows Beauty Studio in Matsulu, Mpumalanga.",
+  title: { default: "Catchy Brows Beauty Studio | Matsulu and Barberton", template: "%s | Catchy Brows Beauty Studio" },
+  description: "View current beauty services, prices and opening hours at Catchy Brows Beauty Studio, serving Matsulu and Barberton, Mpumalanga.",
   openGraph: {
     title: "Catchy Brows Beauty Studio",
-    description: "Beauty services in Matsulu, Mpumalanga.",
-    images: [{ url: "/beauty/20694109.jpg", alt: "Editorial nail photography" }],
+    description: "Beauty services in Matsulu and Barberton, Mpumalanga.",
+    images: [{ url: "/beauty/20694109.jpg", alt: "Editorial beauty photograph" }],
   },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  const whatsapp = (process.env.NEXT_PUBLIC_CBBS_WHATSAPP || "").replace(/\\D/g, "");
+  const whatsapp = (process.env.NEXT_PUBLIC_CBBS_WHATSAPP || "").replace(/\D/g, "");
   const email = process.env.NEXT_PUBLIC_CBBS_EMAIL || "";
   return <html lang="en-ZA" className={`${editorial.variable} ${sans.variable}`}><body>
     <a className="skip-link" href="#main">Skip to content</a>
