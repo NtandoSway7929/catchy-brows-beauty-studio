@@ -89,7 +89,7 @@ const CUSTOMER_RPC_ALLOWLIST = new Set([
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_authenticated: "Your session has expired. Sign in again.",
-  owner_aal2_required: "Studio access requires an assigned owner account and verified authenticator.",
+  owner_access_required: "Only the assigned CBBS owner account can access this workspace.",
   origin_not_allowed: "This request did not originate from the CBBS website.",
   session_broker_not_configured: "Secure studio authentication is not yet connected to this website.",
   session_unavailable: "Your secure session is temporarily unavailable. Try again.",
