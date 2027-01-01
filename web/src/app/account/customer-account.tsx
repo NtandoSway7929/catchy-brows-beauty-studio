@@ -67,6 +67,7 @@ export function CustomerAccount() {
         destination.protocol = "https:";
         destination.hostname = "admin.catchybrowsbeautystudio.co.za";
         destination.port = "";
+        destination.hash = "";
         window.location.replace(destination.toString());
         return;
       }
