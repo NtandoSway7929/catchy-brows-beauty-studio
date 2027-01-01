@@ -38,6 +38,8 @@ jobs:
         run: node scripts/check-owner-payments-ui.mjs
       - name: Verify studio overview dashboard UI contract
         run: node scripts/check-studio-overview-ui.mjs
+      - name: Verify owner admin portal shell and navigation
+        run: node scripts/check-studio-shell.mjs
       - name: Check formatting and code quality
         run: npm run lint
       - name: Build GitHub Pages static export
