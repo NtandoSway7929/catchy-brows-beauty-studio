@@ -1,0 +1,36 @@
+1:"$Sreact.fragment"
+2:"/_next/static/chunks/43mvmcyvyyiho.js"
+3:"/_next/static/chunks/0g16zqjl2sgjf.js"
+4:I[5644,["$2","$3"],"SiteChrome"]
+5:I[39756,["$2","$3"],"default"]
+6:I[37457,["$2","$3"],"default"]
+a:"/_next/static/chunks/0_uom0hdv_n0o.js"
+b:I[17208,["$2","$3","$a"],"StudioShell"]
+c:I[45792,["$2","$3","$a"],"StudioAuthGate"]
+12:"/_next/static/chunks/3mcqjuy-kprkw.js"
+13:"OwnerAccessManager"
+14:I[30028,["$2","$3","$a","$12"],"$13"]
+15:I[97367,["$2","$3"],"OutletBoundary"]
+16:"$Sreact.suspense"
+19:"ViewportBoundary"
+1a:I[97367,["$2","$3"],"$19"]
+1b:"MetadataBoundary"
+1c:I[97367,["$2","$3"],"$1b"]
+1d:I[27201,["$2","$3"],"IconMark"]
+:HL["/_next/static/chunks/34itos8e5kx35.css","style"]
+8:X
+10:X
+10:C
+11:[["children",{"s":"__PAGE__","h":160,"d":{"r":["$","$1","c",{"children":[["$","section",null,{"className":"section content-page studio-page","children":[["$","header",null,{"className":"studio-page-heading","children":[["$","p",null,{"className":"eyebrow","children":"Restricted studio access"}],["$","h1",null,{"children":"Owner access"}],["$","p",null,{"className":"page-intro","children":"Sign in with the assigned owner account. Studio access is protected by owner-role checks and authenticated server-side requests."}]]}],["$","$L14",null,{}]]}],[["$","script","script-0",{"src":"/_next/static/chunks/3mcqjuy-kprkw.js","async":true}]],["$","$L15",null,{"children":["$","$16",null,{"name":"Next.MetadataOutlet","children":"$@17"}]}]]}],"p":"$@18","v":null,"s":"$8"}}]]
+e:[["children",{"s":"security","h":96,"d":{"r":["$","$1","c",{"children":[null,["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}]}]]}],"p":"$@f","v":"$10","s":"$8"},"c":"$Q11"}]]
+9:[["children",{"s":"studio","h":96,"d":{"r":["$","$1","c",{"children":[[["$","script","script-0",{"src":"/_next/static/chunks/0_uom0hdv_n0o.js","async":true}]],["$","$Lb",null,{"children":["$","$Lc",null,{"children":["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}]}]}]}]]}],"p":"$@d","v":null,"s":"$8"},"c":"$Qe"}]]
+0:{"t":{"t":{"s":"","h":80,"d":{"r":["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/34itos8e5kx35.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/43mvmcyvyyiho.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/0g16zqjl2sgjf.js","async":true}]],["$","html",null,{"lang":"en-ZA","className":"E3Zdca_variable Enia1G_variable","children":["$","body",null,{"children":[["$","a",null,{"className":"skip-link","href":"#main","children":"Skip to content"}],["$","$L4",null,{"whatsapp":"","email":"","children":["$","main",null,{"id":"main","children":["$","$L5",null,{"parallelRouterKey":"children","template":["$","$L6",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]}]}]]}]}]]}],"p":"$@7","v":null,"s":"$8"},"c":"$Q9"},"h":{"r":["$","$1","h",{"children":[null,["$","$L1a",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","$L1c",null,{"children":[["$","div",null,{"hidden":true,"children":["$","$16",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"Owner access | Catchy Brows Beauty Studio"}],["$","meta","1",{"name":"description","content":"View current beauty services, prices and opening hours at Catchy Brows Beauty Studio, serving Matsulu and Barberton, Mpumalanga."}],["$","meta","2",{"property":"og:title","content":"Catchy Brows Beauty Studio"}],["$","meta","3",{"property":"og:description","content":"Beauty services in Matsulu and Barberton, Mpumalanga."}],["$","meta","4",{"property":"og:image","content":"https://catchybrowsbeautystudio.co.za/beauty/20694109.jpg"}],["$","meta","5",{"property":"og:image:alt","content":"Editorial beauty photograph"}],["$","meta","6",{"name":"twitter:card","content":"summary_large_image"}],["$","meta","7",{"name":"twitter:title","content":"Catchy Brows Beauty Studio"}],["$","meta","8",{"name":"twitter:description","content":"Beauty services in Matsulu and Barberton, Mpumalanga."}],["$","meta","9",{"name":"twitter:image","content":"https://catchybrowsbeautystudio.co.za/beauty/20694109.jpg"}],["$","meta","10",{"name":"twitter:image:alt","content":"Editorial beauty photograph"}],["$","link","11",{"rel":"icon","href":"/favicon.ico?favicon.3q6pnn7cc4fte.ico","sizes":"256x256","type":"image/x-icon"}],["$","$L1d","12",{}]]}]}],null]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}],"p":"$@1e","v":null,"s":"$8"}},"u":"$@1f","b":"n8oUakIsR2twmPZJizEMD"}
+17:null
+8:300
+1f:true
+8:C
+f:"$undefined"
+d:"$undefined"
+7:"$undefined"
+1e:"$undefined"
+18:"$undefined"

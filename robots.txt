@@ -1,0 +1,4 @@
+User-Agent: *
+Allow: /
+
+Sitemap: https://catchybrowsbeautystudio.co.za/sitemap.xml
