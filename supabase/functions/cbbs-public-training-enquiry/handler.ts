@@ -66,7 +66,7 @@ async function hmacFingerprint(ip: string, secret: string): Promise<string> {
     false,
     ["sign"],
   );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ip));
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode("cbbs-training-enquiry:v1:" + ip));
   return Array.from(new Uint8Array(signature)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
@@ -135,8 +135,10 @@ export function createHandler(dependencies: TrainingEnquiryDependencies) {
       return jsonResponse(allowedOrigin, { message: "Request rejected outside permitted EU runtime region." }, 503);
     }
 
-    const turnstileSecret = dependencies.env("CBBS_TURNSTILE_SECRET_KEY");
-    const rateLimitSalt = dependencies.env("CBBS_INTAKE_RATE_LIMIT_SALT");
+    const turnstileSecret = dependencies.env("CBBS_TURNSTILE_SECRET_KEY").trim()
+      || dependencies.env("TURNSTILE_SECRET_KEY").trim();
+    const rateLimitSalt = dependencies.env("CBBS_INTAKE_RATE_LIMIT_SALT").trim()
+      || dependencies.env("CBBS_RATE_LIMIT_HMAC_SECRET").trim();
     if (!turnstileSecret || rateLimitSalt.length < 32) {
       return jsonResponse(allowedOrigin, { message: "Online training enquiry submission is not configured yet." }, 503);
     }
