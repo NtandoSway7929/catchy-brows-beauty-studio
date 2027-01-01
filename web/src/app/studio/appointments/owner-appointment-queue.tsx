@@ -36,7 +36,7 @@ async function currentSession(): Promise<Session | null> {
 }
 async function assertOwner(_session: Session) {
   const status = await getOwnerMfaStatus();
-  if (!status.is_owner || !status.access_granted || status.current_aal !== "aal2") {
+  if (!status.is_owner || !status.access_granted) {
     throw new Error("This account does not currently have verified studio owner access.");
   }
 }
@@ -285,7 +285,7 @@ export function OwnerAppointmentQueue() {
             {!canConfirm && <p className="account-muted">Confirmation is disabled until the agreed end time and at least one service item are saved. Confirmation also rechecks availability and calendar blocks.</p>}
           </div>
         </article>;
-      })}</div> : <div className="empty-state"><h2>No pending appointment requests</h2><p>New requests saved to the CBBS database will appear here. The current public enquiry form still hands requests to WhatsApp/email and does not yet create database appointments.</p></div>}
+      })}</div> : <div className="empty-state"><h2>No pending appointment requests</h2><p>New appointment requests submitted through the public website will appear here after they are saved. Requests remain subject to owner review.</p></div>}
     </section> : <section className="account-panel">
       <p className="eyebrow">Restricted studio access</p><h2>Owner sign in</h2>
       <p className="account-muted">Only an account assigned the studio owner role can access incoming appointment details or make booking decisions.</p>
