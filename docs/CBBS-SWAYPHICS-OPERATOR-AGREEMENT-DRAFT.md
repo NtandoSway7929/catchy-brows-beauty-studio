@@ -12,9 +12,9 @@ This Agreement is made between:
 
 ### 1.1 Responsible Party
 
-- Legal name: **[insert Catchy Brows Beauty Studio's exact registered/legal name]**
-- Registration or identity number, if applicable: **[insert]**
-- Legal form: **[company / sole proprietor / other — confirm]**
+- Legal name: **[insert CBBS's exact CIPC-registered legal name]**
+- Company registration number: **[insert CIPC registration number]**
+- Legal form: **Company — owner confirms CBBS is registered as a separate legal entity; the CIPC certificate and exact registered particulars have not yet been inspected in this review.**
 - Physical address: **[insert]**
 - Notice email: **[insert]**
 - Information Officer / privacy contact: **[insert name, role and contact details]**
@@ -415,7 +415,7 @@ Use a separate record for each material instruction or approval.
 
 ## Completion checklist before signature
 
-- [ ] Confirm CBBS's exact legal entity, company/owner details, address and signatory authority.
+- [ ] Verify CBBS's exact CIPC-registered company name, registration number, registered/physical address, Information Officer details and signatory authority from its CIPC certificate.
 - [ ] Verify Swayphics (Pty) Ltd's legal name against the CIPC certificate and insert its registration number, registered/physical address and signatory authority.
 - [ ] Confirm this Agreement matches the actual Services Agreement and who directly contracts with Supabase, Cloudflare and GitHub.
 - [ ] Confirm the Information Officer and security/incident contacts for both Parties.
