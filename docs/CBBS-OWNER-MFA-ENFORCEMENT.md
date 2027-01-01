@@ -1,38 +1,44 @@
-# CBBS owner multi-factor authentication
+# CBBS owner access
 
 ## Enforcement model
 
-CBBS owner administration requires Supabase Auth **AAL2** (Authenticator Assurance Level 2). A normal password or email sign-in produces AAL1; a verified second factor, such as an authenticator-app TOTP code, upgrades the signed access token to AAL2.
+CBBS owner administration uses **password-authenticated sign-in (AAL1) plus the existing database owner role**. A time-based authenticator app (TOTP) is not required to use the studio portal. A session may still be AAL2 if the account has an authenticator enrolled, but the additional factor is not part of the CBBS owner-access decision.
 
-The forward-only migration:
+The forward-only password-only migration:
 
-- Separates the trusted database owner-role check into an internal app_private.is_owner_identity() predicate that browser/API roles cannot execute.
-- Redefines app_private.is_owner() to require both the database owner role and the signed JWT claim aal = aal2.
-- Uses that single predicate for existing owner RLS policies and owner RPC checks, so the requirement applies to owner reads and writes rather than relying on a hidden UI route.
-- Adds one limited authenticated self-status RPC, cbbs_owner_mfa_status(). It reports only whether the caller's own account has the owner role, the caller's current AAL, the required AAL and whether owner access is granted. It returns no business, customer, appointment, event, payment, notification or other-user data.
+- Keeps `app_private.is_owner_identity()` as the internal role check against `public.user_roles`.
+- Redefines `app_private.is_owner()` to require the existing owner role but not an AAL2 claim.
+- Uses that single predicate for existing owner RLS policies and owner RPC checks, so the owner role remains the authorization boundary.
+- Updates `public.cbbs_owner_mfa_status()` to report `required_aal = aal1` and grant access only when the caller has the owner role.
 - Treats JWTs without an AAL claim as AAL1.
+- Keeps owner self-service role assignment disabled. No user can promote their own account to owner.
 
-All routes beneath `/studio` now pass through a shared client route gate, except `/studio/security`. The gate calls the database self-status RPC before protected page content mounts. It blocks missing sessions, non-owner accounts and sessions below AAL2, and directs users to the single MFA sign-in path. This improves the sign-in journey; database RLS and owner RPC checks remain the actual authorization boundary.
+The session broker still requires a valid authenticated session and checks the owner status server-side before it forwards owner actions. The owner role is also evaluated in the database through RLS and owner RPCs. Hiding controls in the interface is not the security boundary.
 
 Customer self-service operations are not changed by this owner-specific rule.
 
-## Owner provisioning and sign-in
+## Owner sign-in
 
-The role assignment remains out-of-band. There is no public self-service owner-promotion path.
+1. Open `/studio/security` on the CBBS admin portal.
+2. Sign in with the assigned CBBS owner email address and password.
+3. Open the studio workspace. No QR scan, authenticator code or authenticator-app enrolment is required.
 
-1. An authorised administrator creates the intended identity in Supabase Auth and independently verifies the identity and email with the business owner.
-2. Before assigning the owner role, the intended user visits /studio/security and signs in with their Auth credentials. The self-status RPC allows this authenticated account to check its own assurance level and whether its own owner role is present. It does not expose any studio data.
-3. If no verified TOTP factor exists, choose **Set up authenticator app**, scan the displayed QR code with an authenticator app, and enter the current six-digit code to verify it.
-4. On later sign-ins, enter a code from one of the verified authenticator factors. The page challenges and verifies the selected factor, then checks the returned session using the database MFA status RPC.
-5. The administrator retrieves the exact Auth user UUID from the trusted Auth administration interface and uses the reviewed one-time owner bootstrap process to assign the owner role.
-6. Once the role exists and the session is AAL2, the database owner predicate allows access to existing owner workspaces. AAL2 without the owner role is not sufficient; the owner role without AAL2 is not sufficient.
+Existing TOTP factors registered with Supabase Auth are not consulted by the CBBS owner-role predicate. This source change does not directly delete enrolled factors from Supabase Auth.
 
-The enrolment QR code and secret exist only in component memory during setup. They are not written to local storage, logs, application tables or the notification queue. Save the authenticator in a secure place before closing the setup page. If the owner loses every factor, recovery requires a separately authenticated administrator process; do not weaken the database AAL2 predicate to restore access.
+## Security impact
+
+Removing the second factor makes a compromised owner password sufficient to start an authenticated owner session. Keep the owner password unique and strong, do not share the owner account, and use the sign-out control on shared devices. Existing safeguards remain in place: the secure session cookie, origin checks, rate limits, server-side owner-role checks, RPC allowlists, JWT validation and database RLS.
 
 ## Verification
 
-phase2_owner_mfa_enforcement_tests.sql exercises AAL1 denial, missing-AAL fail-closed behaviour, AAL2 owner access, non-owner self-status isolation, anonymous denial and the function privilege boundary. PostgreSQL CI provides a narrow auth.jwt() test stub; it does not replace Supabase Auth or establish managed-project MFA configuration.
+`phase2_owner_mfa_enforcement_tests.sql` now verifies:
 
-## Release boundary
+- An AAL1 password-authenticated owner can use owner-scoped database access.
+- A JWT without an AAL claim is treated as AAL1 and remains valid for an assigned owner.
+- AAL2 sessions continue to work but are not required.
+- A non-owner is denied even with AAL2.
+- Anonymous clients cannot invoke the owner self-status RPC.
 
-This change remains in draft PR #25. The migration is not applied to the managed CBBS Supabase project; no Auth MFA setting, owner account, factor, recovery method, secret, production deployment or customer message is created or changed by this source implementation. Before production release, enable/verify Supabase Auth TOTP, provision the real Auth identity, complete TOTP setup, use a separately approved administrative procedure to assign the owner role, apply the migration under a separately approved release, and verify JWT assurance and database denial behaviour against the managed project.
+## Deployment status
+
+The owner predicate and self-status RPC change has been applied to the managed CBBS Supabase project and verified with a synthetic authenticated AAL1 claim for the existing owner account. The matching application changes are in PR #42 and require the required CI checks and Cloudflare Worker deployment before the live admin portal stops asking for the authenticator.
