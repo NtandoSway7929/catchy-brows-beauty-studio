@@ -622,24 +622,28 @@ describe("CBBS first-party session broker", () => {
   it("lists only safe TOTP factor fields and strips provider-only properties", async () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
-    const fetchMock = vi.fn(async () => Response.json({
-      all: [
-        {
-          id: "10000000-0000-4000-8000-000000000001",
-          factor_type: "totp",
-          status: "unverified",
-          friendly_name: "CBBS owner",
-          secret: "must-never-leak",
-          phone: "+27123456789"
-        },
-        {
-          id: "not-a-valid-id",
-          factor_type: "totp",
-          status: "verified",
-          secret: "ignored"
-        }
-      ]
-    }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/auth/v1/user");
+      expect(init?.method).toBe("GET");
+      return Response.json({
+        factors: [
+          {
+            id: "10000000-0000-4000-8000-000000000001",
+            factor_type: "totp",
+            status: "unverified",
+            friendly_name: "CBBS owner",
+            secret: "must-never-leak",
+            phone: "+27123456789"
+          },
+          {
+            id: "not-a-valid-id",
+            factor_type: "totp",
+            status: "verified",
+            secret: "ignored"
+          }
+        ]
+      });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const response = await worker.fetch(
@@ -656,6 +660,30 @@ describe("CBBS first-party session broker", () => {
     expect(body).not.toContain("must-never-leak");
     expect(body).not.toContain("+27123456789");
     expect(body).toContain('"factor_type":"totp"');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns an empty factor list for an owner with no enrolled factors", async () => {
+    const { response: login } = await signIn();
+    const sid = cookieValue(login);
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/auth/v1/user");
+      expect(init?.method).toBe("GET");
+      return Response.json({ id: "owner-user-id" });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await worker.fetch(
+      makeRequest("/api/session/mfa/factors", {
+        method: "GET",
+        headers: { Cookie: "__Secure-cbbs_session=" + sid }
+      }),
+      testEnv,
+      makeContext()
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ all: [] });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -818,13 +846,17 @@ describe("CBBS first-party session broker", () => {
   it("does not allow deletion of verified factors and rejects cross-origin MFA writes", async () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
-    const fetchMock = vi.fn(async () => Response.json({
-      all: [{
-        id: "10000000-0000-4000-8000-000000000005",
-        factor_type: "totp",
-        status: "verified"
-      }]
-    }));
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      expect(String(input)).toContain("/auth/v1/user");
+      expect(init?.method).toBe("GET");
+      return Response.json({
+        factors: [{
+          id: "10000000-0000-4000-8000-000000000005",
+          factor_type: "totp",
+          status: "verified"
+        }]
+      });
+    });
     vi.stubGlobal("fetch", fetchMock);
 
     const verifiedRemoval = await worker.fetch(
@@ -860,9 +892,9 @@ describe("CBBS first-party session broker", () => {
     const { response: login } = await signIn();
     const sid = cookieValue(login);
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      if (String(input).endsWith("/auth/v1/factors")) {
+      if (String(input).endsWith("/auth/v1/user")) {
         return Response.json({
-          all: [{
+          factors: [{
             id: "10000000-0000-4000-8000-000000000006",
             factor_type: "totp",
             status: "unverified"
